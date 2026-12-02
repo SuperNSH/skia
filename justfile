@@ -1,4 +1,4 @@
-# nsh is the 0.7.1 release kept in this repository, never the one on PATH.
+# nsh is the 0.8.0 release kept in this repository, never the one on PATH.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
