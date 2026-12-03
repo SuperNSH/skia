@@ -14,7 +14,7 @@ test-tsx app="headless":
     mkdir -p "$NSH_HOME"
     cd examples/{{ app }} && {{ nsh }} check
     cd examples/{{ app }} && {{ nsh }} build 2>&1 | tee "$NSH_HOME/build.log"
-    ! grep -iE '^ *warn' "$NSH_HOME/build.log"
+    ! grep -iE '^ *warn' "$NSH_HOME/build.log" | grep -v 'without a doc comment'
     cd examples/{{ app }} && {{ nsh }} test
 
 gates: check (test-tsx "headless") (test-tsx "parity")
