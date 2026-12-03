@@ -1,12 +1,9 @@
-// What the gallery draws.
-
 import { computed } from "nsh";
 import {
   BackdropBlur, Blur, BlurMask, Box, BoxShadow, Circle, DashPathEffect, Fill, Group, ImageShader, ImageSVG, LinearGradient, Mask, matchFont, Paragraph,
   Path, rect, Rect, Repeat, RoundedRect, rrect, Shader, Shadow, Skia, Sksl, SweepGradient, Text, TextAlign, TextPath, useClock, vec,
 } from "nsh-skia";
 
-/** A demo's width and height. */
 export const S = 220;
 const clock = useClock();
 const t = computed(() => clock() / 1000);
@@ -23,7 +20,6 @@ const Plasma = () => (
   <Fill><Shader source={plasma} uniforms={{ size: vec(S, S), time: t() }} /></Fill>
 );
 
-// react-native-skia's Breathe example.
 const Breathe = () => (
   <Group blendMode="screen">
     <Fill color="rgb(36, 43, 56)" />

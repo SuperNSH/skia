@@ -1,5 +1,3 @@
-//! The value of a scene node's prop, converted once from JS.
-
 use nsh_core::{
     element::{JsClass, JsHost, JsIn, JsKind, JsOwned, PropError, TsTypes},
     prelude::*,
@@ -13,7 +11,6 @@ use crate::{
     paragraph::SkParagraph,
 };
 
-/// The numbers of an array of numbers or a typed array (`None`: neither).
 pub(crate) fn floats(value: JsIn<'_>) -> Result<Option<Vec<f32>>, PropError> {
     match value.class() {
         Some(JsClass::Array) => {
@@ -44,7 +41,6 @@ pub(crate) fn floats(value: JsIn<'_>) -> Result<Option<Vec<f32>>, PropError> {
     }
 }
 
-/// An image's sampling: `{ B, C }` or `{ filter, mipmap }`, linear when left out.
 pub(crate) fn sampling_of(value: Option<&Value>) -> Result<skia_safe::SamplingOptions, String> {
     let Some(s) = value else { return args::enums::sampling(None, None) };
     if let (Some(b), Some(c)) = (s.num_field("B"), s.num_field("C")) {
@@ -54,7 +50,6 @@ pub(crate) fn sampling_of(value: Option<&Value>) -> Result<skia_safe::SamplingOp
     args::enums::sampling(int("filter"), int("mipmap"))
 }
 
-/// A prop's value.
 #[derive(Debug, Clone)]
 pub(crate) enum Value {
     Null,
@@ -65,7 +60,6 @@ pub(crate) enum Value {
     List(Vec<Value>),
     Fields(Vec<(String, Value)>),
     Path(Instance<SkPath>),
-    /// An SVG path string, parsed.
     Svg(skia_safe::Path),
     Color(Color4f),
     Colors(Vec<Color4f>),
@@ -129,7 +123,6 @@ impl JsValue for Value {
     }
 }
 
-/// The Skia object a JS object is, whichever it is.
 fn instance(v: JsIn<'_>) -> Option<Value> {
     get(v)
         .map(Value::Path)
@@ -146,7 +139,6 @@ fn instance(v: JsIn<'_>) -> Option<Value> {
 }
 
 impl Value {
-    /// What `name`'s value is worth converting once for: colors and paths.
     pub(crate) fn prepared(self, name: &str) -> Result<Self, String> {
         let bad = |what: &str| format!("`{name}`: not {what}");
         Ok(match (name, self) {
@@ -220,7 +212,6 @@ impl Value {
         }
     }
 
-    /// A number (both) or a point.
     pub(crate) fn radius(&self) -> Option<Point> {
         self.number().map(|n| Point::new(n, n)).or_else(|| self.point())
     }
@@ -266,7 +257,6 @@ impl Value {
         }
     }
 
-    /// Every number in it, in order (a uniform's floats).
     pub(crate) fn flatten(&self, out: &mut Vec<f32>) {
         match self {
             Value::Number(n) => out.push(*n as f32),

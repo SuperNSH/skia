@@ -1,7 +1,3 @@
-//! The declarative scene: a tree of nodes kept in Rust, drawn as
-//! react-native-skia's recorder and player draw it (src/sksg/Recorder at
-//! commit 6ef585b: Visitor.ts, Player.ts, DrawingContext.ts, commands/*).
-
 use std::{cell::RefCell, rc::Rc};
 
 use nsh_core::{
@@ -80,17 +76,14 @@ pub(crate) struct Node {
     kind: Kind,
     props: Vec<(String, Value)>,
     children: Vec<NodeRc>,
-    /// Of a root: what its last drawing could not draw.
     errors: Vec<String>,
 }
 
 pub(crate) type NodeRc = Rc<RefCell<Node>>;
 
-/// A node of a scene.
 #[class]
 pub struct SkNode(NodeRc);
 
-/// Nodes, in an array.
 #[derive(Clone)]
 pub struct Nodes(Vec<NodeRc>);
 
@@ -113,7 +106,6 @@ impl JsValue for Nodes {
     }
 }
 
-/// What drawing a scene gave.
 fn picture_of(root: &NodeRc, width: f32, height: f32) -> Res<(Picture, Vec<String>)> {
     let mut errors = Vec::new();
     let picture = record(Rect::from_wh(width, height), |canvas| {
@@ -128,12 +120,10 @@ fn picture_of(root: &NodeRc, width: f32, height: f32) -> Res<(Picture, Vec<Strin
 
 #[class]
 impl SkNode {
-    /// A node of a kind (`"Circle"`).
     pub fn new(kind: String) -> Result<SkNode, String> {
         let kind = Kind::parse(&kind).ok_or_else(|| format!("there is no node `{kind}`"))?;
         Ok(SkNode(Rc::new(RefCell::new(Node { kind, props: Vec::new(), children: Vec::new(), errors: Vec::new() }))))
     }
-    /// Sets a prop.
     pub fn set(&self, name: String, value: Value) -> Result<(), String> {
         let value = value.prepared(&name)?;
         let mut node = self.0.borrow_mut();
@@ -143,16 +133,13 @@ impl SkNode {
         }
         Ok(())
     }
-    /// Sets the children.
     pub fn set_children(&self, children: Nodes) {
         self.0.borrow_mut().children = children.0;
     }
-    /// Records the children as a picture. Throws what the first node that cannot be drawn says.
     pub fn picture(&self, width: f32, height: f32) -> Result<SkPicture, String> {
         let (picture, errors) = picture_of(&self.0, width, height)?;
         errors.into_iter().next().map_or(Ok(picture.into()), Err)
     }
-    /// Draws the children on a canvas. Throws what the first node that cannot be drawn says.
     pub fn draw_on(&self, canvas: Instance<SkCanvas>, width: f32, height: f32) -> Result<(), String> {
         let (picture, errors) = picture_of(&self.0, width, height)?;
         canvas.with(|c| {
@@ -162,19 +149,16 @@ impl SkNode {
         })?;
         errors.into_iter().next().map_or(Ok(()), Err)
     }
-    /// What could not be drawn the last time.
     #[getter]
     pub fn errors(&self) -> Vec<String> {
         self.0.borrow().errors.clone()
     }
-    /// Draws the children into an image of `width * scale` by `height * scale` pixels.
     pub fn snapshot(&self, width: f32, height: f32, scale: f32) -> Result<SkImage, String> {
         let (picture, _) = picture_of(&self.0, width, height)?;
         let mut surface = raster((width * scale).round().max(1.0) as i32, (height * scale).round().max(1.0) as i32)?;
         surface.canvas().scale((scale, scale)).draw_picture(&picture, None, None);
         Ok(surface.image_snapshot().into())
     }
-    /// Shows the children in the canvas view `id`; the errors of nodes that cannot be drawn.
     pub fn present(&self, id: u32, width: f32, height: f32) -> Result<Vec<String>, String> {
         let (picture, errors) = picture_of(&self.0, width, height)?;
         crate::view::show(id, picture);
@@ -210,7 +194,6 @@ impl Node {
     fn point(&self, name: &str) -> Res<Point> {
         self.get(name).and_then(Value::point).ok_or_else(|| self.missing(name, "a point"))
     }
-    /// A prop of one of `names`, as its number.
     fn one_of<T>(&self, name: &str, names: &[&str], make: fn(i32) -> Result<T, String>) -> Res<Option<T>> {
         let Some(text) = self.text(name) else { return Ok(None) };
         let at = names
@@ -259,7 +242,6 @@ impl Node {
             Some(_) => Err(self.missing(name, "a list of numbers")),
         }
     }
-    /// The `matrix` or `transform` prop, around `origin`.
     fn matrix(&self) -> Res<Option<Matrix>> {
         let m = if let Some(m) = self.get("matrix") {
             m.matrix().ok_or_else(|| self.missing("matrix", "a matrix"))?
@@ -280,7 +262,6 @@ impl Node {
     fn sampling(&self) -> Res<SamplingOptions> {
         sampling_of(self.get("sampling"))
     }
-    /// Its kind: a `<Blend>` of image filters is one, else it is a shader.
     fn family(&self) -> Family {
         match self.kind.family() {
             Family::Mixed => match self.children.first().map(|c| c.borrow().family()) {
@@ -333,8 +314,6 @@ const FILLS: &[&str] = &["winding", "evenOdd", "inverseWinding", "inverseEvenOdd
 const CAPS: &[&str] = &["butt", "round", "square"];
 const JOINS: &[&str] = &["miter", "round", "bevel"];
 
-// --- Transforms ------------------------------------------------------------------
-
 type M4 = [f32; 16];
 
 fn mul(a: &M4, b: &M4) -> M4 {
@@ -358,7 +337,6 @@ fn rotate4(axis: usize, angle: f32) -> M4 {
     }
 }
 
-/// A list of `{ rotate: 1 }`s as a matrix, multiplied in order in 3D.
 pub(crate) fn transform(value: &Value) -> Option<Matrix> {
     let list = match value {
         Value::List(l) => &l[..],
@@ -399,9 +377,6 @@ pub(crate) fn transform(value: &Value) -> Option<Matrix> {
     crate::args::matrix_of(&m)
 }
 
-// --- Fitting ---------------------------------------------------------------------
-
-/// The part of `rect` and the place in `dst` a fit takes.
 fn fit_rects(fit: &str, rect: Rect, dst: Rect) -> Res<(Rect, Rect)> {
     type Size = (f32, f32);
     let (input, output): (Size, Size) = ((rect.width(), rect.height()), (dst.width(), dst.height()));
@@ -444,13 +419,10 @@ fn fit_rects(fit: &str, rect: Rect, dst: Rect) -> Res<(Rect, Rect)> {
     Ok((inscribe(src, rect), inscribe(to, dst)))
 }
 
-// --- Filters, effects and shaders ------------------------------------------------
-
 fn none(what: &str, node: &Node) -> String {
     format!("<{:?}>: Skia made no {what} of these props", node.kind)
 }
 
-/// Pops the last two, and pushes what `f` makes of them.
 fn compose<T>(stack: &mut Vec<T>, f: impl FnOnce(T, T) -> Option<T>) {
     if stack.len() > 1 {
         let (Some(outer), Some(inner)) = (stack.pop(), stack.pop()) else { return };
@@ -458,7 +430,6 @@ fn compose<T>(stack: &mut Vec<T>, f: impl FnOnce(T, T) -> Option<T>) {
     }
 }
 
-/// All of them, from the last to the first.
 fn fold<T>(stack: Vec<T>, f: impl Fn(T, T) -> Option<T>) -> Option<T> {
     let mut items = stack.into_iter().rev();
     let last = items.next()?;
@@ -558,7 +529,6 @@ fn gradient_of(
     with_gradient(&colors, positions.as_deref(), mode, flags, |g| make(g, m.as_ref()))
 }
 
-/// The numbers of a program's uniforms, by name.
 fn uniforms(effect: &SkRuntimeEffect, values: Option<&Value>) -> Res<Vec<f32>> {
     let mut out = Vec::new();
     for u in effect.effect.uniforms() {
@@ -642,12 +612,10 @@ fn shader(node: &Node, children: Vec<Shader>) -> Res<Option<Shader>> {
     made.map(Some).ok_or_else(|| none("shader", node))
 }
 
-/// The shadow inside a shape.
 fn inner_shadow(shadow_only: bool, offset: (f32, f32), sigma: f32, color: Color4f) -> Option<ImageFilter> {
     let black = Color4f::new(0., 0., 0., 1.);
     let of = |mode| color_filters::blend_with_color_space(black, None, mode);
     let alpha = image_filters::color_filter(of(BlendMode::SrcIn)?, None, None)?;
-    // The silhouette: any pixel covered at all is opaque.
     let mut saturate = [0.0; 20];
     saturate[18] = 255.0;
     let coverage = image_filters::color_filter(color_filters::matrix_row_major(&saturate, None), None, None)?;
@@ -667,7 +635,6 @@ fn push_image_filters<'a>(
     for node in nodes {
         let node = node.borrow();
         if node.family() == Family::Shaders {
-            // A shader among the filters: the input of a displacement map.
             let first = shader_stack.len();
             push_shaders(node.children.iter(), shader_stack)?;
             let children = shader_stack.split_off(first);
@@ -757,11 +724,8 @@ fn mask_filter(node: &Node) -> Res<Option<MaskFilter>> {
     let mask = mask.borrow();
     let style = mask.one_of("style", BLURS, enums::blur_style)?.unwrap_or(skia_safe::BlurStyle::Normal);
     let respect = mask.flag("respectCTM").unwrap_or(true);
-    // A blur of 0 is none.
     Ok(MaskFilter::blur(style, mask.need("blur")?, respect))
 }
-
-// --- Painting --------------------------------------------------------------------
 
 #[derive(Clone)]
 struct Level {
@@ -830,7 +794,6 @@ fn set_paint(level: &mut Level, node: &Node, standalone: bool) -> Res<()> {
     Ok(())
 }
 
-/// What a node's filter, effect and shader children make.
 struct Effects {
     color_filters: Vec<ColorFilter>,
     image_filters: Vec<ImageFilter>,
@@ -877,13 +840,11 @@ impl Effects {
 
 struct Ctx<'a> {
     canvas: &'a Canvas,
-    /// The paints of `<Paint>` children, for the next drawing.
     declarations: Vec<Paint>,
     errors: &'a mut Vec<String>,
 }
 
 impl Ctx<'_> {
-    /// Draws sibling nodes, by `zIndex`.
     fn children<'n>(&mut self, nodes: impl Iterator<Item = &'n NodeRc>, level: &Level) {
         let mut nodes: Vec<(f32, &NodeRc)> = nodes.map(|n| (n.borrow().num_or("zIndex", 0.), n)).collect();
         if nodes.iter().any(|(z, _)| *z != 0.0) {
@@ -892,7 +853,6 @@ impl Ctx<'_> {
         for (_, node) in nodes {
             let saves = self.canvas.save_count();
             if let Err(e) = self.node(&node.borrow(), level) {
-                // What failed is left out; its siblings still draw.
                 self.canvas.restore_to_count(saves);
                 self.errors.push(e);
             }
@@ -979,7 +939,6 @@ impl Ctx<'_> {
         Ok(())
     }
 
-    /// Draws with the paint, then with each paint declared.
     fn drawing(&mut self, node: &Node, level: &Level) -> Res<()> {
         if matches!(node.kind, Kind::Group | Kind::Layer | Kind::BoxShadow | Kind::BackdropFilter) {
             return Ok(());
@@ -1218,7 +1177,6 @@ fn save_layer(canvas: &Canvas, paint: Option<&Paint>) {
     canvas.save_layer(&rec);
 }
 
-/// The path a `<Path>` draws: trimmed, then filled so, then stroked.
 fn path_drawn(node: &Node) -> Res<skia_safe::Path> {
     let mut path = node.path()?;
     let (start, end) = (node.num_or("start", 0.).clamp(0., 1.), node.num_or("end", 1.).clamp(0., 1.));
@@ -1246,7 +1204,6 @@ fn path_drawn(node: &Node) -> Res<skia_safe::Path> {
     Ok(path)
 }
 
-/// Text along a path, each glyph turned with it.
 fn text_on_path(text: &str, path: &skia_safe::Path, font: &skia_safe::Font, offset: f32) -> Option<TextBlob> {
     let ids = font.str_to_glyphs_vec(text);
     let mut widths = vec![0.; ids.len()];

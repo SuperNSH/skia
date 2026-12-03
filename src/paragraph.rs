@@ -1,5 +1,3 @@
-//! Paragraphs: text in lines.
-
 use std::cell::RefCell;
 
 use nsh_core::prelude::*;
@@ -44,7 +42,6 @@ fn style_of(v: &Value) -> Option<skia_safe::FontStyle> {
     Some(font_style(int(s, "weight"), int(s, "width"), int(s, "slant")))
 }
 
-/// `style` with what `v` (an `SkTextStyle`) says.
 fn text_style(mut style: TextStyle, v: &Value) -> TextStyle {
     if let Some(c) = v.field("color").and_then(Value::color) {
         style.set_color(c.to_color());
@@ -201,27 +198,22 @@ fn paragraph_style(v: &Value) -> ParagraphStyle {
     s
 }
 
-/// The fonts an app registers, by family.
 #[class]
 pub struct SkTypefaceFontProvider(TypefaceFontProvider);
 
 #[class]
 impl SkTypefaceFontProvider {
-    /// With no fonts.
     pub fn make() -> SkTypefaceFontProvider {
         Self(TypefaceFontProvider::new())
     }
-    /// Adds a font to a family.
     pub fn register_font(&mut self, typeface: Instance<SkTypeface>, family_name: String) {
         typeface.with(|t| self.0.register_typeface(t.0.clone(), family_name.as_str()));
     }
-    /// How many families there are.
     pub fn count_families(&self) -> usize {
         FontMgr::from(self.0.clone()).count_families()
     }
 }
 
-/// Builds a paragraph.
 #[class]
 pub struct SkParagraphBuilder {
     builder: ParagraphBuilder,
@@ -229,7 +221,6 @@ pub struct SkParagraphBuilder {
 
 #[class]
 impl SkParagraphBuilder {
-    /// With a paragraph's style and an app's fonts.
     pub fn new(style: Value, provider: Option<Instance<SkTypefaceFontProvider>>) -> Self {
         let mut fonts = FontCollection::new();
         fonts.set_default_font_manager(font_mgr(), None);
@@ -238,12 +229,10 @@ impl SkParagraphBuilder {
         }
         Self { builder: ParagraphBuilder::new(&paragraph_style(&style), fonts) }
     }
-    /// Adds text.
     pub fn add_text(this: Instance<Self>, text: String) -> Instance<Self> {
         this.with_mut(|b| done(b.builder.add_text(text)));
         this
     }
-    /// Text after this is so styled.
     pub fn push_style(
         this: Instance<Self>,
         style: Value,
@@ -262,12 +251,10 @@ impl SkParagraphBuilder {
         });
         this
     }
-    /// Text after this is styled as before the last style.
     pub fn pop(this: Instance<Self>) -> Instance<Self> {
         this.with_mut(|b| done(b.builder.pop()));
         this
     }
-    /// Adds a space for something else.
     pub fn add_placeholder(
         this: Instance<Self>,
         width: Option<f32>,
@@ -294,17 +281,14 @@ impl SkParagraphBuilder {
         this.with_mut(|b| done(b.builder.add_placeholder(&style)));
         this
     }
-    /// The paragraph.
     pub fn build(&mut self) -> SkParagraph {
         SkParagraph(RefCell::new(self.builder.build()))
     }
-    /// Empties it.
     pub fn reset(&mut self) {
         self.builder.reset();
     }
 }
 
-/// Text in lines.
 #[class]
 pub struct SkParagraph(pub(crate) RefCell<Paragraph>);
 
@@ -314,91 +298,64 @@ impl std::fmt::Debug for SkParagraph {
     }
 }
 
-/// A line's measures.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct LineMetricsOut {
-    /// Its first character.
     pub start_index: u32,
-    /// Its end.
     pub end_index: u32,
-    /// Its end without spaces.
     pub end_excluding_whitespaces: u32,
-    /// Its end with the newline.
     pub end_including_newline: u32,
-    /// Whether the text broke it.
     pub is_hard_break: bool,
-    /// Above the baseline.
     pub ascent: f64,
-    /// Below it.
     pub descent: f64,
-    /// Its height.
     pub height: f64,
-    /// Its width.
     pub width: f64,
-    /// Its left.
     pub left: f64,
-    /// Its baseline.
     pub baseline: f64,
-    /// Its number, from 0.
     pub line_number: u32,
 }
 
-/// A placeholder's place.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct RectWithDirection {
-    /// The rectangle.
     pub rect: RectOut,
-    /// 0 right to left, 1 left to right.
     pub direction: i32,
 }
 
 #[class]
 impl SkParagraph {
-    /// Breaks the lines.
     pub fn layout(&self, width: f32) {
         self.0.borrow_mut().layout(width);
     }
-    /// Draws it.
     pub fn paint(&self, canvas: Instance<SkCanvas>, x: f32, y: f32) -> Result<(), String> {
         canvas.with(|c| c.draw(|c| self.0.borrow().paint(c, (x, y))))
     }
-    /// Its height.
     pub fn get_height(&self) -> f32 {
         self.0.borrow().height()
     }
-    /// The width it was laid out in.
     pub fn get_max_width(&self) -> f32 {
         self.0.borrow().max_width()
     }
-    /// The least width with no more breaks.
     pub fn get_min_intrinsic_width(&self) -> f32 {
         self.0.borrow().min_intrinsic_width()
     }
-    /// The width of one line.
     pub fn get_max_intrinsic_width(&self) -> f32 {
         self.0.borrow().max_intrinsic_width()
     }
-    /// The widest line.
     pub fn get_longest_line(&self) -> f32 {
         self.0.borrow().longest_line()
     }
-    /// The character at a point.
     pub fn get_glyph_position_at_coordinate(&self, x: f32, y: f32) -> i32 {
         self.0.borrow().get_glyph_position_at_coordinate((x, y)).position
     }
-    /// The rectangles of characters.
     pub fn get_rects_for_range(&self, start: usize, end: usize) -> Vec<RectOut> {
         let p = self.0.borrow();
         let boxes = p.get_rects_for_range(start..end, RectHeightStyle::Tight, RectWidthStyle::Tight);
         boxes.iter().map(|b| b.rect.into()).collect()
     }
-    /// The rectangles of placeholders.
     pub fn get_rects_for_placeholders(&self) -> Vec<RectWithDirection> {
         let p = self.0.borrow();
         let boxes = p.get_rects_for_placeholders();
         boxes.iter().map(|b| RectWithDirection { rect: b.rect.into(), direction: b.direct as i32 }).collect()
     }
-    /// Each line's measures.
     pub fn get_line_metrics(&self) -> Vec<LineMetricsOut> {
         let p = self.0.borrow();
         p.get_line_metrics()

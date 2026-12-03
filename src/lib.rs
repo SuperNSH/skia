@@ -1,9 +1,3 @@
-//! Skia for Native Shell apps: the react-native-skia API on skia-safe.
-//!
-//! `tsx/` is the API apps import (`nsh-skia`); this crate is the engine
-//! under it: Skia's objects as classes, the declarative scene, and the
-//! canvas view of each platform.
-
 #[cfg(not(target_arch = "wasm32"))]
 mod args;
 #[cfg(not(target_arch = "wasm32"))]

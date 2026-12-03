@@ -1,6 +1,3 @@
-// Draws the scenes of scenes.ts and prints each as a PNG: tools/parity
-// compares them with react-native-skia's.
-
 import { expect, test } from "nsh/test";
 import * as Sk from "nsh-skia";
 import { scenes, SIZE, type Tree } from "./scenes";

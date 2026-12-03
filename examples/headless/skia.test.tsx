@@ -263,5 +263,4 @@ test("a <Canvas> lays out, follows its signals, and snapshots", async () => {
   expect(info()!.split(" only=")[1]).toBe("0,0,255,255 many=400");
 });
 
-// Used by the types above only.
 void [BlurStyle, FillType, TileMode];

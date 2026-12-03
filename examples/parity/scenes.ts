@@ -1,6 +1,3 @@
-// Scenes drawn by nsh-skia and by react-native-skia (tools/parity), as data:
-// [component, props, ...children]. No text: the two engines' system fonts differ.
-
 export type Tree = [string, Record<string, unknown>, ...unknown[]];
 
 export const SIZE = 200;

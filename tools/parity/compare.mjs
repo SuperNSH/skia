@@ -1,10 +1,3 @@
-// node compare.mjs <react-native-skia's packages/skia/src> <log of `nsh test` in examples/parity> <out dir>
-//
-// Draws each scene of examples/parity/scenes.ts with react-native-skia (its
-// own TypeScript, bundled here, on canvaskit-wasm, in memory) and compares
-// the pixels with the PNG nsh-skia printed. Writes a sheet of both and what
-// differs, and results.json.
-
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";

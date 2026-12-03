@@ -1,5 +1,3 @@
-// Values and enums, as react-native-skia has them (MIT, see NOTICE.md).
-
 export interface SkPoint {
   readonly x: number;
   readonly y: number;
@@ -36,9 +34,7 @@ export interface SkRSXform {
   readonly ty: number;
 }
 
-/** Red, green, blue and alpha, from 0 to 1. */
 export type SkColor = Float32Array;
-/** A CSS color, `0xAARRGGBB`, or red, green, blue and alpha from 0 to 1. */
 export type Color = string | number | readonly number[] | Float32Array;
 
 export enum TileMode { Clamp, Repeat, Mirror, Decal }
@@ -83,7 +79,6 @@ export enum BlendMode {
   Saturation, Color, Luminosity,
 }
 
-/** An enum's names, as props take them (`"srcOver"`). */
 export type SkEnum<T> = Uncapitalize<keyof T extends string ? keyof T : never>;
 
 export interface CubicResampler {
@@ -193,7 +188,6 @@ type Transform3d =
   | { matrix: readonly number[] };
 export type Transforms3d = Transform3d[];
 
-/** A uniform: a number, a point, or numbers in arrays. */
 export type Uniform = number | Vector | Float32Array | readonly Uniform[];
 export interface Uniforms {
   [name: string]: Uniform;

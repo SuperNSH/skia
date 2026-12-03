@@ -1,4 +1,3 @@
-//! Evidence only: this process's own window as a PNG (no Screen Recording permission is needed for one's own).
 use std::ffi::{CStr, c_void};
 
 use objc2::MainThreadMarker;
@@ -16,7 +15,6 @@ unsafe extern "C" {
     fn CFDataGetLength(d: *const c_void) -> isize;
 }
 
-/// Captures the app's largest window into `path`.
 pub(crate) fn capture(path: String) {
     dispatch2::DispatchQueue::main().exec_async(move || {
         eprintln!("CAPTURE {path}: {:?}", now(&path));
@@ -25,7 +23,12 @@ pub(crate) fn capture(path: String) {
 
 fn now(path: &str) -> Result<(usize, usize), &'static str> {
     let app = objc2_app_kit::NSApplication::sharedApplication(MainThreadMarker::new().ok_or("thread")?);
-    let window = app.windows().iter().filter(|w| w.isVisible()).max_by_key(|w| w.frame().size.width as i64).ok_or("no window")?;
+    let window = app
+        .windows()
+        .iter()
+        .filter(|w| w.isVisible())
+        .max_by_key(|w| w.frame().size.width as i64)
+        .ok_or("no window")?;
     type Create = unsafe extern "C" fn(CGRect, u32, u32, u32) -> *const c_void;
     const NAME: &CStr = c"CGWindowListCreateImage";
     // SAFETY: CoreGraphics' function of this type (looked up, as the SDK no longer declares it).
@@ -45,7 +48,8 @@ fn now(path: &str) -> Result<(usize, usize), &'static str> {
         let bytes = std::slice::from_raw_parts(CFDataGetBytePtr(data), CFDataGetLength(data) as usize);
         let info = ImageInfo::new((w as i32, h as i32), ColorType::BGRA8888, AlphaType::Premul, None);
         let image = images::raster_from_data(&info, Data::new_copy(bytes), stride).ok_or("raster")?;
-        let png = image.encode(None::<&mut skia_safe::gpu::DirectContext>, EncodedImageFormat::PNG, None).ok_or("png")?;
+        let png =
+            image.encode(None::<&mut skia_safe::gpu::DirectContext>, EncodedImageFormat::PNG, None).ok_or("png")?;
         std::fs::write(path, png.as_bytes()).map_err(|_| "write")?;
         Ok((w, h))
     }

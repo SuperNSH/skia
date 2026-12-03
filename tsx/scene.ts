@@ -1,15 +1,9 @@
-// The scene behind a <Canvas>: each component makes a node kept in Rust
-// when it runs (once), a changing prop is an effect that sets that prop,
-// and a change asks the canvas for a frame. No tree is compared or walked
-// in JS.
-
 import { computed, effect, type JSX, untracked } from "nsh";
 import { SkNode } from "nsh-skia/native";
 
 export class SceneNode {
   readonly native: SkNode;
   parent: SceneNode | null = null;
-  /** The root's: a change under it. */
   onChange: (() => void) | null = null;
 
   constructor(readonly kind: string) {
@@ -34,10 +28,8 @@ export class SceneNode {
   }
 }
 
-/** What a component's children are once read: nodes, arrays, and accessors of them. */
 type Tree = SceneNode | Tree[] | (() => Tree) | null;
 
-/** `children` with each function (a condition, `<If>`, `<Each>`) kept as a computed, so it makes its nodes once. */
 const prepare = (children: unknown): Tree => {
   if (children === null || children === undefined || typeof children === "boolean") return null;
   if (children instanceof SceneNode) return children;
@@ -45,8 +37,6 @@ const prepare = (children: unknown): Tree => {
   if (typeof children === "function") return computed(() => prepare((children as () => unknown)()));
   if (typeof children === "string" && children.trim() === "") return null;
   if (typeof children === "object") {
-    // NSH's <Each> leaves rows past its 32nd as placeholder views, which it
-    // renders when they are laid out: never, in a scene.
     throw new Error(
       "a <Canvas> holds Skia components only (<Circle>, <Group>, ...), not views; for more than 32 rows use <Repeat> in place of <Each>",
     );
@@ -63,7 +53,6 @@ const flatten = (tree: Tree, out: SceneNode[] = []): SceneNode[] => {
 
 const dynamic = (tree: Tree): boolean => typeof tree === "function" || (Array.isArray(tree) && tree.some(dynamic));
 
-/** Gives `node` children, and again when they change. */
 export function adopt(node: SceneNode, children: unknown): void {
   const tree = untracked(() => prepare(children));
   let last = untracked(() => flatten(tree));
@@ -79,20 +68,17 @@ export function adopt(node: SceneNode, children: unknown): void {
 
 type Props = Record<string, unknown>;
 
-/** A component's children: an accessor of them when they are an expression (`{on() ? <A /> : null}`). */
 export const childrenOf = (props: object): unknown => {
   const field = Object.getOwnPropertyDescriptor(props, "children");
   if (field) return "value" in field ? field.value : () => (props as Props).children;
   return "children" in props ? () => (props as Props).children : undefined;
 };
 
-/** A prop's value now: an accessor's (`cx={x}`) is what it gives. */
 const read = (props: Props, key: string): unknown => {
   const value = props[key];
   return typeof value === "function" ? (value as () => unknown)() : value;
 };
 
-/** Follows one prop of `props`. */
 export function bind(node: SceneNode, name: string, get: () => unknown, isStatic: boolean): void {
   let last = untracked(get);
   if (last !== undefined) node.set(name, last);
@@ -105,10 +91,6 @@ export function bind(node: SceneNode, name: string, get: () => unknown, isStatic
   });
 }
 
-/**
- * A node of a kind with a component's props: `defaults` for the ones left
- * out, `children` in place of the props' own.
- */
 export function node(
   kind: string,
   props: Props = {},
@@ -127,5 +109,4 @@ export function node(
   return made;
 }
 
-/** A node where JSX wants an element: only a <Canvas> shows it. */
 export const element = (n: SceneNode): JSX.Element => n as unknown as JSX.Element;

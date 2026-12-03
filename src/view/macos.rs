@@ -1,6 +1,3 @@
-//! macOS: `skia.canvas`, an NSView over a CAMetalLayer that Skia Ganesh
-//! draws into, on a thread of its own (`nextDrawable` waits for the display).
-
 use std::{
     cell::Cell,
     collections::{BTreeSet, HashMap},
@@ -29,14 +26,11 @@ use skia_safe::{
 
 struct Layer(Retained<CAMetalLayer>);
 // SAFETY: CAMetalLayer's drawables may be taken on another thread than the
-// one that resizes it.
 unsafe impl Send for Layer {}
 
 #[derive(Default)]
 struct Work {
-    /// The layers of the canvases on screen, with their pixels per point.
     layers: HashMap<u32, (Layer, f64)>,
-    /// The canvases to draw.
     dirty: BTreeSet<u32>,
 }
 
@@ -48,16 +42,13 @@ fn work() -> &'static (Mutex<Work>, Condvar) {
     })
 }
 
-/// Has the canvas's view draw its last picture.
 pub(crate) fn redraw(id: u32) {
     let (lock, ready) = work();
     lock.lock().unwrap_or_else(|e| e.into_inner()).dirty.insert(id);
     ready.notify_one();
 }
 
-/// The next canvas to draw: one that is dirty and on screen.
 fn next(work: &mut Work) -> Option<(u32, Retained<CAMetalLayer>, f64)> {
-    // A canvas without a view yet is drawn when it gets one.
     while let Some(id) = work.dirty.pop_first() {
         if let Some((layer, scale)) = work.layers.get(&id) {
             return Some((id, layer.0.clone(), *scale));
@@ -79,7 +70,6 @@ fn render_loop() {
                 work = ready.wait(work).unwrap_or_else(|e| e.into_inner());
             }
         };
-        // Made when the first canvas is on screen: headless tests need none.
         if gpu.is_none() {
             gpu = Gpu::new();
         }
@@ -114,10 +104,8 @@ impl Gpu {
         Some(Self { context: direct_contexts::make_metal(&backend, None)?, queue })
     }
 
-    /// Draws the canvas's last picture into its layer.
     fn draw(&mut self, id: u32, layer: &CAMetalLayer, scale: f64) -> Option<()> {
         let drawable = layer.nextDrawable()?;
-        // After the wait for a drawable: the latest picture there is.
         let picture = super::picture(id)?;
         let texture = drawable.texture();
         let size =
@@ -220,13 +208,11 @@ impl CanvasView {
         view
     }
 
-    /// The size, the window, its scale or whether it can be seen changed: draws again.
     fn changed(&self) {
         let Some(layer) = self.layer().and_then(|l| l.downcast::<CAMetalLayer>().ok()) else { return };
         let id = self.ivars().id.get();
         let size = self.frame().size;
         let window = self.window();
-        // `nextDrawable` waits up to a second for a window that is covered: such a canvas is not drawn.
         let visible = window.as_ref().is_some_and(|w| w.occlusionState().contains(NSWindowOcclusionState::Visible));
         let shown = id != 0 && visible && size.width >= 1.0 && size.height >= 1.0;
         let (lock, ready) = work();

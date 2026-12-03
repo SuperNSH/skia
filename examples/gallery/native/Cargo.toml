@@ -7,7 +7,6 @@ publish = false
 [dependencies]
 nsh-core = "0.8.0"
 
-# Evidence only (src/capture.rs): the app's own window as raw pixels.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSGeometry"] }

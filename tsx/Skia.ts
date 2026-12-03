@@ -1,6 +1,3 @@
-// The imperative API: react-native-skia's `Skia` object on this crate's
-// classes. Same names; docs/parity.md lists what is left out.
-
 import {
   SkColorFilter,
   SkContourMeasureIter,
@@ -65,7 +62,6 @@ export const Skia = {
     const scos = Math.cos(radians) * scale;
     return { scos, ssin, tx: tx - scos * px + ssin * py, ty: ty - ssin * px - scos * py };
   },
-  /** A color as red, green, blue and alpha. */
   Color: (color: Color): SkColor => {
     const p = colorPaint();
     p.setColor(color);
@@ -157,7 +153,6 @@ export const Skia = {
     MakeArithmetic: SkImageFilter.makeArithmetic,
     MakeRuntimeShader: SkImageFilter.makeRuntimeShader,
   },
-  /** `Make` gives `null` for SkSL that does not compile, and logs the compiler's error. */
   RuntimeEffect: {
     Make: (sksl: string): SkRuntimeEffect | null => {
       try {
@@ -208,14 +203,11 @@ export const Skia = {
   },
   Picture: { Make: (bytes: Uint8Array | ArrayBuffer) => SkPicture.fromBytes(bytes) },
   Surface: {
-    /** A surface in memory. */
     MakeRaster: (width: number, height: number) => SkSurface.make(width, height),
-    /** A surface in memory (react-native-skia's is on the GPU). */
     MakeOffscreen: (width: number, height: number) => SkSurface.make(width, height),
   },
 };
 
-/** The font of a family of the system's, or its default. */
 export const matchFont = (
   style: { fontFamily?: string; fontSize?: number; fontStyle?: "normal" | "italic" | "oblique"; fontWeight?: string } = {},
 ): SkFont => {
@@ -227,17 +219,14 @@ export const matchFont = (
   return new SkFont(face, style.fontSize ?? 14);
 };
 
-/** The typeface of a family of the system's. */
 export const matchTypeface = (family: string, style: FontStyle = {}): SkTypeface | null =>
   SkFontMgr.system().matchFamilyStyleNumbers(family, style.weight, style.width, style.slant);
 
-/** Records what `draw` draws. */
 export const createPicture = (draw: (canvas: ReturnType<SkPictureRecorder["beginRecording"]>) => void, bounds?: SkRect) => {
   const recorder = new SkPictureRecorder();
   draw(recorder.beginRecording(bounds));
   return recorder.finishRecordingAsPicture();
 };
 
-/** The program of a template literal of SkSL; throws what the compiler says. */
 export const Sksl = (strings: TemplateStringsArray, ...values: (string | number)[]): SkRuntimeEffect =>
   SkRuntimeEffect.make(strings.reduce((out, s, i) => out + s + (i < values.length ? String(values[i]) : ""), ""));

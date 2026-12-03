@@ -9,7 +9,6 @@ repository = "https://github.com/SuperNSH/skia"
 keywords = ["nshm", "skia", "graphics", "canvas", "nsh"]
 categories = ["graphics", "gui"]
 readme = "README.md"
-# Not published to crates.io: installed from GitHub (README "Install").
 publish = false
 include = ["/Cargo.toml", "/nsh.json", "/src", "/tsx", "/vendor", "/README.md", "/LICENSE", "/NOTICE.md"]
 
@@ -17,22 +16,13 @@ include = ["/Cargo.toml", "/nsh.json", "/src", "/tsx", "/vendor", "/README.md", 
 resolver = "3"
 exclude = ["examples", "vendor"]
 
-[lints.rust]
-missing_docs = "warn"
-
 [lints.clippy]
-# The API's own signatures.
 too_many_arguments = "allow"
 new_without_default = "allow"
 
 [dependencies]
-# NSH 0.7 from crates.io (AGENTS.md "Toolchain").
 nsh-core = "0.8.0"
 
-# rust-skia 0.157.0, vendored for one change: on Linux Skia's HarfBuzz and libwebp get names of their own
-# (vendor/skia-bindings/build_support/private_symbols.rs).
-# The feature sets below are ones rust-skia publishes binaries for: any other
-# set makes cargo build Skia from source.
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 skia-safe = { path = "vendor/skia-safe", features = ["ganesh", "metal", "svg", "textlayout", "webp"] }
 

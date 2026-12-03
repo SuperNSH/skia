@@ -1,10 +1,7 @@
-// Clocks and loaders.
-
 import { type Accessor, cleanup, effect, resource, signal, untracked } from "nsh";
 import { SkData, SkFont, SkImage, SkTypeface } from "nsh-skia/native";
 import { Skia } from "./Skia";
 
-/** Milliseconds since this was called, each display frame. */
 export function useClock(): Accessor<number> {
   const clock = signal(0);
   let start: number | null = null;
@@ -15,8 +12,6 @@ export function useClock(): Accessor<number> {
     clock.set(time - start);
     frame = requestAnimationFrame(tick);
   };
-  // On Linux (NSH nightly 2964346) a frame asked for before the window shows
-  // may never come: ask again until the first one does.
   const ask = () => {
     if (start !== null) return;
     cancelAnimationFrame(frame);
@@ -31,7 +26,6 @@ export function useClock(): Accessor<number> {
   return clock;
 }
 
-/** Runs `callback` each display frame. */
 export function useFrameCallback(callback: (info: { timeSinceFirstFrame: number }) => void): void {
   const clock = useClock();
   effect(() => {
@@ -40,10 +34,8 @@ export function useFrameCallback(callback: (info: { timeSinceFirstFrame: number 
   });
 }
 
-/** What loaders take: bytes, or a URL `fetch` reads. */
 export type DataSource = Uint8Array | ArrayBuffer | SkData | string | null | undefined;
 
-/** Loads bytes. */
 export async function loadData(source: Exclude<DataSource, null | undefined>): Promise<SkData> {
   if (source instanceof SkData) return source;
   if (typeof source === "string") return Skia.Data.fromURI(source);
@@ -71,15 +63,12 @@ const load = <T>(
   return () => loaded() ?? null;
 };
 
-/** An image (`null` until it is loaded). */
 export const useImage = (source: DataSource | (() => DataSource), onError?: (error: Error) => void) =>
   load<SkImage>(source, (data) => SkImage.fromEncoded(data), onError);
 
-/** A typeface (`null` until it is loaded). */
 export const useTypeface = (source: DataSource | (() => DataSource), onError?: (error: Error) => void) =>
   load<SkTypeface>(source, (data) => SkTypeface.fromData(data), onError);
 
-/** A font of a file (`null` until it is loaded). */
 export const useFont = (source: DataSource | (() => DataSource), size = 14, onError?: (error: Error) => void) =>
   load<SkFont>(
     source,

@@ -1,6 +1,3 @@
-// The components a <Canvas> holds, react-native-skia's (props and defaults:
-// its src/renderer/components and src/dom/types; MIT, see NOTICE.md).
-
 import { computed, type JSX, untracked } from "nsh";
 import type {
   SkFont,
@@ -49,7 +46,6 @@ export interface ChildrenProps {
   children?: Children;
 }
 
-/** A component's props: each a value, or an accessor of one (a signal). */
 export type SkiaProps<P> = { [K in keyof P]: K extends "children" ? P[K] : P[K] | (() => P[K]) };
 
 export type PathDef = string | SkPath;
@@ -100,23 +96,18 @@ const make =
   (props: SkiaProps<P>): JSX.Element =>
     element(node(kind, props as Record<string, unknown>, defaults));
 
-// --- Groups and paint ---------------------------------------------------------
-
 export interface PublicGroupProps extends Omit<GroupProps, "layer"> {
   layer?: SkPaint | boolean | JSX.Element;
 }
 
-/** Children, under one transform, clip, layer and paint. `layer` may be a `<Paint>`. */
 export const Group = (props: SkiaProps<PublicGroupProps>): JSX.Element => {
   const layer = untracked(() => props.layer) as unknown;
   if (!(layer instanceof SceneNode)) return element(node("Group", props as Record<string, unknown>));
   return element(node("Layer", {}, {}, [layer, node("Group", props as Record<string, unknown>, {}, undefined, ["layer"])]));
 };
 
-/** A paint: of the node it is in, drawn with after the node's own. */
 export const Paint = make<DrawingNodeProps>("Paint");
 
-/** Children, where `mask` is. */
 export const Mask = (props: {
   mode?: "luminance" | "alpha";
   clip?: boolean;
@@ -134,14 +125,12 @@ export interface BackdropFilterProps extends Omit<GroupProps, "children"> {
   children?: Children;
 }
 
-/** What is behind, filtered; children over it. */
 export const BackdropFilter = (props: SkiaProps<BackdropFilterProps>): JSX.Element => {
   const filter = node("BackdropFilter", {}, {}, () => props.filter);
   const children = [filter, childrenOf(props)];
   return element(node("Group", props as unknown as Record<string, unknown>, {}, children, ["filter"]));
 };
 
-/** What is behind, blurred; children over it. */
 export const BackdropBlur = (props: SkiaProps<Omit<BackdropFilterProps, "filter"> & { blur: Radius }>): JSX.Element => {
   const all = props as unknown as Record<string, unknown>;
   const others = Object.keys(all).filter((k) => k !== "blur");
@@ -150,7 +139,6 @@ export const BackdropBlur = (props: SkiaProps<Omit<BackdropFilterProps, "filter"
   return element(node("Group", all, {}, children, ["blur"]));
 };
 
-/** The transform that puts `src` into `dst`. */
 export const fitbox = (fit: Fit, src: SkRect, dst: SkRect): Transforms3d => {
   const rects = fitRects(fit, src, dst);
   const scaleX = rects.dst.width / rects.src.width;
@@ -163,7 +151,6 @@ export const fitbox = (fit: Fit, src: SkRect, dst: SkRect): Transforms3d => {
   ];
 };
 
-/** The part of `src` and the place in `dst` a fit takes. */
 export const fitRects = (fit: Fit, src: SkRect, dst: SkRect): { src: SkRect; dst: SkRect } => {
   const size = (width: number, height: number) => ({ width, height });
   const inscribe = (s: { width: number; height: number }, r: SkRect): SkRect => ({
@@ -204,7 +191,6 @@ export const fitRects = (fit: Fit, src: SkRect, dst: SkRect): { src: SkRect; dst
   return { src: inscribe(from, src), dst: inscribe(to, dst) };
 };
 
-/** Children drawn in `src`, put into `dst`. */
 export const FitBox = (props: { fit?: Fit; src: SkRect; dst: SkRect; children?: Children }): JSX.Element =>
   element(
     node(
@@ -217,11 +203,6 @@ export const FitBox = (props: { fit?: Fit; src: SkRect; dst: SkRect; children?: 
 
 const ROWS = 32;
 
-/**
- * `<Each>` for a scene: `children(item, index)` for each item of `of`, kept
- * by `key`. NSH renders an `<Each>`'s rows past the 32nd when they come on
- * screen, which a scene's never do; this shows them all.
- */
 export function Repeat<T>(props: {
   of: readonly T[] | null | undefined;
   key?: "index" | ((item: T, index: number) => unknown);
@@ -238,8 +219,6 @@ export function Repeat<T>(props: {
   return (() =>
     deep() ? <Repeat of={chunks()} key="index">{chunk}</Repeat> : <Each of={chunks()} key="index">{chunk}</Each>) as any;
 }
-
-// --- Shapes -------------------------------------------------------------------
 
 export const Fill = make<DrawingNodeProps>("Fill");
 export const Circle = make<DrawingNodeProps & { c?: Vector; cx?: number; cy?: number; r: number }>("Circle");
@@ -297,8 +276,6 @@ export const BoxShadow = make<{
   inner?: boolean;
 }>("BoxShadow");
 
-// --- Text, images, pictures ---------------------------------------------------
-
 export const Text = make<DrawingNodeProps & { font: SkFont | null; text: string; x?: number; y?: number }>("Text", {
   x: 0,
   y: 0,
@@ -321,8 +298,6 @@ export const Image = make<
 >("Image", { fit: "contain" });
 export const ImageSVG = make<DrawingNodeProps & RectCtor & { svg: SkSvg | null }>("ImageSVG");
 export const Picture = make<DrawingNodeProps & { picture: SkPicture }>("Picture");
-
-// --- Shaders ------------------------------------------------------------------
 
 interface GradientProps extends TransformProps {
   colors: readonly Color[];
@@ -362,10 +337,7 @@ export const SweepGradient = make<GradientProps & { c: Vector; start?: number; e
 export const TwoPointConicalGradient = make<
   GradientProps & { start: Vector; startR: number; end: Vector; endR: number }
 >("TwoPointConicalGradient");
-/** Shaders, or image filters, blended. */
 export const Blend = make<ChildrenProps & { mode: SkEnum<typeof BlendMode> }>("Blend");
-
-// --- Filters and effects ------------------------------------------------------
 
 export const BlurMask = make<{ blur: number; style?: SkEnum<typeof BlurStyle>; respectCTM?: boolean }>("BlurMaskFilter", {
   style: "normal",
@@ -410,5 +382,4 @@ export const Path2DPathEffect = make<ChildrenProps & { matrix: InputMatrix; path
 export const Line2DPathEffect = make<ChildrenProps & { matrix: InputMatrix; width: number }>("Line2DPathEffect");
 export const SumPathEffect = make<ChildrenProps>("SumPathEffect");
 
-/** An identity color matrix and a few others. */
 export const OpacityMatrix = (opacity: number) => [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, opacity, 0];

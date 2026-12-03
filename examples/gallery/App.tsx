@@ -1,7 +1,3 @@
-// The gallery: one canvas for each thing nsh-skia draws, most of them
-// moving. The header's numbers are the evidence: frames the canvas views
-// put on screen, and the process's CPU time.
-
 import { cleanup, mount, platform, signal, Text as Label, View } from "nsh";
 import { Canvas } from "nsh-skia";
 import { SkiaHost } from "nsh-skia/native";
@@ -15,7 +11,7 @@ const timer = setInterval(() => {
   const now = { frames: SkiaHost.frames(), cpu: GalleryHost.cpu(), time: performance.now() };
   const seconds = (now.time - last.time) / 1000;
   if (last.time > 0) {
-    const perCanvas = (now.frames - last.frames) / seconds / (DEMOS.length - 1); // Shadows does not move.
+    const perCanvas = (now.frames - last.frames) / seconds / (DEMOS.length - 1);
     info.set(`${platform.os}: ${perCanvas.toFixed(1)} frames/s per moving canvas, CPU ${((now.cpu - last.cpu) / seconds / 10).toFixed(0)}%`);
     console.log(`STAT ${info()}`);
   }

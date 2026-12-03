@@ -1,8 +1,3 @@
-// <Canvas>: shows Skia components. The scene is kept in Rust; a change
-// records one picture on the JS thread, which the platform's view draws on
-// its own thread (Ganesh: Metal on macOS, GL on Linux). Where there is no
-// GPU view the picture is drawn in memory and shown as an image.
-
 import { cleanup, type JSX, nativeComponent, pixelRatio, signal, split, untracked, View, type ViewProps } from "nsh";
 import { SkiaHost, SkiaImage, type SkImage, type SkPicture } from "nsh-skia/native";
 import { adopt, childrenOf, SceneNode } from "./scene";
@@ -15,23 +10,16 @@ export interface SkSize {
   height: number;
 }
 
-/** What a `<Canvas>`'s `ref` gets. */
 export interface CanvasRef {
-  /** What the canvas shows, in pixels (`rect`, in points: that part). Drawn in memory. */
   makeImageSnapshot(rect?: SkRect): SkImage;
-  /** What the canvas shows, as a picture. */
   makePicture(): SkPicture;
-  /** Draws again. */
   redraw(): void;
-  /** Its size in points (0 by 0 before its first layout). */
   getSize(): SkSize;
 }
 
 export interface CanvasProps extends Omit<ViewProps, "ref" | "children" | "onLayout"> {
   children?: JSX.Element | JSX.Element[];
-  /** Gets the canvas, and `null` when it goes: a variable, a function or `{ current }`. */
   ref?: CanvasRef | null | ((canvas: CanvasRef | null) => void) | { current: CanvasRef | null };
-  /** Called with the size in points, when laid out and when it changes. */
   onSize?: (size: SkSize) => void;
 }
 
@@ -40,7 +28,6 @@ const setRef = (ref: CanvasProps["ref"], canvas: CanvasRef | null) => {
   else if (ref && "current" in ref) ref.current = canvas;
 };
 
-/** A view that shows the Skia components in it. */
 export function Canvas(props: CanvasProps): JSX.Element {
   const [own, rest] = split(props, ["children", "ref", "onSize"]);
   const id = SkiaHost.allocate();
@@ -62,7 +49,6 @@ export function Canvas(props: CanvasProps): JSX.Element {
     }
     frame.update((n) => n + 1);
   };
-  // Every change of a turn is one frame.
   const request = () => {
     if (queued || gone) return;
     queued = true;
@@ -123,7 +109,6 @@ export function Canvas(props: CanvasProps): JSX.Element {
   );
 }
 
-/** Draws components into an image, without a view. */
 export function drawAsImage(element: JSX.Element, size: SkSize, scale = 1): SkImage {
   const root = new SceneNode("Group");
   adopt(root, element);
@@ -132,7 +117,6 @@ export function drawAsImage(element: JSX.Element, size: SkSize, scale = 1): SkIm
   return image;
 }
 
-/** Draws components into a picture, without a view. Throws what the first one that cannot be drawn says. */
 export function drawAsPicture(element: JSX.Element, size: SkSize): SkPicture {
   const root = new SceneNode("Group");
   adopt(root, element);

@@ -1,4 +1,3 @@
-/** Skia for Native Shell apps: react-native-skia's API. */
 export * from "./Canvas";
 export * from "./components";
 export * from "./hooks";

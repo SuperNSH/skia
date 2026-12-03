@@ -1,6 +1,3 @@
-//! Linux: `skia.canvas`, a GtkGLArea that Skia Ganesh (GL) draws into on
-//! GTK's thread.
-
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
@@ -23,9 +20,7 @@ thread_local! {
     static AREAS: RefCell<HashMap<u32, gtk::GLArea>> = RefCell::default();
 }
 
-/// Has the canvas's area draw its last picture, on GTK's main loop.
 pub(crate) fn redraw(id: u32) {
-    // A source of the main loop's, never run on this thread (`invoke` may be, before the loop runs).
     glib::idle_add_full(glib::Priority::DEFAULT, move || {
         AREAS.with_borrow(|a| {
             if let Some(area) = a.get(&id) {
@@ -41,7 +36,6 @@ unsafe extern "C" {
     fn dlsym(lib: *mut c_void, name: *const c_char) -> *mut c_void;
 }
 
-/// A function of GL or GLES, whichever GDK's context is (GDK's are EGL's, or GLX's on X11 without EGL).
 fn load(name: &str) -> *const c_void {
     type Get = unsafe extern "C" fn(*const c_char) -> *const c_void;
     let Ok(function) = CString::new(name) else { return std::ptr::null() };
@@ -88,7 +82,7 @@ fn draw(area: &gtk::GLArea, context: &mut Option<DirectContext>, id: u32) -> Opt
         }
     }
     let context = context.as_mut()?;
-    context.reset(None); // GTK changed the state since.
+    context.reset(None);
     let scale = area.scale_factor();
     let size = (area.width() * scale, area.height() * scale);
     let info = gl::FramebufferInfo {
@@ -132,7 +126,6 @@ impl CanvasComponent {
             draw(area, &mut drawn.borrow_mut(), shown.get());
             glib::Propagation::Stop
         });
-        // Skia's GL objects go with GTK's context.
         area.connect_unrealize(move |area| {
             area.make_current();
             if let Some(mut context) = context.take() {

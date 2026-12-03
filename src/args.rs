@@ -1,6 +1,3 @@
-//! What the API's functions take and give: points, rectangles, colors,
-//! matrices, as the plain objects and arrays react-native-skia uses.
-
 use nsh_core::{
     element::{JsHost, JsIn, JsKind, JsOwned, PropError, TsTypes},
     prelude::*,
@@ -22,7 +19,6 @@ fn num_or(value: JsIn<'_>, key: &str, default: f32) -> Result<f32, PropError> {
     Ok(value.field(key)?.get().as_number().map_or(default, |n| n as f32))
 }
 
-/// A type that only comes in.
 macro_rules! input {
     ($(#[$doc:meta])* $name:ident($inner:ty), $ts:expr, $read:expr) => {
         $(#[$doc])*
@@ -68,8 +64,6 @@ pub(crate) fn rrect(value: JsIn<'_>) -> Result<RRect, PropError> {
     Ok(RRect::new_rect_xy(bounds, num_or(value, "rx", 0.0)?, num_or(value, "ry", 0.0)?))
 }
 
-/// A matrix of 9 numbers, or the 2D part of 16 (row-major, as
-/// react-native-skia's are).
 pub(crate) fn matrix_of(m: &[f32]) -> Option<Matrix> {
     let m = match m.len() {
         9 => [m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8]],
@@ -86,7 +80,6 @@ pub(crate) fn matrix(value: JsIn<'_>) -> Result<Matrix, PropError> {
     floats(value)?.as_deref().and_then(matrix_of).ok_or_else(|| value.expected("a matrix (SkMatrix, 9 or 16 numbers)"))
 }
 
-/// A CSS color, as Skia's unpremultiplied floats.
 pub(crate) fn parse_color(text: &str) -> Option<Color4f> {
     let text = text.trim();
     if text.eq_ignore_ascii_case("transparent") {
@@ -97,14 +90,12 @@ pub(crate) fn parse_color(text: &str) -> Option<Color4f> {
     Some(Color4f::new(part(24), part(16), part(8), part(0)))
 }
 
-/// `0xAARRGGBB`.
 pub(crate) fn argb(n: u32) -> Color4f {
     Color4f::from(skia_safe::Color::from(n))
 }
 
 pub(crate) fn color(value: JsIn<'_>) -> Result<Color4f, PropError> {
     if let Some(n) = value.as_number() {
-        // As `>>> 0` does: a negative int is a color with a high alpha.
         return Ok(argb(n as i64 as u32));
     }
     if let Some(text) = value.as_string() {
@@ -122,7 +113,6 @@ fn list<T>(value: JsIn<'_>, read: fn(JsIn<'_>) -> Result<T, PropError>) -> Resul
     (0..len).map(|i| read(value.index(i)?.get())).collect()
 }
 
-/// Points, or a Float32Array of x, y pairs.
 pub(crate) fn points(value: JsIn<'_>) -> Result<Vec<Point>, PropError> {
     if value.array_len()?.is_none()
         && let Some(f) = floats(value)?
@@ -136,28 +126,25 @@ fn rsxform(value: JsIn<'_>) -> Result<RSXform, PropError> {
     Ok(RSXform::new(num(value, "scos")?, num(value, "ssin")?, (num(value, "tx")?, num(value, "ty")?)))
 }
 
-input! { /** A point. */ Pt(Point), "{ readonly x: number; readonly y: number }", point }
-input! { /** A rectangle. */ RectArg(Rect), "{ readonly x: number; readonly y: number; readonly width: number; readonly height: number }", rect }
-input! { /** A rounded rectangle, or a rectangle. */ RRectArg(RRect), "{ readonly rect: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }; readonly rx?: number; readonly ry?: number } | { readonly x: number; readonly y: number; readonly width: number; readonly height: number }", rrect }
-input! { /** A color. */ ColorArg(Color4f), "string | number | readonly number[] | Float32Array", color }
-input! { /** Colors. */ Colors(Vec<Color4f>), "readonly (string | number | readonly number[] | Float32Array)[]", |v| list(v, color) }
-input! { /** Points. */ Points(Vec<Point>), "readonly { readonly x: number; readonly y: number }[] | Float32Array", points }
-input! { /** Rectangles. */ Rects(Vec<Rect>), "readonly { readonly x: number; readonly y: number; readonly width: number; readonly height: number }[]", |v| list(v, rect) }
-input! { /** Rotations, scales and translations. */ Transforms(Vec<RSXform>), "readonly { readonly scos: number; readonly ssin: number; readonly tx: number; readonly ty: number }[]", |v| list(v, rsxform) }
-input! { /** A matrix. */ MatrixArg(Matrix), "SkMatrix | readonly number[] | Float32Array", matrix }
-input! { /** Numbers. */ Floats(Vec<f32>), "readonly number[] | Float32Array", |v| {
+input! { Pt(Point), "{ readonly x: number; readonly y: number }", point }
+input! { RectArg(Rect), "{ readonly x: number; readonly y: number; readonly width: number; readonly height: number }", rect }
+input! { RRectArg(RRect), "{ readonly rect: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }; readonly rx?: number; readonly ry?: number } | { readonly x: number; readonly y: number; readonly width: number; readonly height: number }", rrect }
+input! { ColorArg(Color4f), "string | number | readonly number[] | Float32Array", color }
+input! { Colors(Vec<Color4f>), "readonly (string | number | readonly number[] | Float32Array)[]", |v| list(v, color) }
+input! { Points(Vec<Point>), "readonly { readonly x: number; readonly y: number }[] | Float32Array", points }
+input! { Rects(Vec<Rect>), "readonly { readonly x: number; readonly y: number; readonly width: number; readonly height: number }[]", |v| list(v, rect) }
+input! { Transforms(Vec<RSXform>), "readonly { readonly scos: number; readonly ssin: number; readonly tx: number; readonly ty: number }[]", |v| list(v, rsxform) }
+input! { MatrixArg(Matrix), "SkMatrix | readonly number[] | Float32Array", matrix }
+input! { Floats(Vec<f32>), "readonly number[] | Float32Array", |v| {
     floats(v)?.ok_or_else(|| v.expected("numbers"))
 } }
-input! { /** Bytes. */ Bytes(Vec<u8>), "ArrayBuffer | ArrayBufferView", |v| {
+input! { Bytes(Vec<u8>), "ArrayBuffer | ArrayBufferView", |v| {
     v.as_buffer().ok_or_else(|| v.expected("an ArrayBuffer or a typed array"))
 } }
 
-/// A point, given.
 #[derive(Debug, Clone, Copy, PartialEq, JsObject)]
 pub struct PointOut {
-    /// Its x.
     pub x: f32,
-    /// Its y.
     pub y: f32,
 }
 
@@ -167,16 +154,11 @@ impl From<Point> for PointOut {
     }
 }
 
-/// A rectangle, given.
 #[derive(Debug, Clone, Copy, PartialEq, JsObject)]
 pub struct RectOut {
-    /// Its left.
     pub x: f32,
-    /// Its top.
     pub y: f32,
-    /// Its width.
     pub width: f32,
-    /// Its height.
     pub height: f32,
 }
 
@@ -185,8 +167,6 @@ impl From<Rect> for RectOut {
         Self { x: r.left, y: r.top, width: r.width(), height: r.height() }
     }
 }
-
-// --- Enums, by react-native-skia's numbers ----------------------------------
 
 pub(crate) mod enums {
     use skia_safe::{
