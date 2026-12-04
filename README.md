@@ -6,7 +6,7 @@ The same names: `<Canvas>` and its components (`<Circle>`, `<Path>`, `<LinearGra
 
 ## Status
 
-**0.1.0, on GitHub (not on crates.io). macOS and Linux.** It needs NSH 0.7.
+**0.1.0, on GitHub (not on crates.io). macOS and Linux.** It needs NSH 0.8.0.
 
 | Platform | Canvas | Checked |
 |---|---|---|
@@ -21,7 +21,7 @@ Not covered: text in that comparison (system fonts differ), a real Linux GPU, x8
 
 ## Install
 
-Rust, and NSH 0.7. Then, in the app's directory:
+Rust, and NSH 0.8.0. Then, in the app's directory:
 
 ```sh
 nsh add github:SuperNSH/skia
