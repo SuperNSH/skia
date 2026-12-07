@@ -1,11 +1,11 @@
 [package]
-name = "skia-gallery-native"
+name = "skia-demo-native"
 version = "0.1.0"
 edition = "2024"
 publish = false
 
 [dependencies]
-nsh-core = "0.8.0"
+nsh-core = "0.8.1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

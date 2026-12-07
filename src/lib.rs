@@ -17,6 +17,7 @@ mod value;
 #[cfg(not(target_arch = "wasm32"))]
 mod view;
 
+#[cfg(not(target_arch = "wasm32"))]
 use nsh_core::prelude::*;
 
 #[cfg(target_os = "linux")]

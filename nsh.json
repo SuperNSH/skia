@@ -1,4 +1,4 @@
 {
-  "nsh": ">=0.8.0",
+  "nsh": ">=0.8.1",
   "exports": { "nsh-skia": "tsx/index.tsx" }
 }

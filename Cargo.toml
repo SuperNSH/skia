@@ -6,11 +6,21 @@ edition = "2024"
 rust-version = "1.97"
 license = "MIT"
 repository = "https://github.com/SuperNSH/skia"
-keywords = ["nshm", "skia", "graphics", "canvas", "nsh"]
-categories = ["graphics", "gui"]
+authors = ["hmziqrs"]
 readme = "README.md"
+keywords = ["nshm", "nsh", "skia", "graphics", "canvas"]
+categories = ["graphics", "gui"]
 publish = false
-include = ["/Cargo.toml", "/nsh.json", "/src", "/tsx", "/vendor", "/README.md", "/LICENSE", "/NOTICE.md"]
+include = [
+  "/Cargo.toml",
+  "/LICENSE",
+  "/README.md",
+  "/NOTICE.md",
+  "/nsh.json",
+  "/src/**",
+  "/tsx/**",
+  "/vendor/**",
+]
 
 [workspace]
 resolver = "3"
@@ -20,21 +30,25 @@ exclude = ["examples", "vendor"]
 too_many_arguments = "allow"
 new_without_default = "allow"
 
+[lib]
+name = "nsh_skia"
+path = "src/lib.rs"
+
 [dependencies]
-nsh-core = "0.8.0"
+nsh-core = "0.8.1"
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 skia-safe = { path = "vendor/skia-safe", features = ["ganesh", "metal", "svg", "textlayout", "webp"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 skia-safe = { path = "vendor/skia-safe", features = ["ganesh", "gl", "egl", "wayland", "x11", "vulkan", "skottie", "svg", "textlayout", "webp"] }
-nsh-platform-linux = { version = "0.8.0", default-features = false }
+nsh-platform-linux = { version = "0.8.1", default-features = false }
 
 [target.'cfg(any(target_os = "android", windows))'.dependencies]
 skia-safe = { path = "vendor/skia-safe", features = ["ganesh", "vulkan", "svg", "textlayout", "webp"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-nsh-platform-macos = { version = "0.8.0", default-features = false }
+nsh-platform-macos = { version = "0.8.1", default-features = false }
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry", "NSNotification", "NSObject", "NSString"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes", "CFString"] }
