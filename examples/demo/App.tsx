@@ -1,7 +1,7 @@
 import { cleanup, mount, platform, signal, Text as Label, View } from "nsh";
 import { Canvas } from "nsh-skia";
 import { SkiaHost } from "nsh-skia/native";
-import { GalleryHost } from "skia-gallery/native";
+import { GalleryHost } from "skia-demo/native";
 import { DEMOS, S } from "./demos";
 
 const info = signal("measuring");
@@ -12,7 +12,8 @@ const timer = setInterval(() => {
   const seconds = (now.time - last.time) / 1000;
   if (last.time > 0) {
     const perCanvas = (now.frames - last.frames) / seconds / (DEMOS.length - 1);
-    info.set(`${platform.os}: ${perCanvas.toFixed(1)} frames/s per moving canvas, CPU ${((now.cpu - last.cpu) / seconds / 10).toFixed(0)}%`);
+    const cpu = (now.cpu - last.cpu) / seconds / 10;
+    info.set(`${platform.os}: ${perCanvas.toFixed(1)} frames/s per moving canvas, ${cpu > 0 ? `CPU ${cpu.toFixed(0)}%` : "CPU n/a"}`);
     console.log(`STAT ${info()}`);
   }
   last = now;
@@ -23,7 +24,7 @@ cleanup(() => clearInterval(timer));
 
 mount(() => (
   <View style={{ flex: 1, padding: 16, gap: 12, backgroundColor: "#111827" }}>
-    <Label style={{ color: "white", fontSize: 15 }}>{`nsh-skia gallery — ${info()}`}</Label>
+    <Label style={{ color: "white", fontSize: 15 }}>{`nsh-skia demo — ${info()}`}</Label>
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
       <Each of={DEMOS}>
         {(demo: any) => {
