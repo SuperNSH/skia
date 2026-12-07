@@ -1,8 +1,13 @@
 /target
 /.nsh-cli
-/.nsh-nightly
 /.nsh-home
+/.nsh-nightly
 .nsh/
-target/
 node_modules/
+*.log
+examples/*/Cargo.lock
+examples/*/nsh.lock
 .DS_Store
+.zcode/
+.agents/
+.refs/

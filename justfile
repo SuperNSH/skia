@@ -1,26 +1,24 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-nsh := justfile_directory() / ".nsh-cli/bin/nsh"
-export NSH_HOME := justfile_directory() / ".nsh-home"
+nsh := "nsh"
 
 default:
     @just --list
 
 check:
-    cargo fmt -- --check
-    cargo clippy --all-targets -- -D warnings
+    cargo fmt -p nsh-skia -- --check
+    cargo clippy --all-targets --all-features -- -D warnings
 
-test-tsx app="headless":
-    mkdir -p "$NSH_HOME"
+test-tsx app="tsx-app":
     cd examples/{{ app }} && {{ nsh }} check
-    cd examples/{{ app }} && {{ nsh }} build 2>&1 | tee "$NSH_HOME/build.log"
-    ! grep -iE '^ *warn' "$NSH_HOME/build.log" | grep -v 'without a doc comment'
+    cd examples/{{ app }} && {{ nsh }} build 2>&1 | tee build.log
+    ! grep -iE '^ *warn' build.log | grep -v 'without a doc comment'
     cd examples/{{ app }} && {{ nsh }} test
 
-gates: check (test-tsx "headless") (test-tsx "parity")
+gates: check (test-tsx "tsx-app") (test-tsx "parity")
 
-gallery:
-    cd examples/gallery && {{ nsh }} run --release --window-size 980x620 App.tsx
+demo:
+    cd examples/demo && {{ nsh }} run --release --window-size 980x620 App.tsx
 
 compare reference out="target/parity":
     mkdir -p {{ out }}

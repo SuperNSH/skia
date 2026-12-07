@@ -6,22 +6,39 @@ The same names: `<Canvas>` and its components (`<Circle>`, `<Path>`, `<LinearGra
 
 ## Status
 
-**0.1.0, on GitHub (not on crates.io). macOS and Linux.** It needs NSH 0.8.0.
+**0.1.0, on GitHub (not on crates.io). macOS and Linux.** It needs NSH 0.8.1.
 
 | Platform | Canvas | Checked |
 |---|---|---|
-| macOS | Ganesh on Metal, on a thread of its own | Headless tests; the gallery in a window on Apple silicon |
-| Linux | Ganesh on GL, in a `GtkGLArea` | Headless tests; the gallery in a window on X11 and on Wayland (weston), arm64, with a software GPU (llvmpipe) |
-| iOS, Android, Windows | No GPU view yet: drawn in memory and shown as an image | Not built or run |
+| macOS | Ganesh on Metal, on a thread of its own | Headless tests; the demo in a window on Apple silicon |
+| Linux | Ganesh on GL, in a `GtkGLArea` | Headless tests; the demo in a window on X11 and on Wayland (weston), arm64, with a software GPU (llvmpipe) |
+| iOS, Android, Windows | No GPU view yet: drawn in memory and shown as an image | Packaged in CI; not run |
 | Web | None: Skia has no build for NSH's web target | |
 
 The same 48 scenes are drawn by nsh-skia and by react-native-skia itself (on CanvasKit, in Node) and compared: the 46 its web build can draw differ by at most 2 of 255 in any channel of any pixel (`docs/evidence/parity`).
 
 Not covered: text in that comparison (system fonts differ), a real Linux GPU, x86-64 Linux in a window, resizing under load, leaks over long runs. What of react-native-skia's API is left out is in [docs/parity.md](docs/parity.md).
 
+## Demo
+
+`examples/demo` draws eight canvases in one window. Every push to `master` packages it for macOS, Linux, Windows, the iOS simulator and Android, and replaces the `latest` release:
+
+| Platform | Download |
+|---|---|
+| macOS, Apple silicon | [skia-demo-macos-arm64.zip](https://github.com/SuperNSH/skia/releases/latest/download/skia-demo-macos-arm64.zip) |
+| macOS, Intel | [skia-demo-macos-x86_64.zip](https://github.com/SuperNSH/skia/releases/latest/download/skia-demo-macos-x86_64.zip) |
+| Linux, x86-64 | [skia-demo-linux-x86_64.tar.gz](https://github.com/SuperNSH/skia/releases/latest/download/skia-demo-linux-x86_64.tar.gz) |
+| Linux, arm64 | [skia-demo-linux-arm64.tar.gz](https://github.com/SuperNSH/skia/releases/latest/download/skia-demo-linux-arm64.tar.gz) |
+| Windows, x86-64 | [skia-demo-windows-x86_64.zip](https://github.com/SuperNSH/skia/releases/latest/download/skia-demo-windows-x86_64.zip) |
+| Windows, arm64 | [skia-demo-windows-arm64.zip](https://github.com/SuperNSH/skia/releases/latest/download/skia-demo-windows-arm64.zip) |
+| iOS simulator | [skia-demo-ios-simulator.zip](https://github.com/SuperNSH/skia/releases/latest/download/skia-demo-ios-simulator.zip) |
+| Android, arm64 | [skia-demo-android.apk](https://github.com/SuperNSH/skia/releases/latest/download/skia-demo-android.apk) |
+
+There is no web build: Skia has no NSH web target. The builds are unsigned; macOS and Windows warn before opening them, and the iOS build runs only in the simulator.
+
 ## Install
 
-Rust, and NSH 0.8.0. Then, in the app's directory:
+Rust, and NSH 0.8.1. Then, in the app's directory:
 
 ```sh
 nsh add github:SuperNSH/skia
@@ -73,7 +90,7 @@ const png = surface.makeImageSnapshot().encode();
 
 - `src/`: the engine. `objects.rs`, `paint.rs`, `path.rs`, `canvas.rs`, `paragraph.rs`: Skia's objects as NSH classes. `scene.rs`: the declarative scene. `view/`: the canvas view of each platform.
 - `tsx/`: the API apps import.
-- `examples/headless`: the tests. `examples/gallery`: eight canvases in a window. `examples/parity` with `tools/parity`: the comparison with react-native-skia.
+- `examples/demo`: eight canvases in a window. `examples/tsx-app`: the tests. `examples/parity` with `tools/parity`: the comparison with react-native-skia.
 - [docs/architecture.md](docs/architecture.md), [docs/parity.md](docs/parity.md), `docs/evidence/`.
 
 ## Checks
@@ -82,7 +99,7 @@ const png = surface.makeImageSnapshot().encode();
 just gates
 ```
 
-Format and Clippy, then `nsh check`, `nsh build` and `nsh test` in `examples/headless` and `examples/parity`. `just compare <react-native-skia checkout>` runs the comparison.
+Format and Clippy, then `nsh check`, `nsh build` and `nsh test` in `examples/tsx-app` and `examples/parity`. `just compare <react-native-skia checkout>` runs the comparison.
 
 ## Licence
 
