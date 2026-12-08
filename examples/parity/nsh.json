@@ -1,6 +1,6 @@
 {
   "name": "Skia Parity",
-  "id": "com.example.skiaparity",
+  "id": "dev.supernsh.skia.parity",
   "version": "1.0.0",
   "build": 1,
   "dependencies": { "nsh-skia": { "path": "../.." } },

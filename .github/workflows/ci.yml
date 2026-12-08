@@ -165,6 +165,11 @@ jobs:
       - name: Check the demo
         working-directory: examples/demo
         run: nsh check
+      - name: Check and test the parity scenes
+        working-directory: examples/parity
+        run: |
+          nsh check
+          nsh test
 
   demo:
     name: demo (${{ matrix.name }})
