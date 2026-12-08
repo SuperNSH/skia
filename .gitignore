@@ -6,7 +6,9 @@
 node_modules/
 *.log
 examples/*/Cargo.lock
+examples/*/native/Cargo.lock
 examples/*/nsh.lock
+examples/*/native/target/
 .DS_Store
 .zcode/
 .agents/
