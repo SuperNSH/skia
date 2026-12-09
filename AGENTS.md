@@ -15,8 +15,8 @@ Goal: react-native-skia's API for Native Shell (NSH) apps, on `skia-safe`. Refer
 
 ## Toolchain
 
-- NSH is release **0.8.1**. CI installs it with `curl -fsSL https://nsh.dev/install.sh | sh` and puts `$HOME/.nsh/bin` on `PATH`; the `justfile` uses the `nsh` on `PATH`. Do not use `nsh update`.
-- Every `nsh-*` crate is from crates.io: `nsh-core = "0.8.1"`, `nsh-platform-* = "0.8.1"`. Read NSH's source at the tag `v0.8.1` on GitHub, or in Cargo's registry (`cargo metadata --format-version 1` gives the path).
+- NSH is release **0.9.0**. CI installs it with `curl -fsSL https://nsh.dev/install.sh | sh` and puts `$HOME/.nsh/bin` on `PATH`; the `justfile` uses the `nsh` on `PATH`. Do not use `nsh update`.
+- Every `nsh-*` crate is from crates.io: `nsh-core = "0.9.0"`, `nsh-platform-* = "0.9.0"`. Read NSH's source at the tag `v0.9.0` on GitHub, or in Cargo's registry (`cargo metadata --format-version 1` gives the path).
 - `vendor/` is rust-skia 0.157.0 with one addition (docs/architecture.md "Engine"). It is tracked and is part of the crate. Keep it when moving to another version, and run the demo in a Linux window: headless tests do not link GTK.
 - The vendored build needs Rust 1.97. CI pins 1.99.1; do not lower `rust-version` in `Cargo.toml`.
 - `skia-safe`'s features in `Cargo.toml` are sets rust-skia publishes binaries for. Check its release's assets before changing one.

@@ -6,7 +6,7 @@ The same names: `<Canvas>` and its components (`<Circle>`, `<Path>`, `<LinearGra
 
 ## Status
 
-**0.1.0, on GitHub (not on crates.io). macOS and Linux.** It needs NSH 0.8.1.
+**0.1.0, on GitHub (not on crates.io). macOS and Linux.** It needs NSH 0.9.0.
 
 | Platform | Canvas | Checked |
 |---|---|---|
@@ -38,7 +38,7 @@ There is no web build: Skia has no NSH web target. The builds are unsigned; macO
 
 ## Install
 
-Rust, and NSH 0.8.1. Then, in the app's directory:
+Rust, and NSH 0.9.0. Then, in the app's directory:
 
 ```sh
 nsh add github:SuperNSH/skia
