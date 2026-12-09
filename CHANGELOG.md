@@ -2,8 +2,7 @@
 
 ## [Unreleased]
 
-- NSH 0.8.1.
-- Require NSH 0.9.
+- NSH 0.9.0.
 - The examples are `examples/demo` (eight canvases in a window) and `examples/tsx-app` (the tests).
 
 ## 0.1.0 (unreleased)
