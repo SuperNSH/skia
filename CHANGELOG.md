@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Publish to crates.io: `vendor/` as `nsh-skia-bindings` and `nsh-skia-safe` 0.157.0, then `nsh-skia`, from the Changelog Release and Publish workflows; CI packages them.
 - NSH 0.9.0.
 - The examples are `examples/demo` (eight canvases in a window) and `examples/tsx-app` (the tests).
 

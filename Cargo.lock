@@ -1563,6 +1563,7 @@ dependencies = [
  "nsh-core",
  "nsh-platform-linux",
  "nsh-platform-macos",
+ "nsh-skia-safe",
  "objc2",
  "objc2-app-kit",
  "objc2-core-foundation",
@@ -1570,7 +1571,32 @@ dependencies = [
  "objc2-foundation",
  "objc2-metal",
  "objc2-quartz-core",
- "skia-safe",
+]
+
+[[package]]
+name = "nsh-skia-bindings"
+version = "0.157.0"
+dependencies = [
+ "bindgen",
+ "cc",
+ "flate2",
+ "heck",
+ "pkg-config",
+ "regex",
+ "serde_json",
+ "tar",
+ "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
+name = "nsh-skia-safe"
+version = "0.157.0"
+dependencies = [
+ "base64",
+ "bitflags 2.13.2",
+ "nsh-skia-bindings",
+ "percent-encoding",
+ "skia-svg-macros",
 ]
 
 [[package]]
@@ -2239,32 +2265,6 @@ name = "siphasher"
 version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "33f4fe9184a62d842c9ef383018f3306d8ba224fd9d836f56d7288308847c256"
-
-[[package]]
-name = "skia-bindings"
-version = "0.157.0"
-dependencies = [
- "bindgen",
- "cc",
- "flate2",
- "heck",
- "pkg-config",
- "regex",
- "serde_json",
- "tar",
- "toml 1.2.3+spec-1.1.0",
-]
-
-[[package]]
-name = "skia-safe"
-version = "0.157.0"
-dependencies = [
- "base64",
- "bitflags 2.13.2",
- "percent-encoding",
- "skia-bindings",
- "skia-svg-macros",
-]
 
 [[package]]
 name = "skia-svg-macros"

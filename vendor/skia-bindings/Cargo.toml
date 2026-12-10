@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 rust-version = "1.87"
-name = "skia-bindings"
+name = "nsh-skia-bindings"
 version = "0.157.0"
 authors = [
     "LongYinan <lynweklm@gmail.com>",
@@ -22,6 +22,8 @@ build = "build.rs"
 links = "skia"
 include = [
     "Cargo.toml",
+    "LICENSE",
+    "README.md",
     "bindings_docs.rs",
     "build.rs",
     "build_support.rs",
@@ -35,7 +37,7 @@ autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "Skia Bindings for Rust"
+description = "rust-skia's skia-bindings 0.157.0 for nsh-skia, with Skia's HarfBuzz and libwebp symbols renamed on Linux"
 homepage = "https://github.com/rust-skia/rust-skia/tree/master/skia-bindings"
 readme = "README.md"
 keywords = [
@@ -53,7 +55,7 @@ categories = [
     "visualization",
 ]
 license = "MIT"
-repository = "https://github.com/rust-skia/rust-skia"
+repository = "https://github.com/SuperNSH/skia"
 
 [package.metadata]
 skia = "m157.2"

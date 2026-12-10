@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 rust-version = "1.87"
-name = "skia-safe"
+name = "nsh-skia-safe"
 version = "0.157.0"
 authors = ["Armin Sander <armin@replicator.org>"]
 build = false
@@ -21,9 +21,9 @@ autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "Safe Skia Bindings for Rust"
+description = "rust-skia's skia-safe 0.157.0 for nsh-skia, on nsh-skia-bindings"
 homepage = "https://github.com/rust-skia/rust-skia"
-documentation = "https://docs.rs/skia-safe"
+documentation = "https://docs.rs/skia-safe/0.157.0"
 readme = "README.md"
 keywords = [
     "skia",
@@ -40,7 +40,7 @@ categories = [
     "visualization",
 ]
 license = "MIT"
-repository = "https://github.com/rust-skia/rust-skia"
+repository = "https://github.com/SuperNSH/skia"
 
 [features]
 all-linux = [
@@ -160,6 +160,8 @@ version = "2.3.1"
 optional = true
 
 [dependencies.skia-bindings]
+package = "nsh-skia-bindings"
+version = "=0.157.0"
 path = "../skia-bindings"
 default-features = false
 

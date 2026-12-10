@@ -13,6 +13,6 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSWindow", "NSApplication", "objc2-core-foundation"] }
 dispatch2 = "0.3"
-skia-safe = { path = "../../../vendor/skia-safe", features = ["ganesh", "metal", "svg", "textlayout", "webp"] }
+skia-safe = { package = "nsh-skia-safe", path = "../../../vendor/skia-safe", features = ["ganesh", "metal", "svg", "textlayout", "webp"] }
 
 [workspace]

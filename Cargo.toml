@@ -10,7 +10,6 @@ authors = ["hmziqrs"]
 readme = "README.md"
 keywords = ["nshm", "nsh", "skia", "graphics", "canvas"]
 categories = ["graphics", "gui"]
-publish = false
 include = [
   "/Cargo.toml",
   "/LICENSE",
@@ -19,7 +18,6 @@ include = [
   "/nsh.json",
   "/src/**",
   "/tsx/**",
-  "/vendor/**",
 ]
 
 [workspace]
@@ -38,14 +36,14 @@ path = "src/lib.rs"
 nsh-core = "0.9.0"
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
-skia-safe = { path = "vendor/skia-safe", features = ["ganesh", "metal", "svg", "textlayout", "webp"] }
+skia-safe = { package = "nsh-skia-safe", version = "=0.157.0", path = "vendor/skia-safe", features = ["ganesh", "metal", "svg", "textlayout", "webp"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-skia-safe = { path = "vendor/skia-safe", features = ["ganesh", "gl", "egl", "wayland", "x11", "vulkan", "skottie", "svg", "textlayout", "webp"] }
+skia-safe = { package = "nsh-skia-safe", version = "=0.157.0", path = "vendor/skia-safe", features = ["ganesh", "gl", "egl", "wayland", "x11", "vulkan", "skottie", "svg", "textlayout", "webp"] }
 nsh-platform-linux = { version = "0.9.0", default-features = false }
 
 [target.'cfg(any(target_os = "android", windows))'.dependencies]
-skia-safe = { path = "vendor/skia-safe", features = ["ganesh", "vulkan", "svg", "textlayout", "webp"] }
+skia-safe = { package = "nsh-skia-safe", version = "=0.157.0", path = "vendor/skia-safe", features = ["ganesh", "vulkan", "svg", "textlayout", "webp"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 nsh-platform-macos = { version = "0.9.0", default-features = false }
