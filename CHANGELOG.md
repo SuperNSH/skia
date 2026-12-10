@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.2.0] - 2026-12-11
 
 Brought up to react-native-skia v3.14.0 (`f2d621a1`) and rust-skia 0.158.0 (Skia m158).
 
@@ -25,6 +25,7 @@ Added:
 Changed:
 
 - `<CornerPathEffect r={0}>` and a `<DisplacementMap>` without a shader leave the drawing as it is, in place of an error.
+- CI run [48637093589](https://github.com/SuperNSH/skia/actions/runs/48637093589) was green on every job. Not covered by a test: `useImage`, `useFonts`, `useSVG`, `useAnimatedImage` and `useAnimatedImageValue`.
 
 ## [0.1.1] - 2026-12-10
 
