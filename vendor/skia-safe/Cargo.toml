@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.87"
 name = "nsh-skia-safe"
-version = "0.157.0"
+version = "0.157.1"
 authors = ["Armin Sander <armin@replicator.org>"]
 build = false
 autolib = false
@@ -161,7 +161,7 @@ optional = true
 
 [dependencies.skia-bindings]
 package = "nsh-skia-bindings"
-version = "=0.157.0"
+version = "=0.157.1"
 path = "../skia-bindings"
 default-features = false
 

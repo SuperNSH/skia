@@ -1575,7 +1575,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-skia-bindings"
-version = "0.157.0"
+version = "0.157.1"
 dependencies = [
  "bindgen",
  "cc",
@@ -1590,7 +1590,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-skia-safe"
-version = "0.157.0"
+version = "0.157.1"
 dependencies = [
  "base64",
  "bitflags 2.13.2",

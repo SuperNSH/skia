@@ -174,23 +174,25 @@ pub fn build_release() -> bool {
     }
 }
 
-/// Are we inside a crate?
+/// The rust-skia commit and release this copy was vendored from (nsh-skia): rust-skia's prebuilt binaries are keyed
+/// by them. Upstream reads both from its own package (`.cargo_vcs_info.json`, `CARGO_PKG_VERSION`), which here
+/// name SuperNSH/skia and nsh-skia-bindings' own version instead.
+const RUST_SKIA_HASH: &str = "30669978c3f39a73e8a7ac74eead8d414eb1891d";
+const RUST_SKIA_VERSION: &str = "0.157.0";
+
+/// Are we inside a crate? This copy always is: there is no Skia checkout next to it.
 pub fn is_crate() -> bool {
-    crate_repository_hash().is_ok()
+    true
 }
 
-// If we are building from within a crate, return the full commit hash
-// of the repository the crate was packaged from.
+/// The full commit hash of the rust-skia repository the crate was packaged from.
 pub fn crate_repository_hash() -> io::Result<String> {
-    let vcs_info = fs::read_to_string(".cargo_vcs_info.json")?;
-    let value: serde_json::Value = serde_json::from_str(&vcs_info)?;
-    let git = value.get("git").expect("failed to get 'git' property");
-    let sha1 = git.get("sha1").expect("failed to get 'sha1' property");
-    Ok(sha1.as_str().unwrap().into())
+    Ok(RUST_SKIA_HASH.into())
 }
 
+/// The rust-skia release whose binaries this crate downloads.
 pub fn package_version() -> String {
-    env::var("CARGO_PKG_VERSION").unwrap().as_str().into()
+    RUST_SKIA_VERSION.into()
 }
 
 /// Parses Cargo.toml and returns the metadata specified in the [package.metadata] section.
