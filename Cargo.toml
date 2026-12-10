@@ -1,7 +1,7 @@
 [package]
 name = "nsh-skia"
 description = "Skia for Native Shell (NSH) apps: the react-native-skia API on skia-safe."
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.97"
 license = "MIT"
