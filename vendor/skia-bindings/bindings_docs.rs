@@ -560,6 +560,17 @@ impl<T> ::core::cmp::PartialEq for __BindgenUnionField<T> {
     }
 }
 impl<T> ::core::cmp::Eq for __BindgenUnionField<T> {}
+pub const WGPU_ARRAY_LAYER_COUNT_UNDEFINED: u32 = 4294967295;
+pub const WGPU_COPY_STRIDE_UNDEFINED: u32 = 4294967295;
+pub const WGPU_DEPTH_SLICE_UNDEFINED: u32 = 4294967295;
+pub const WGPU_INVALID_BINDING: u32 = 4294967295;
+pub const WGPU_LIMIT_U32_UNDEFINED: u32 = 4294967295;
+pub const WGPU_LIMIT_U64_UNDEFINED: i32 = -1;
+pub const WGPU_MIP_LEVEL_COUNT_UNDEFINED: u32 = 4294967295;
+pub const WGPU_QUERY_SET_INDEX_UNDEFINED: u32 = 4294967295;
+pub const WGPU_STRLEN: i32 = -1;
+pub const WGPU_WHOLE_MAP_SIZE: i32 = -1;
+pub const WGPU_WHOLE_SIZE: i32 = -1;
 pub type std___enable_if_t = u8;
 pub type std_integral_constant_value_type<_Tp> = _Tp;
 pub type std_integral_constant_type = u8;
@@ -940,6 +951,7 @@ unsafe extern "C" {
     #[link_name = "\u{1}den"]
     pub static std_ratio_den: ::core::ffi::c_long;
 }
+pub type std_micro = u8;
 pub type std_milli = u8;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -955,6 +967,7 @@ pub struct std_chrono_duration___no_overflow {
 pub type std_chrono_duration___no_overflow_type = u8;
 pub type std_chrono_duration_rep<_Rep> = _Rep;
 pub type std_chrono_duration_period<_Period> = _Period;
+pub type std_chrono_microseconds = std_chrono_duration<::core::ffi::c_longlong>;
 pub type std_chrono_milliseconds = std_chrono_duration<::core::ffi::c_longlong>;
 pub type std___atomic_base_value_type<_Tp> = _Tp;
 #[repr(C)]
@@ -1782,31 +1795,21 @@ impl SkString {
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct TraitObject {
-    pub data: *mut ::core::ffi::c_void,
-    pub vtable: *mut ::core::ffi::c_void,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of TraitObject"][::core::mem::size_of::<TraitObject>() - 16usize];
-    ["Alignment of TraitObject"][::core::mem::align_of::<TraitObject>() - 8usize];
-    ["Offset of field: TraitObject::data"][::core::mem::offset_of!(TraitObject, data) - 0usize];
-    ["Offset of field: TraitObject::vtable"][::core::mem::offset_of!(TraitObject, vtable) - 8usize];
-};
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
 pub struct VecSink<T> {
     pub _phantom_0: ::core::marker::PhantomData<::core::cell::UnsafeCell<T>>,
-    pub fn_trait: TraitObject,
-    pub set_fn:
-        ::core::option::Option<unsafe extern "C" fn(arg1: *mut T, arg2: usize, arg3: TraitObject)>,
+    pub data: *mut ::core::ffi::c_void,
+    pub set_fn: ::core::option::Option<
+        unsafe extern "C" fn(arg1: *mut T, arg2: usize, arg3: *mut ::core::ffi::c_void),
+    >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct Sink<T> {
     pub _phantom_0: ::core::marker::PhantomData<::core::cell::UnsafeCell<T>>,
-    pub fn_trait: TraitObject,
-    pub set_fn: ::core::option::Option<unsafe extern "C" fn(arg1: *const T, arg2: TraitObject)>,
+    pub data: *mut ::core::ffi::c_void,
+    pub set_fn: ::core::option::Option<
+        unsafe extern "C" fn(arg1: *const T, arg2: *mut ::core::ffi::c_void),
+    >,
 }
 #[repr(C)]
 pub struct SkStrings {
@@ -1818,6 +1821,7 @@ const _: () = {
     ["Alignment of SkStrings"][::core::mem::align_of::<SkStrings>() - 8usize];
     ["Offset of field: SkStrings::strings"][::core::mem::offset_of!(SkStrings, strings) - 0usize];
 };
+pub type SkIVector = SkIPoint;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct SkIPoint {
@@ -8640,9 +8644,1760 @@ pub struct sktext_gpu_TextBlobRedrawCoordinator {
 }
 #[repr(C)]
 #[derive(Debug)]
-pub struct skgpu_graphite_Recorder {
+pub struct sktext_gpu_StrikeCache {
     _unused: [u8; 0],
 }
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_BackendSemaphore {
+    _unused: [u8; 0],
+}
+pub type skgpu_graphite_GpuFinishedContext = *mut ::core::ffi::c_void;
+pub type skgpu_graphite_GpuFinishedProc = ::core::option::Option<
+    unsafe extern "C" fn(
+        finishedContext: skgpu_graphite_GpuFinishedContext,
+        arg1: skgpu_CallbackResult,
+    ),
+>;
+pub type skgpu_graphite_GpuFinishedWithStatsProc = ::core::option::Option<
+    unsafe extern "C" fn(
+        finishedContext: skgpu_graphite_GpuFinishedContext,
+        arg1: skgpu_CallbackResult,
+        arg2: *const skgpu_GpuStats,
+    ),
+>;
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_InsertStatus {
+    pub fValue: skgpu_graphite_InsertStatus_V,
+    pub fMessage: std_string,
+    pub fNumPendingCommands: ::core::ffi::c_int,
+    pub fNumPendingPasses: ::core::ffi::c_int,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum skgpu_graphite_InsertStatus_V {
+    Success = 0,
+    InvalidRecording = 1,
+    PromiseImageInstantiationFailed = 2,
+    AddCommandsFailed = 3,
+    AsyncShaderCompilesFailed = 4,
+    OutOfOrderRecording = 5,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of skgpu_graphite_InsertStatus"]
+        [::core::mem::size_of::<skgpu_graphite_InsertStatus>() - 40usize];
+    ["Alignment of skgpu_graphite_InsertStatus"]
+        [::core::mem::align_of::<skgpu_graphite_InsertStatus>() - 8usize];
+    ["Offset of field: skgpu_graphite_InsertStatus::fValue"]
+        [::core::mem::offset_of!(skgpu_graphite_InsertStatus, fValue) - 0usize];
+    ["Offset of field: skgpu_graphite_InsertStatus::fMessage"]
+        [::core::mem::offset_of!(skgpu_graphite_InsertStatus, fMessage) - 8usize];
+    ["Offset of field: skgpu_graphite_InsertStatus::fNumPendingCommands"]
+        [::core::mem::offset_of!(skgpu_graphite_InsertStatus, fNumPendingCommands) - 32usize];
+    ["Offset of field: skgpu_graphite_InsertStatus::fNumPendingPasses"]
+        [::core::mem::offset_of!(skgpu_graphite_InsertStatus, fNumPendingPasses) - 36usize];
+};
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_InsertRecordingInfo {
+    pub fRecording: *mut skgpu_graphite_Recording,
+    pub fTargetSurface: *mut SkSurface,
+    pub fTargetTranslation: SkIVector,
+    pub fTargetClip: SkIRect,
+    pub fTargetTextureState: *mut skgpu_MutableTextureState,
+    pub fNumWaitSemaphores: usize,
+    pub fWaitSemaphores: *mut skgpu_graphite_BackendSemaphore,
+    pub fNumSignalSemaphores: usize,
+    pub fSignalSemaphores: *mut skgpu_graphite_BackendSemaphore,
+    pub fGpuStatsFlags: skgpu_GpuStatsFlags,
+    pub fFinishedContext: skgpu_graphite_GpuFinishedContext,
+    pub fFinishedProc: skgpu_graphite_GpuFinishedProc,
+    pub fFinishedWithStatsProc: skgpu_graphite_GpuFinishedWithStatsProc,
+    pub fSimulatedStatus: skgpu_graphite_InsertStatus,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of skgpu_graphite_InsertRecordingInfo"]
+        [::core::mem::size_of::<skgpu_graphite_InsertRecordingInfo>() - 152usize];
+    ["Alignment of skgpu_graphite_InsertRecordingInfo"]
+        [::core::mem::align_of::<skgpu_graphite_InsertRecordingInfo>() - 8usize];
+    ["Offset of field: skgpu_graphite_InsertRecordingInfo::fRecording"]
+        [::core::mem::offset_of!(skgpu_graphite_InsertRecordingInfo, fRecording) - 0usize];
+    ["Offset of field: skgpu_graphite_InsertRecordingInfo::fTargetSurface"]
+        [::core::mem::offset_of!(skgpu_graphite_InsertRecordingInfo, fTargetSurface) - 8usize];
+    ["Offset of field: skgpu_graphite_InsertRecordingInfo::fTargetTranslation"]
+        [::core::mem::offset_of!(skgpu_graphite_InsertRecordingInfo, fTargetTranslation) - 16usize];
+    ["Offset of field: skgpu_graphite_InsertRecordingInfo::fTargetClip"]
+        [::core::mem::offset_of!(skgpu_graphite_InsertRecordingInfo, fTargetClip) - 24usize];
+    ["Offset of field: skgpu_graphite_InsertRecordingInfo::fTargetTextureState"][::core::mem::offset_of!(
+        skgpu_graphite_InsertRecordingInfo,
+        fTargetTextureState
+    ) - 40usize];
+    ["Offset of field: skgpu_graphite_InsertRecordingInfo::fNumWaitSemaphores"]
+        [::core::mem::offset_of!(skgpu_graphite_InsertRecordingInfo, fNumWaitSemaphores) - 48usize];
+    ["Offset of field: skgpu_graphite_InsertRecordingInfo::fWaitSemaphores"]
+        [::core::mem::offset_of!(skgpu_graphite_InsertRecordingInfo, fWaitSemaphores) - 56usize];
+    ["Offset of field: skgpu_graphite_InsertRecordingInfo::fNumSignalSemaphores"][::core::mem::offset_of!(
+        skgpu_graphite_InsertRecordingInfo,
+        fNumSignalSemaphores
+    ) - 64usize];
+    ["Offset of field: skgpu_graphite_InsertRecordingInfo::fSignalSemaphores"]
+        [::core::mem::offset_of!(skgpu_graphite_InsertRecordingInfo, fSignalSemaphores) - 72usize];
+    ["Offset of field: skgpu_graphite_InsertRecordingInfo::fGpuStatsFlags"]
+        [::core::mem::offset_of!(skgpu_graphite_InsertRecordingInfo, fGpuStatsFlags) - 80usize];
+    ["Offset of field: skgpu_graphite_InsertRecordingInfo::fFinishedContext"]
+        [::core::mem::offset_of!(skgpu_graphite_InsertRecordingInfo, fFinishedContext) - 88usize];
+    ["Offset of field: skgpu_graphite_InsertRecordingInfo::fFinishedProc"]
+        [::core::mem::offset_of!(skgpu_graphite_InsertRecordingInfo, fFinishedProc) - 96usize];
+    ["Offset of field: skgpu_graphite_InsertRecordingInfo::fFinishedWithStatsProc"][::core::mem::offset_of!(
+        skgpu_graphite_InsertRecordingInfo,
+        fFinishedWithStatsProc
+    ) - 104usize];
+    ["Offset of field: skgpu_graphite_InsertRecordingInfo::fSimulatedStatus"]
+        [::core::mem::offset_of!(skgpu_graphite_InsertRecordingInfo, fSimulatedStatus) - 112usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct skgpu_graphite_InsertFinishInfo {
+    pub fFinishedContext: skgpu_graphite_GpuFinishedContext,
+    pub fFinishedProc: skgpu_graphite_GpuFinishedProc,
+    pub fFinishedWithStatsProc: skgpu_graphite_GpuFinishedWithStatsProc,
+    pub fGpuStatsFlags: skgpu_GpuStatsFlags,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of skgpu_graphite_InsertFinishInfo"]
+        [::core::mem::size_of::<skgpu_graphite_InsertFinishInfo>() - 32usize];
+    ["Alignment of skgpu_graphite_InsertFinishInfo"]
+        [::core::mem::align_of::<skgpu_graphite_InsertFinishInfo>() - 8usize];
+    ["Offset of field: skgpu_graphite_InsertFinishInfo::fFinishedContext"]
+        [::core::mem::offset_of!(skgpu_graphite_InsertFinishInfo, fFinishedContext) - 0usize];
+    ["Offset of field: skgpu_graphite_InsertFinishInfo::fFinishedProc"]
+        [::core::mem::offset_of!(skgpu_graphite_InsertFinishInfo, fFinishedProc) - 8usize];
+    ["Offset of field: skgpu_graphite_InsertFinishInfo::fFinishedWithStatsProc"][::core::mem::offset_of!(
+        skgpu_graphite_InsertFinishInfo,
+        fFinishedWithStatsProc
+    ) - 16usize];
+    ["Offset of field: skgpu_graphite_InsertFinishInfo::fGpuStatsFlags"]
+        [::core::mem::offset_of!(skgpu_graphite_InsertFinishInfo, fGpuStatsFlags) - 24usize];
+};
+#[repr(u8)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum skgpu_graphite_SyncToCpu {
+    Yes = 1,
+    No = 0,
+}
+#[repr(u8)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum skgpu_graphite_MarkFrameBoundary {
+    kYes = 1,
+    kNo = 0,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct skgpu_graphite_SubmitInfo {
+    pub fSync: skgpu_graphite_SyncToCpu,
+    pub fMarkBoundary: skgpu_graphite_MarkFrameBoundary,
+    pub fFrameID: u64,
+    pub fFinishedProc: skgpu_graphite_GpuFinishedProc,
+    pub fFinishedContext: skgpu_graphite_GpuFinishedContext,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of skgpu_graphite_SubmitInfo"]
+        [::core::mem::size_of::<skgpu_graphite_SubmitInfo>() - 32usize];
+    ["Alignment of skgpu_graphite_SubmitInfo"]
+        [::core::mem::align_of::<skgpu_graphite_SubmitInfo>() - 8usize];
+    ["Offset of field: skgpu_graphite_SubmitInfo::fSync"]
+        [::core::mem::offset_of!(skgpu_graphite_SubmitInfo, fSync) - 0usize];
+    ["Offset of field: skgpu_graphite_SubmitInfo::fMarkBoundary"]
+        [::core::mem::offset_of!(skgpu_graphite_SubmitInfo, fMarkBoundary) - 1usize];
+    ["Offset of field: skgpu_graphite_SubmitInfo::fFrameID"]
+        [::core::mem::offset_of!(skgpu_graphite_SubmitInfo, fFrameID) - 8usize];
+    ["Offset of field: skgpu_graphite_SubmitInfo::fFinishedProc"]
+        [::core::mem::offset_of!(skgpu_graphite_SubmitInfo, fFinishedProc) - 16usize];
+    ["Offset of field: skgpu_graphite_SubmitInfo::fFinishedContext"]
+        [::core::mem::offset_of!(skgpu_graphite_SubmitInfo, fFinishedContext) - 24usize];
+};
+#[repr(u8)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum skgpu_graphite_SampleCount {
+    k1 = 1,
+    k2 = 2,
+    k4 = 4,
+    k8 = 8,
+    k16 = 16,
+}
+#[repr(u8)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum skgpu_graphite_TextureFormat {
+    __bindgen_cannot_repr_c_on_empty_enum = 0,
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_TextureInfo {
+    pub fBackend: skgpu_BackendApi,
+    pub fData: skgpu_graphite_TextureInfo_AnyTextureInfoData,
+    pub fViewFormat: skgpu_graphite_TextureFormat,
+    pub fProtected: skgpu_Protected,
+}
+pub type skgpu_graphite_TextureInfo_AnyTextureInfoData = __BindgenOpaqueArray8<[u8; 120usize]>;
+#[repr(C)]
+pub struct skgpu_graphite_TextureInfo_Data__bindgen_vtable(::core::ffi::c_void);
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_TextureInfo_Data {
+    pub vtable_: *const skgpu_graphite_TextureInfo_Data__bindgen_vtable,
+    pub fSampleCount: skgpu_graphite_SampleCount,
+    pub fMipmapped: skgpu_Mipmapped,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of skgpu_graphite_TextureInfo_Data"]
+        [::core::mem::size_of::<skgpu_graphite_TextureInfo_Data>() - 16usize];
+    ["Alignment of skgpu_graphite_TextureInfo_Data"]
+        [::core::mem::align_of::<skgpu_graphite_TextureInfo_Data>() - 8usize];
+    ["Offset of field: skgpu_graphite_TextureInfo_Data::fSampleCount"]
+        [::core::mem::offset_of!(skgpu_graphite_TextureInfo_Data, fSampleCount) - 8usize];
+    ["Offset of field: skgpu_graphite_TextureInfo_Data::fMipmapped"]
+        [::core::mem::offset_of!(skgpu_graphite_TextureInfo_Data, fMipmapped) - 9usize];
+};
+pub const skgpu_graphite_TextureInfo_kMaxSubclassSize: usize = 112;
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of skgpu_graphite_TextureInfo"]
+        [::core::mem::size_of::<skgpu_graphite_TextureInfo>() - 136usize];
+    ["Alignment of skgpu_graphite_TextureInfo"]
+        [::core::mem::align_of::<skgpu_graphite_TextureInfo>() - 8usize];
+    ["Offset of field: skgpu_graphite_TextureInfo::fBackend"]
+        [::core::mem::offset_of!(skgpu_graphite_TextureInfo, fBackend) - 0usize];
+    ["Offset of field: skgpu_graphite_TextureInfo::fData"]
+        [::core::mem::offset_of!(skgpu_graphite_TextureInfo, fData) - 8usize];
+    ["Offset of field: skgpu_graphite_TextureInfo::fViewFormat"]
+        [::core::mem::offset_of!(skgpu_graphite_TextureInfo, fViewFormat) - 128usize];
+    ["Offset of field: skgpu_graphite_TextureInfo::fProtected"]
+        [::core::mem::offset_of!(skgpu_graphite_TextureInfo, fProtected) - 129usize];
+};
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK5skgpu8graphite11TextureInfo8toStringEv"]
+    pub fn skgpu_graphite_TextureInfo_toString(this: *const skgpu_graphite_TextureInfo)
+    -> SkString;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite11TextureInfoC1ERKS1_"]
+    pub fn skgpu_graphite_TextureInfo_TextureInfo(
+        this: *mut skgpu_graphite_TextureInfo,
+        arg1: *const skgpu_graphite_TextureInfo,
+    );
+}
+impl skgpu_graphite_TextureInfo {
+    #[inline]
+    pub unsafe fn toString(&self) -> SkString {
+        skgpu_graphite_TextureInfo_toString(self)
+    }
+    #[inline]
+    pub unsafe fn new(arg1: *const skgpu_graphite_TextureInfo) -> Self {
+        let mut __bindgen_tmp = ::core::mem::MaybeUninit::uninit();
+        skgpu_graphite_TextureInfo_TextureInfo(__bindgen_tmp.as_mut_ptr(), arg1);
+        __bindgen_tmp.assume_init()
+    }
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_BackendTextureData {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_BackendTexture {
+    pub fDimensions: SkISize,
+    pub fInfo: skgpu_graphite_TextureInfo,
+    pub fTextureData: skgpu_graphite_BackendTexture_AnyBackendTextureData,
+}
+pub type skgpu_graphite_BackendTexture_AnyBackendTextureData = __BindgenOpaqueArray8<[u8; 80usize]>;
+pub const skgpu_graphite_BackendTexture_kMaxSubclassSize: usize = 72;
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of skgpu_graphite_BackendTexture"]
+        [::core::mem::size_of::<skgpu_graphite_BackendTexture>() - 224usize];
+    ["Alignment of skgpu_graphite_BackendTexture"]
+        [::core::mem::align_of::<skgpu_graphite_BackendTexture>() - 8usize];
+    ["Offset of field: skgpu_graphite_BackendTexture::fDimensions"]
+        [::core::mem::offset_of!(skgpu_graphite_BackendTexture, fDimensions) - 0usize];
+    ["Offset of field: skgpu_graphite_BackendTexture::fInfo"]
+        [::core::mem::offset_of!(skgpu_graphite_BackendTexture, fInfo) - 8usize];
+    ["Offset of field: skgpu_graphite_BackendTexture::fTextureData"]
+        [::core::mem::offset_of!(skgpu_graphite_BackendTexture, fTextureData) - 144usize];
+};
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite14BackendTextureC1Ev"]
+    pub fn skgpu_graphite_BackendTexture_BackendTexture(this: *mut skgpu_graphite_BackendTexture);
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite14BackendTextureC1ERKS1_"]
+    pub fn skgpu_graphite_BackendTexture_BackendTexture1(
+        this: *mut skgpu_graphite_BackendTexture,
+        arg1: *const skgpu_graphite_BackendTexture,
+    );
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite14BackendTextureD1Ev"]
+    pub fn skgpu_graphite_BackendTexture_BackendTexture_destructor(
+        this: *mut skgpu_graphite_BackendTexture,
+    );
+}
+impl skgpu_graphite_BackendTexture {
+    #[inline]
+    pub unsafe fn new() -> Self {
+        let mut __bindgen_tmp = ::core::mem::MaybeUninit::uninit();
+        skgpu_graphite_BackendTexture_BackendTexture(__bindgen_tmp.as_mut_ptr());
+        __bindgen_tmp.assume_init()
+    }
+    #[inline]
+    pub unsafe fn new1(arg1: *const skgpu_graphite_BackendTexture) -> Self {
+        let mut __bindgen_tmp = ::core::mem::MaybeUninit::uninit();
+        skgpu_graphite_BackendTexture_BackendTexture1(__bindgen_tmp.as_mut_ptr(), arg1);
+        __bindgen_tmp.assume_init()
+    }
+    #[inline]
+    pub unsafe fn destruct(&mut self) {
+        skgpu_graphite_BackendTexture_BackendTexture_destructor(self)
+    }
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_Caps {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_RecordingPriv {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_ResourceProvider {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_TaskList {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_Texture {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_TextureProxy {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[repr(align(8))]
+#[derive(Debug, Copy, Clone)]
+pub struct skgpu_graphite_Recording {
+    pub _bindgen_opaque_blob: __BindgenOpaqueArray8<[u8; 160usize]>,
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_Recording_LazyProxyData {
+    pub fTarget: sk_sp<skgpu_graphite_Texture>,
+    pub fTargetProxy: sk_sp<skgpu_graphite_TextureProxy>,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of skgpu_graphite_Recording_LazyProxyData"]
+        [::core::mem::size_of::<skgpu_graphite_Recording_LazyProxyData>() - 16usize];
+    ["Alignment of skgpu_graphite_Recording_LazyProxyData"]
+        [::core::mem::align_of::<skgpu_graphite_Recording_LazyProxyData>() - 8usize];
+    ["Offset of field: skgpu_graphite_Recording_LazyProxyData::fTarget"]
+        [::core::mem::offset_of!(skgpu_graphite_Recording_LazyProxyData, fTarget) - 0usize];
+    ["Offset of field: skgpu_graphite_Recording_LazyProxyData::fTargetProxy"]
+        [::core::mem::offset_of!(skgpu_graphite_Recording_LazyProxyData, fTargetProxy) - 8usize];
+};
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite9Recording13LazyProxyData9lazyProxyEv"]
+    pub fn skgpu_graphite_Recording_LazyProxyData_lazyProxy(
+        this: *mut skgpu_graphite_Recording_LazyProxyData,
+    ) -> *mut skgpu_graphite_TextureProxy;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite9Recording13LazyProxyData12refLazyProxyEv"]
+    pub fn skgpu_graphite_Recording_LazyProxyData_refLazyProxy(
+        this: *mut skgpu_graphite_Recording_LazyProxyData,
+    ) -> sk_sp<skgpu_graphite_TextureProxy>;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite9Recording13LazyProxyData15lazyInstantiateEPNS0_16ResourceProviderE5sk_spINS0_7TextureEE"]
+    pub fn skgpu_graphite_Recording_LazyProxyData_lazyInstantiate(
+        this: *mut skgpu_graphite_Recording_LazyProxyData,
+        arg1: *mut skgpu_graphite_ResourceProvider,
+        arg2: sk_sp<skgpu_graphite_Texture>,
+    ) -> bool;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite9Recording13LazyProxyDataC1EPKNS0_4CapsE7SkISizeRKNS0_11TextureInfoE"]
+    pub fn skgpu_graphite_Recording_LazyProxyData_LazyProxyData(
+        this: *mut skgpu_graphite_Recording_LazyProxyData,
+        arg1: *const skgpu_graphite_Caps,
+        dimensions: SkISize,
+        arg2: *const skgpu_graphite_TextureInfo,
+    );
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite9Recording13LazyProxyDataD1Ev"]
+    pub fn skgpu_graphite_Recording_LazyProxyData_LazyProxyData_destructor(
+        this: *mut skgpu_graphite_Recording_LazyProxyData,
+    );
+}
+impl skgpu_graphite_Recording_LazyProxyData {
+    #[inline]
+    pub unsafe fn lazyProxy(&mut self) -> *mut skgpu_graphite_TextureProxy {
+        skgpu_graphite_Recording_LazyProxyData_lazyProxy(self)
+    }
+    #[inline]
+    pub unsafe fn refLazyProxy(&mut self) -> sk_sp<skgpu_graphite_TextureProxy> {
+        skgpu_graphite_Recording_LazyProxyData_refLazyProxy(self)
+    }
+    #[inline]
+    pub unsafe fn lazyInstantiate(
+        &mut self,
+        arg1: *mut skgpu_graphite_ResourceProvider,
+        arg2: sk_sp<skgpu_graphite_Texture>,
+    ) -> bool {
+        skgpu_graphite_Recording_LazyProxyData_lazyInstantiate(self, arg1, arg2)
+    }
+    #[inline]
+    pub unsafe fn new(
+        arg1: *const skgpu_graphite_Caps,
+        dimensions: SkISize,
+        arg2: *const skgpu_graphite_TextureInfo,
+    ) -> Self {
+        let mut __bindgen_tmp = ::core::mem::MaybeUninit::uninit();
+        skgpu_graphite_Recording_LazyProxyData_LazyProxyData(
+            __bindgen_tmp.as_mut_ptr(),
+            arg1,
+            dimensions,
+            arg2,
+        );
+        __bindgen_tmp.assume_init()
+    }
+    #[inline]
+    pub unsafe fn destruct(&mut self) {
+        skgpu_graphite_Recording_LazyProxyData_LazyProxyData_destructor(self)
+    }
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct skgpu_graphite_Recording_ProxyHash {
+    pub _address: u8,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of skgpu_graphite_Recording_ProxyHash"]
+        [::core::mem::size_of::<skgpu_graphite_Recording_ProxyHash>() - 1usize];
+    ["Alignment of skgpu_graphite_Recording_ProxyHash"]
+        [::core::mem::align_of::<skgpu_graphite_Recording_ProxyHash>() - 1usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of skgpu_graphite_Recording"]
+        [::core::mem::size_of::<skgpu_graphite_Recording>() - 160usize];
+    ["Alignment of skgpu_graphite_Recording"]
+        [::core::mem::align_of::<skgpu_graphite_Recording>() - 8usize];
+};
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite9Recording4privEv"]
+    pub fn skgpu_graphite_Recording_priv(
+        this: *mut skgpu_graphite_Recording,
+    ) -> skgpu_graphite_RecordingPriv;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite9RecordingD1Ev"]
+    pub fn skgpu_graphite_Recording_Recording_destructor(this: *mut skgpu_graphite_Recording);
+}
+impl skgpu_graphite_Recording {
+    #[inline]
+    pub unsafe fn priv_(&mut self) -> skgpu_graphite_RecordingPriv {
+        skgpu_graphite_Recording_priv(self)
+    }
+    #[inline]
+    pub unsafe fn destruct(&mut self) {
+        skgpu_graphite_Recording_Recording_destructor(self)
+    }
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_AtlasProvider {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_Device {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_DrawBufferManager {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_PaintParamsKeyBuilder {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_PipelineDataGatherer {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_ProxyReadCountMap {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_RecorderPriv {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_RuntimeEffectDictionary {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_SharedContext {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_UploadBufferManager {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_UploadList {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_RecorderOptionsPriv {
+    _unused: [u8; 0],
+}
+pub type skgpu_graphite_KeyAndDataBuilder =
+    std_pair<skgpu_graphite_PipelineDataGatherer, skgpu_graphite_PaintParamsKeyBuilder>;
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_RecorderOptions {
+    pub fImageProvider: sk_sp<skgpu_graphite_ImageProvider>,
+    pub fGpuBudgetInBytes: usize,
+    pub fRequireOrderedRecordings: __BindgenOpaqueArray<[u8; 2usize]>,
+    pub fRecorderOptionsPriv: *mut skgpu_graphite_RecorderOptionsPriv,
+}
+pub const skgpu_graphite_RecorderOptions_kDefaultRecorderBudget: usize = 268435456;
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of skgpu_graphite_RecorderOptions"]
+        [::core::mem::size_of::<skgpu_graphite_RecorderOptions>() - 32usize];
+    ["Alignment of skgpu_graphite_RecorderOptions"]
+        [::core::mem::align_of::<skgpu_graphite_RecorderOptions>() - 8usize];
+    ["Offset of field: skgpu_graphite_RecorderOptions::fImageProvider"]
+        [::core::mem::offset_of!(skgpu_graphite_RecorderOptions, fImageProvider) - 0usize];
+    ["Offset of field: skgpu_graphite_RecorderOptions::fGpuBudgetInBytes"]
+        [::core::mem::offset_of!(skgpu_graphite_RecorderOptions, fGpuBudgetInBytes) - 8usize];
+    ["Offset of field: skgpu_graphite_RecorderOptions::fRequireOrderedRecordings"][::core::mem::offset_of!(
+        skgpu_graphite_RecorderOptions,
+        fRequireOrderedRecordings
+    ) - 16usize];
+    ["Offset of field: skgpu_graphite_RecorderOptions::fRecorderOptionsPriv"]
+        [::core::mem::offset_of!(skgpu_graphite_RecorderOptions, fRecorderOptionsPriv) - 24usize];
+};
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite15RecorderOptionsC1Ev"]
+    pub fn skgpu_graphite_RecorderOptions_RecorderOptions(
+        this: *mut skgpu_graphite_RecorderOptions,
+    );
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite15RecorderOptionsC1ERKS1_"]
+    pub fn skgpu_graphite_RecorderOptions_RecorderOptions1(
+        this: *mut skgpu_graphite_RecorderOptions,
+        arg1: *const skgpu_graphite_RecorderOptions,
+    );
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite15RecorderOptionsD1Ev"]
+    pub fn skgpu_graphite_RecorderOptions_RecorderOptions_destructor(
+        this: *mut skgpu_graphite_RecorderOptions,
+    );
+}
+impl skgpu_graphite_RecorderOptions {
+    #[inline]
+    pub unsafe fn new() -> Self {
+        let mut __bindgen_tmp = ::core::mem::MaybeUninit::uninit();
+        skgpu_graphite_RecorderOptions_RecorderOptions(__bindgen_tmp.as_mut_ptr());
+        __bindgen_tmp.assume_init()
+    }
+    #[inline]
+    pub unsafe fn new1(arg1: *const skgpu_graphite_RecorderOptions) -> Self {
+        let mut __bindgen_tmp = ::core::mem::MaybeUninit::uninit();
+        skgpu_graphite_RecorderOptions_RecorderOptions1(__bindgen_tmp.as_mut_ptr(), arg1);
+        __bindgen_tmp.assume_init()
+    }
+    #[inline]
+    pub unsafe fn destruct(&mut self) {
+        skgpu_graphite_RecorderOptions_RecorderOptions_destructor(self)
+    }
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_Recorder {
+    pub _base: SkRecorder,
+    pub fSharedContext: sk_sp<skgpu_graphite_SharedContext>,
+    pub fResourceProvider: *mut skgpu_graphite_ResourceProvider,
+    pub fOwnedResourceProvider: __BindgenOpaqueArray8<[u8; 8usize]>,
+    pub fRuntimeEffectDict: sk_sp<skgpu_graphite_RuntimeEffectDictionary>,
+    pub fRootTaskList: __BindgenOpaqueArray8<[u8; 8usize]>,
+    pub fRootUploads: __BindgenOpaqueArray8<[u8; 8usize]>,
+    pub fUploadBufferManager: __BindgenOpaqueArray8<[u8; 8usize]>,
+    pub fDrawBufferManager: __BindgenOpaqueArray8<[u8; 8usize]>,
+    pub fProxyReadCounts: __BindgenOpaqueArray8<[u8; 8usize]>,
+    pub fKeyAndDataBuilders: __BindgenOpaqueArray8<[u8; 32usize]>,
+    pub fTrackedDevices: __BindgenOpaqueArray8<[u8; 16usize]>,
+    pub fFlushingDevicesIndex: ::core::ffi::c_int,
+    pub fUniqueID: u32,
+    pub fNextRecordingID: u32,
+    pub fRequireOrderedRecordings: bool,
+    pub fAtlasProvider: __BindgenOpaqueArray8<[u8; 8usize]>,
+    pub fTokenTracker: __BindgenOpaqueArray8<[u8; 8usize]>,
+    pub fStrikeCache: __BindgenOpaqueArray8<[u8; 8usize]>,
+    pub fTextBlobCache: __BindgenOpaqueArray8<[u8; 8usize]>,
+    pub fClientImageProvider: sk_sp<skgpu_graphite_ImageProvider>,
+    pub fSingleOwner: skgpu_SingleOwner,
+    pub fTargetProxyDevice: sk_sp<skgpu_graphite_Device>,
+    pub fTargetProxyCanvas: __BindgenOpaqueArray8<[u8; 8usize]>,
+    pub fTargetProxyData: __BindgenOpaqueArray8<[u8; 8usize]>,
+    pub fFinishedProcs: __BindgenOpaqueArray8<[u8; 16usize]>,
+}
+pub const skgpu_graphite_Recorder_kMaxKeyAndDataBuilders: ::core::ffi::c_int = 2;
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of skgpu_graphite_Recorder"]
+        [::core::mem::size_of::<skgpu_graphite_Recorder>() - 248usize];
+    ["Alignment of skgpu_graphite_Recorder"]
+        [::core::mem::align_of::<skgpu_graphite_Recorder>() - 8usize];
+    ["Offset of field: skgpu_graphite_Recorder::fSharedContext"]
+        [::core::mem::offset_of!(skgpu_graphite_Recorder, fSharedContext) - 24usize];
+    ["Offset of field: skgpu_graphite_Recorder::fResourceProvider"]
+        [::core::mem::offset_of!(skgpu_graphite_Recorder, fResourceProvider) - 32usize];
+    ["Offset of field: skgpu_graphite_Recorder::fOwnedResourceProvider"]
+        [::core::mem::offset_of!(skgpu_graphite_Recorder, fOwnedResourceProvider) - 40usize];
+    ["Offset of field: skgpu_graphite_Recorder::fRuntimeEffectDict"]
+        [::core::mem::offset_of!(skgpu_graphite_Recorder, fRuntimeEffectDict) - 48usize];
+    ["Offset of field: skgpu_graphite_Recorder::fRootTaskList"]
+        [::core::mem::offset_of!(skgpu_graphite_Recorder, fRootTaskList) - 56usize];
+    ["Offset of field: skgpu_graphite_Recorder::fRootUploads"]
+        [::core::mem::offset_of!(skgpu_graphite_Recorder, fRootUploads) - 64usize];
+    ["Offset of field: skgpu_graphite_Recorder::fUploadBufferManager"]
+        [::core::mem::offset_of!(skgpu_graphite_Recorder, fUploadBufferManager) - 72usize];
+    ["Offset of field: skgpu_graphite_Recorder::fDrawBufferManager"]
+        [::core::mem::offset_of!(skgpu_graphite_Recorder, fDrawBufferManager) - 80usize];
+    ["Offset of field: skgpu_graphite_Recorder::fProxyReadCounts"]
+        [::core::mem::offset_of!(skgpu_graphite_Recorder, fProxyReadCounts) - 88usize];
+    ["Offset of field: skgpu_graphite_Recorder::fKeyAndDataBuilders"]
+        [::core::mem::offset_of!(skgpu_graphite_Recorder, fKeyAndDataBuilders) - 96usize];
+    ["Offset of field: skgpu_graphite_Recorder::fTrackedDevices"]
+        [::core::mem::offset_of!(skgpu_graphite_Recorder, fTrackedDevices) - 128usize];
+    ["Offset of field: skgpu_graphite_Recorder::fFlushingDevicesIndex"]
+        [::core::mem::offset_of!(skgpu_graphite_Recorder, fFlushingDevicesIndex) - 144usize];
+    ["Offset of field: skgpu_graphite_Recorder::fUniqueID"]
+        [::core::mem::offset_of!(skgpu_graphite_Recorder, fUniqueID) - 148usize];
+    ["Offset of field: skgpu_graphite_Recorder::fNextRecordingID"]
+        [::core::mem::offset_of!(skgpu_graphite_Recorder, fNextRecordingID) - 152usize];
+    ["Offset of field: skgpu_graphite_Recorder::fRequireOrderedRecordings"]
+        [::core::mem::offset_of!(skgpu_graphite_Recorder, fRequireOrderedRecordings) - 156usize];
+    ["Offset of field: skgpu_graphite_Recorder::fAtlasProvider"]
+        [::core::mem::offset_of!(skgpu_graphite_Recorder, fAtlasProvider) - 160usize];
+    ["Offset of field: skgpu_graphite_Recorder::fTokenTracker"]
+        [::core::mem::offset_of!(skgpu_graphite_Recorder, fTokenTracker) - 168usize];
+    ["Offset of field: skgpu_graphite_Recorder::fStrikeCache"]
+        [::core::mem::offset_of!(skgpu_graphite_Recorder, fStrikeCache) - 176usize];
+    ["Offset of field: skgpu_graphite_Recorder::fTextBlobCache"]
+        [::core::mem::offset_of!(skgpu_graphite_Recorder, fTextBlobCache) - 184usize];
+    ["Offset of field: skgpu_graphite_Recorder::fClientImageProvider"]
+        [::core::mem::offset_of!(skgpu_graphite_Recorder, fClientImageProvider) - 192usize];
+    ["Offset of field: skgpu_graphite_Recorder::fSingleOwner"]
+        [::core::mem::offset_of!(skgpu_graphite_Recorder, fSingleOwner) - 200usize];
+    ["Offset of field: skgpu_graphite_Recorder::fTargetProxyDevice"]
+        [::core::mem::offset_of!(skgpu_graphite_Recorder, fTargetProxyDevice) - 208usize];
+    ["Offset of field: skgpu_graphite_Recorder::fTargetProxyCanvas"]
+        [::core::mem::offset_of!(skgpu_graphite_Recorder, fTargetProxyCanvas) - 216usize];
+    ["Offset of field: skgpu_graphite_Recorder::fTargetProxyData"]
+        [::core::mem::offset_of!(skgpu_graphite_Recorder, fTargetProxyData) - 224usize];
+    ["Offset of field: skgpu_graphite_Recorder::fFinishedProcs"]
+        [::core::mem::offset_of!(skgpu_graphite_Recorder, fFinishedProcs) - 232usize];
+};
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK5skgpu8graphite8Recorder7backendEv"]
+    pub fn skgpu_graphite_Recorder_backend(
+        this: *const skgpu_graphite_Recorder,
+    ) -> skgpu_BackendApi;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite8Recorder4snapEv"]
+    pub fn skgpu_graphite_Recorder_snap(
+        this: *mut skgpu_graphite_Recorder,
+    ) -> __BindgenOpaqueArray8<[u8; 8usize]>;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK5skgpu8graphite8Recorder14maxTextureSizeEv"]
+    pub fn skgpu_graphite_Recorder_maxTextureSize(
+        this: *const skgpu_graphite_Recorder,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite8Recorder20createBackendTextureE7SkISizeRKNS0_11TextureInfoE"]
+    pub fn skgpu_graphite_Recorder_createBackendTexture(
+        this: *mut skgpu_graphite_Recorder,
+        dimensions: SkISize,
+        arg1: *const skgpu_graphite_TextureInfo,
+    ) -> skgpu_graphite_BackendTexture;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite8Recorder20updateBackendTextureERKNS0_14BackendTextureEPK8SkPixmapiPFvPvNS_14CallbackResultEES8_"]
+    pub fn skgpu_graphite_Recorder_updateBackendTexture(
+        this: *mut skgpu_graphite_Recorder,
+        arg1: *const skgpu_graphite_BackendTexture,
+        srcData: *const SkPixmap,
+        numLevels: ::core::ffi::c_int,
+        arg2: skgpu_graphite_GpuFinishedProc,
+        arg3: skgpu_graphite_GpuFinishedContext,
+    ) -> bool;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite8Recorder30updateCompressedBackendTextureERKNS0_14BackendTextureEPKvmPFvPvNS_14CallbackResultEES7_"]
+    pub fn skgpu_graphite_Recorder_updateCompressedBackendTexture(
+        this: *mut skgpu_graphite_Recorder,
+        arg1: *const skgpu_graphite_BackendTexture,
+        data: *const ::core::ffi::c_void,
+        dataSize: usize,
+        arg2: skgpu_graphite_GpuFinishedProc,
+        arg3: skgpu_graphite_GpuFinishedContext,
+    ) -> bool;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite8Recorder20deleteBackendTextureERKNS0_14BackendTextureE"]
+    pub fn skgpu_graphite_Recorder_deleteBackendTexture(
+        this: *mut skgpu_graphite_Recorder,
+        arg1: *const skgpu_graphite_BackendTexture,
+    );
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite8Recorder13addFinishInfoERKNS0_16InsertFinishInfoE"]
+    pub fn skgpu_graphite_Recorder_addFinishInfo(
+        this: *mut skgpu_graphite_Recorder,
+        arg1: *const skgpu_graphite_InsertFinishInfo,
+    );
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite8Recorder18makeDeferredCanvasERK11SkImageInfoRKNS0_11TextureInfoE"]
+    pub fn skgpu_graphite_Recorder_makeDeferredCanvas(
+        this: *mut skgpu_graphite_Recorder,
+        arg1: *const SkImageInfo,
+        arg2: *const skgpu_graphite_TextureInfo,
+    ) -> *mut SkCanvas;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite8Recorder16freeGpuResourcesEv"]
+    pub fn skgpu_graphite_Recorder_freeGpuResources(this: *mut skgpu_graphite_Recorder);
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite8Recorder22performDeferredCleanupENSt3__16chrono8durationIxNS2_5ratioILl1ELl1000EEEEENS2_8optionalINS4_IxNS5_ILl1ELl1000000EEEEEEE"]
+    pub fn skgpu_graphite_Recorder_performDeferredCleanup(
+        this: *mut skgpu_graphite_Recorder,
+        msNotUsed: std_chrono_milliseconds,
+        microsMaxPurgingDur: __BindgenOpaqueArray8<[u8; 16usize]>,
+    );
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK5skgpu8graphite8Recorder20currentBudgetedBytesEv"]
+    pub fn skgpu_graphite_Recorder_currentBudgetedBytes(
+        this: *const skgpu_graphite_Recorder,
+    ) -> usize;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK5skgpu8graphite8Recorder21currentPurgeableBytesEv"]
+    pub fn skgpu_graphite_Recorder_currentPurgeableBytes(
+        this: *const skgpu_graphite_Recorder,
+    ) -> usize;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK5skgpu8graphite8Recorder16maxBudgetedBytesEv"]
+    pub fn skgpu_graphite_Recorder_maxBudgetedBytes(this: *const skgpu_graphite_Recorder) -> usize;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite8Recorder19setMaxBudgetedBytesEm"]
+    pub fn skgpu_graphite_Recorder_setMaxBudgetedBytes(
+        this: *mut skgpu_graphite_Recorder,
+        bytes: usize,
+    );
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK5skgpu8graphite8Recorder20dumpMemoryStatisticsEP17SkTraceMemoryDump"]
+    pub fn skgpu_graphite_Recorder_dumpMemoryStatistics(
+        this: *const skgpu_graphite_Recorder,
+        traceMemoryDump: *mut SkTraceMemoryDump,
+    );
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite8Recorder4privEv"]
+    pub fn skgpu_graphite_Recorder_priv(
+        this: *mut skgpu_graphite_Recorder,
+    ) -> skgpu_graphite_RecorderPriv;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK5skgpu8graphite8Recorder4privEv"]
+    pub fn skgpu_graphite_Recorder_priv1(
+        this: *const skgpu_graphite_Recorder,
+    ) -> skgpu_graphite_RecorderPriv;
+}
+impl skgpu_graphite_Recorder {
+    #[inline]
+    pub unsafe fn backend(&self) -> skgpu_BackendApi {
+        skgpu_graphite_Recorder_backend(self)
+    }
+    #[inline]
+    pub unsafe fn snap(&mut self) -> __BindgenOpaqueArray8<[u8; 8usize]> {
+        skgpu_graphite_Recorder_snap(self)
+    }
+    #[inline]
+    pub unsafe fn maxTextureSize(&self) -> ::core::ffi::c_int {
+        skgpu_graphite_Recorder_maxTextureSize(self)
+    }
+    #[inline]
+    pub unsafe fn createBackendTexture(
+        &mut self,
+        dimensions: SkISize,
+        arg1: *const skgpu_graphite_TextureInfo,
+    ) -> skgpu_graphite_BackendTexture {
+        skgpu_graphite_Recorder_createBackendTexture(self, dimensions, arg1)
+    }
+    #[inline]
+    pub unsafe fn updateBackendTexture(
+        &mut self,
+        arg1: *const skgpu_graphite_BackendTexture,
+        srcData: *const SkPixmap,
+        numLevels: ::core::ffi::c_int,
+        arg2: skgpu_graphite_GpuFinishedProc,
+        arg3: skgpu_graphite_GpuFinishedContext,
+    ) -> bool {
+        skgpu_graphite_Recorder_updateBackendTexture(self, arg1, srcData, numLevels, arg2, arg3)
+    }
+    #[inline]
+    pub unsafe fn updateCompressedBackendTexture(
+        &mut self,
+        arg1: *const skgpu_graphite_BackendTexture,
+        data: *const ::core::ffi::c_void,
+        dataSize: usize,
+        arg2: skgpu_graphite_GpuFinishedProc,
+        arg3: skgpu_graphite_GpuFinishedContext,
+    ) -> bool {
+        skgpu_graphite_Recorder_updateCompressedBackendTexture(
+            self, arg1, data, dataSize, arg2, arg3,
+        )
+    }
+    #[inline]
+    pub unsafe fn deleteBackendTexture(&mut self, arg1: *const skgpu_graphite_BackendTexture) {
+        skgpu_graphite_Recorder_deleteBackendTexture(self, arg1)
+    }
+    #[inline]
+    pub unsafe fn addFinishInfo(&mut self, arg1: *const skgpu_graphite_InsertFinishInfo) {
+        skgpu_graphite_Recorder_addFinishInfo(self, arg1)
+    }
+    #[inline]
+    pub unsafe fn makeDeferredCanvas(
+        &mut self,
+        arg1: *const SkImageInfo,
+        arg2: *const skgpu_graphite_TextureInfo,
+    ) -> *mut SkCanvas {
+        skgpu_graphite_Recorder_makeDeferredCanvas(self, arg1, arg2)
+    }
+    #[inline]
+    pub unsafe fn freeGpuResources(&mut self) {
+        skgpu_graphite_Recorder_freeGpuResources(self)
+    }
+    #[inline]
+    pub unsafe fn performDeferredCleanup(
+        &mut self,
+        msNotUsed: std_chrono_milliseconds,
+        microsMaxPurgingDur: __BindgenOpaqueArray8<[u8; 16usize]>,
+    ) {
+        skgpu_graphite_Recorder_performDeferredCleanup(self, msNotUsed, microsMaxPurgingDur)
+    }
+    #[inline]
+    pub unsafe fn currentBudgetedBytes(&self) -> usize {
+        skgpu_graphite_Recorder_currentBudgetedBytes(self)
+    }
+    #[inline]
+    pub unsafe fn currentPurgeableBytes(&self) -> usize {
+        skgpu_graphite_Recorder_currentPurgeableBytes(self)
+    }
+    #[inline]
+    pub unsafe fn maxBudgetedBytes(&self) -> usize {
+        skgpu_graphite_Recorder_maxBudgetedBytes(self)
+    }
+    #[inline]
+    pub unsafe fn setMaxBudgetedBytes(&mut self, bytes: usize) {
+        skgpu_graphite_Recorder_setMaxBudgetedBytes(self, bytes)
+    }
+    #[inline]
+    pub unsafe fn dumpMemoryStatistics(&self, traceMemoryDump: *mut SkTraceMemoryDump) {
+        skgpu_graphite_Recorder_dumpMemoryStatistics(self, traceMemoryDump)
+    }
+    #[inline]
+    pub unsafe fn priv_(&mut self) -> skgpu_graphite_RecorderPriv {
+        skgpu_graphite_Recorder_priv(self)
+    }
+    #[inline]
+    pub unsafe fn priv1(&self) -> skgpu_graphite_RecorderPriv {
+        skgpu_graphite_Recorder_priv1(self)
+    }
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite8RecorderD1Ev"]
+    pub fn skgpu_graphite_Recorder_Recorder_destructor(this: *mut skgpu_graphite_Recorder);
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite8Recorder11cpuRecorderEv"]
+    pub fn skgpu_graphite_Recorder_cpuRecorder(
+        this: *mut ::core::ffi::c_void,
+    ) -> *mut skcpu_Recorder;
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_Buffer {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_ClientMappedBufferManager {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_ContextPriv {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_PersistentPipelineStorage {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_PrecompileContext {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_QueueManager {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_Context {
+    pub _base: SkGPUContext,
+    pub fSharedContext: sk_sp<skgpu_graphite_SharedContext>,
+    pub fResourceProvider: __BindgenOpaqueArray8<[u8; 8usize]>,
+    pub fMappedBufferManager: __BindgenOpaqueArray8<[u8; 8usize]>,
+    pub fQueueManager: __BindgenOpaqueArray8<[u8; 8usize]>,
+    pub fPersistentPipelineStorage: *mut skgpu_graphite_PersistentPipelineStorage,
+    pub fSingleOwner: skgpu_SingleOwner,
+    pub fContextID: skgpu_graphite_Context_ContextID,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct skgpu_graphite_Context_ContextID {
+    pub fID: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of skgpu_graphite_Context_ContextID"]
+        [::core::mem::size_of::<skgpu_graphite_Context_ContextID>() - 4usize];
+    ["Alignment of skgpu_graphite_Context_ContextID"]
+        [::core::mem::align_of::<skgpu_graphite_Context_ContextID>() - 4usize];
+    ["Offset of field: skgpu_graphite_Context_ContextID::fID"]
+        [::core::mem::offset_of!(skgpu_graphite_Context_ContextID, fID) - 0usize];
+};
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7Context9ContextID4NextEv"]
+    pub fn skgpu_graphite_Context_ContextID_Next() -> skgpu_graphite_Context_ContextID;
+}
+impl skgpu_graphite_Context_ContextID {
+    #[inline]
+    pub unsafe fn Next() -> skgpu_graphite_Context_ContextID {
+        skgpu_graphite_Context_ContextID_Next()
+    }
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_Context_PixelTransferResult {
+    pub fTransferBuffer: sk_sp<skgpu_graphite_Buffer>,
+    pub fSize: SkISize,
+    pub fRowBytes: usize,
+    pub fPixelConverter: __BindgenOpaqueArray8<[u8; 32usize]>,
+}
+pub type skgpu_graphite_Context_PixelTransferResult_ConversionFn = ::core::option::Option<
+    unsafe extern "C" fn(dst: *mut ::core::ffi::c_void, mappedBuffer: *const ::core::ffi::c_void),
+>;
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of skgpu_graphite_Context_PixelTransferResult"]
+        [::core::mem::size_of::<skgpu_graphite_Context_PixelTransferResult>() - 56usize];
+    ["Alignment of skgpu_graphite_Context_PixelTransferResult"]
+        [::core::mem::align_of::<skgpu_graphite_Context_PixelTransferResult>() - 8usize];
+    ["Offset of field: skgpu_graphite_Context_PixelTransferResult::fTransferBuffer"][::core::mem::offset_of!(
+        skgpu_graphite_Context_PixelTransferResult,
+        fTransferBuffer
+    ) - 0usize];
+    ["Offset of field: skgpu_graphite_Context_PixelTransferResult::fSize"]
+        [::core::mem::offset_of!(skgpu_graphite_Context_PixelTransferResult, fSize) - 8usize];
+    ["Offset of field: skgpu_graphite_Context_PixelTransferResult::fRowBytes"]
+        [::core::mem::offset_of!(skgpu_graphite_Context_PixelTransferResult, fRowBytes) - 16usize];
+    ["Offset of field: skgpu_graphite_Context_PixelTransferResult::fPixelConverter"][::core::mem::offset_of!(
+        skgpu_graphite_Context_PixelTransferResult,
+        fPixelConverter
+    ) - 24usize];
+};
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7Context19PixelTransferResultC1Ev"]
+    pub fn skgpu_graphite_Context_PixelTransferResult_PixelTransferResult(
+        this: *mut skgpu_graphite_Context_PixelTransferResult,
+    );
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7Context19PixelTransferResultC1ERKS2_"]
+    pub fn skgpu_graphite_Context_PixelTransferResult_PixelTransferResult1(
+        this: *mut skgpu_graphite_Context_PixelTransferResult,
+        arg1: *const skgpu_graphite_Context_PixelTransferResult,
+    );
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7Context19PixelTransferResultC1EOS2_"]
+    pub fn skgpu_graphite_Context_PixelTransferResult_PixelTransferResult2(
+        this: *mut skgpu_graphite_Context_PixelTransferResult,
+        arg1: *mut skgpu_graphite_Context_PixelTransferResult,
+    );
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7Context19PixelTransferResultD1Ev"]
+    pub fn skgpu_graphite_Context_PixelTransferResult_PixelTransferResult_destructor(
+        this: *mut skgpu_graphite_Context_PixelTransferResult,
+    );
+}
+impl skgpu_graphite_Context_PixelTransferResult {
+    #[inline]
+    pub unsafe fn new() -> Self {
+        let mut __bindgen_tmp = ::core::mem::MaybeUninit::uninit();
+        skgpu_graphite_Context_PixelTransferResult_PixelTransferResult(__bindgen_tmp.as_mut_ptr());
+        __bindgen_tmp.assume_init()
+    }
+    #[inline]
+    pub unsafe fn new1(arg1: *const skgpu_graphite_Context_PixelTransferResult) -> Self {
+        let mut __bindgen_tmp = ::core::mem::MaybeUninit::uninit();
+        skgpu_graphite_Context_PixelTransferResult_PixelTransferResult1(
+            __bindgen_tmp.as_mut_ptr(),
+            arg1,
+        );
+        __bindgen_tmp.assume_init()
+    }
+    #[inline]
+    pub unsafe fn new2(arg1: *mut skgpu_graphite_Context_PixelTransferResult) -> Self {
+        let mut __bindgen_tmp = ::core::mem::MaybeUninit::uninit();
+        skgpu_graphite_Context_PixelTransferResult_PixelTransferResult2(
+            __bindgen_tmp.as_mut_ptr(),
+            arg1,
+        );
+        __bindgen_tmp.assume_init()
+    }
+    #[inline]
+    pub unsafe fn destruct(&mut self) {
+        skgpu_graphite_Context_PixelTransferResult_PixelTransferResult_destructor(self)
+    }
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct skgpu_graphite_Context_AsyncParams {
+    pub _address: u8,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of skgpu_graphite_Context"][::core::mem::size_of::<skgpu_graphite_Context>() - 56usize];
+    ["Alignment of skgpu_graphite_Context"]
+        [::core::mem::align_of::<skgpu_graphite_Context>() - 8usize];
+    ["Offset of field: skgpu_graphite_Context::fSharedContext"]
+        [::core::mem::offset_of!(skgpu_graphite_Context, fSharedContext) - 8usize];
+    ["Offset of field: skgpu_graphite_Context::fResourceProvider"]
+        [::core::mem::offset_of!(skgpu_graphite_Context, fResourceProvider) - 16usize];
+    ["Offset of field: skgpu_graphite_Context::fMappedBufferManager"]
+        [::core::mem::offset_of!(skgpu_graphite_Context, fMappedBufferManager) - 24usize];
+    ["Offset of field: skgpu_graphite_Context::fQueueManager"]
+        [::core::mem::offset_of!(skgpu_graphite_Context, fQueueManager) - 32usize];
+    ["Offset of field: skgpu_graphite_Context::fPersistentPipelineStorage"]
+        [::core::mem::offset_of!(skgpu_graphite_Context, fPersistentPipelineStorage) - 40usize];
+    ["Offset of field: skgpu_graphite_Context::fSingleOwner"]
+        [::core::mem::offset_of!(skgpu_graphite_Context, fSingleOwner) - 48usize];
+    ["Offset of field: skgpu_graphite_Context::fContextID"]
+        [::core::mem::offset_of!(skgpu_graphite_Context, fContextID) - 52usize];
+};
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK5skgpu8graphite7Context7backendEv"]
+    pub fn skgpu_graphite_Context_backend(this: *const skgpu_graphite_Context) -> skgpu_BackendApi;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7Context12makeRecorderERKNS0_15RecorderOptionsE"]
+    pub fn skgpu_graphite_Context_makeRecorder(
+        this: *mut skgpu_graphite_Context,
+        arg1: *const skgpu_graphite_RecorderOptions,
+    ) -> __BindgenOpaqueArray8<[u8; 8usize]>;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7Context15makeCPURecorderEv"]
+    pub fn skgpu_graphite_Context_makeCPURecorder(
+        this: *mut skgpu_graphite_Context,
+    ) -> __BindgenOpaqueArray8<[u8; 8usize]>;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7Context21makePrecompileContextEv"]
+    pub fn skgpu_graphite_Context_makePrecompileContext(this: *mut skgpu_graphite_Context) -> u8;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7Context15insertRecordingERKNS0_19InsertRecordingInfoE"]
+    pub fn skgpu_graphite_Context_insertRecording(
+        this: *mut skgpu_graphite_Context,
+        arg1: *const skgpu_graphite_InsertRecordingInfo,
+    ) -> skgpu_graphite_InsertStatus;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7Context6submitENS0_10SubmitInfoE"]
+    pub fn skgpu_graphite_Context_submit(
+        this: *mut skgpu_graphite_Context,
+        submitInfo: skgpu_graphite_SubmitInfo,
+    ) -> bool;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK5skgpu8graphite7Context20hasUnfinishedGpuWorkEv"]
+    pub fn skgpu_graphite_Context_hasUnfinishedGpuWork(this: *const skgpu_graphite_Context)
+    -> bool;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK5skgpu8graphite7Context17hasPendingGPUWorkEv"]
+    pub fn skgpu_graphite_Context_hasPendingGPUWork(this: *const skgpu_graphite_Context) -> bool;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7Context25asyncRescaleAndReadPixelsEPK7SkImageRK11SkImageInfoRK7SkIRectNS2_12RescaleGammaENS2_11RescaleModeEPFvPvNSt3__110unique_ptrIKNS2_15AsyncReadResultENSE_14default_deleteISH_EEEEESD_"]
+    pub fn skgpu_graphite_Context_asyncRescaleAndReadPixels(
+        this: *mut skgpu_graphite_Context,
+        src: *const SkImage,
+        dstImageInfo: *const SkImageInfo,
+        srcRect: *const SkIRect,
+        rescaleGamma: SkImage_RescaleGamma,
+        rescaleMode: SkImage_RescaleMode,
+        callback: SkImage_ReadPixelsCallback,
+        context: SkImage_ReadPixelsContext,
+    );
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7Context25asyncRescaleAndReadPixelsEPK9SkSurfaceRK11SkImageInfoRK7SkIRectN7SkImage12RescaleGammaENSB_11RescaleModeEPFvPvNSt3__110unique_ptrIKNSB_15AsyncReadResultENSF_14default_deleteISI_EEEEESE_"]
+    pub fn skgpu_graphite_Context_asyncRescaleAndReadPixels1(
+        this: *mut skgpu_graphite_Context,
+        src: *const SkSurface,
+        dstImageInfo: *const SkImageInfo,
+        srcRect: *const SkIRect,
+        rescaleGamma: SkImage_RescaleGamma,
+        rescaleMode: SkImage_RescaleMode,
+        callback: SkImage_ReadPixelsCallback,
+        context: SkImage_ReadPixelsContext,
+    );
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7Context31asyncRescaleAndReadPixelsYUV420EPK7SkImage15SkYUVColorSpace5sk_spI12SkColorSpaceERK7SkIRectRK7SkISizeNS2_12RescaleGammaENS2_11RescaleModeEPFvPvNSt3__110unique_ptrIKNS2_15AsyncReadResultENSI_14default_deleteISL_EEEEESH_"]
+    pub fn skgpu_graphite_Context_asyncRescaleAndReadPixelsYUV420(
+        this: *mut skgpu_graphite_Context,
+        src: *const SkImage,
+        yuvColorSpace: SkYUVColorSpace,
+        dstColorSpace: sk_sp<SkColorSpace>,
+        srcRect: *const SkIRect,
+        dstSize: *const SkISize,
+        rescaleGamma: SkImage_RescaleGamma,
+        rescaleMode: SkImage_RescaleMode,
+        callback: SkImage_ReadPixelsCallback,
+        context: SkImage_ReadPixelsContext,
+    );
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7Context31asyncRescaleAndReadPixelsYUV420EPK9SkSurface15SkYUVColorSpace5sk_spI12SkColorSpaceERK7SkIRectRK7SkISizeN7SkImage12RescaleGammaENSF_11RescaleModeEPFvPvNSt3__110unique_ptrIKNSF_15AsyncReadResultENSJ_14default_deleteISM_EEEEESI_"]
+    pub fn skgpu_graphite_Context_asyncRescaleAndReadPixelsYUV4201(
+        this: *mut skgpu_graphite_Context,
+        src: *const SkSurface,
+        yuvColorSpace: SkYUVColorSpace,
+        dstColorSpace: sk_sp<SkColorSpace>,
+        srcRect: *const SkIRect,
+        dstSize: *const SkISize,
+        rescaleGamma: SkImage_RescaleGamma,
+        rescaleMode: SkImage_RescaleMode,
+        callback: SkImage_ReadPixelsCallback,
+        context: SkImage_ReadPixelsContext,
+    );
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7Context32asyncRescaleAndReadPixelsYUVA420EPK7SkImage15SkYUVColorSpace5sk_spI12SkColorSpaceERK7SkIRectRK7SkISizeNS2_12RescaleGammaENS2_11RescaleModeEPFvPvNSt3__110unique_ptrIKNS2_15AsyncReadResultENSI_14default_deleteISL_EEEEESH_"]
+    pub fn skgpu_graphite_Context_asyncRescaleAndReadPixelsYUVA420(
+        this: *mut skgpu_graphite_Context,
+        src: *const SkImage,
+        yuvColorSpace: SkYUVColorSpace,
+        dstColorSpace: sk_sp<SkColorSpace>,
+        srcRect: *const SkIRect,
+        dstSize: *const SkISize,
+        rescaleGamma: SkImage_RescaleGamma,
+        rescaleMode: SkImage_RescaleMode,
+        callback: SkImage_ReadPixelsCallback,
+        context: SkImage_ReadPixelsContext,
+    );
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7Context32asyncRescaleAndReadPixelsYUVA420EPK9SkSurface15SkYUVColorSpace5sk_spI12SkColorSpaceERK7SkIRectRK7SkISizeN7SkImage12RescaleGammaENSF_11RescaleModeEPFvPvNSt3__110unique_ptrIKNSF_15AsyncReadResultENSJ_14default_deleteISM_EEEEESI_"]
+    pub fn skgpu_graphite_Context_asyncRescaleAndReadPixelsYUVA4201(
+        this: *mut skgpu_graphite_Context,
+        src: *const SkSurface,
+        yuvColorSpace: SkYUVColorSpace,
+        dstColorSpace: sk_sp<SkColorSpace>,
+        srcRect: *const SkIRect,
+        dstSize: *const SkISize,
+        rescaleGamma: SkImage_RescaleGamma,
+        rescaleMode: SkImage_RescaleMode,
+        callback: SkImage_ReadPixelsCallback,
+        context: SkImage_ReadPixelsContext,
+    );
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7Context20deleteBackendTextureERKNS0_14BackendTextureE"]
+    pub fn skgpu_graphite_Context_deleteBackendTexture(
+        this: *mut skgpu_graphite_Context,
+        arg1: *const skgpu_graphite_BackendTexture,
+    );
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK5skgpu8graphite7Context17supportedGpuStatsEv"]
+    pub fn skgpu_graphite_Context_supportedGpuStats(
+        this: *const skgpu_graphite_Context,
+    ) -> skgpu_GpuStatsFlags;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7Context16syncPipelineDataEm"]
+    pub fn skgpu_graphite_Context_syncPipelineData(
+        this: *mut skgpu_graphite_Context,
+        maxSize: usize,
+    );
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7Context12startCaptureEv"]
+    pub fn skgpu_graphite_Context_startCapture(this: *mut skgpu_graphite_Context);
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7Context10endCaptureEv"]
+    pub fn skgpu_graphite_Context_endCapture(this: *mut skgpu_graphite_Context)
+    -> sk_sp<SkCapture>;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7Context15setMutableStateERKNS0_14BackendTextureERKNS_19MutableTextureStateE"]
+    pub fn skgpu_graphite_Context_setMutableState(
+        this: *mut skgpu_graphite_Context,
+        texture: *const skgpu_graphite_BackendTexture,
+        state: *const skgpu_MutableTextureState,
+    ) -> bool;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7Context4privEv"]
+    pub fn skgpu_graphite_Context_priv(
+        this: *mut skgpu_graphite_Context,
+    ) -> skgpu_graphite_ContextPriv;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK5skgpu8graphite7Context4privEv"]
+    pub fn skgpu_graphite_Context_priv1(
+        this: *const skgpu_graphite_Context,
+    ) -> skgpu_graphite_ContextPriv;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7ContextC1E5sk_spINS0_13SharedContextEENSt3__110unique_ptrINS0_12QueueManagerENS5_14default_deleteIS7_EEEERKNS0_14ContextOptionsE"]
+    pub fn skgpu_graphite_Context_Context(
+        this: *mut skgpu_graphite_Context,
+        arg1: sk_sp<skgpu_graphite_SharedContext>,
+        arg2: __BindgenOpaqueArray8<[u8; 8usize]>,
+        arg3: *const skgpu_graphite_ContextOptions,
+    );
+}
+impl skgpu_graphite_Context {
+    #[inline]
+    pub unsafe fn backend(&self) -> skgpu_BackendApi {
+        skgpu_graphite_Context_backend(self)
+    }
+    #[inline]
+    pub unsafe fn makeRecorder(
+        &mut self,
+        arg1: *const skgpu_graphite_RecorderOptions,
+    ) -> __BindgenOpaqueArray8<[u8; 8usize]> {
+        skgpu_graphite_Context_makeRecorder(self, arg1)
+    }
+    #[inline]
+    pub unsafe fn makeCPURecorder(&mut self) -> __BindgenOpaqueArray8<[u8; 8usize]> {
+        skgpu_graphite_Context_makeCPURecorder(self)
+    }
+    #[inline]
+    pub unsafe fn makePrecompileContext(&mut self) -> u8 {
+        skgpu_graphite_Context_makePrecompileContext(self)
+    }
+    #[inline]
+    pub unsafe fn insertRecording(
+        &mut self,
+        arg1: *const skgpu_graphite_InsertRecordingInfo,
+    ) -> skgpu_graphite_InsertStatus {
+        skgpu_graphite_Context_insertRecording(self, arg1)
+    }
+    #[inline]
+    pub unsafe fn submit(&mut self, submitInfo: skgpu_graphite_SubmitInfo) -> bool {
+        skgpu_graphite_Context_submit(self, submitInfo)
+    }
+    #[inline]
+    pub unsafe fn hasUnfinishedGpuWork(&self) -> bool {
+        skgpu_graphite_Context_hasUnfinishedGpuWork(self)
+    }
+    #[inline]
+    pub unsafe fn hasPendingGPUWork(&self) -> bool {
+        skgpu_graphite_Context_hasPendingGPUWork(self)
+    }
+    #[inline]
+    pub unsafe fn asyncRescaleAndReadPixels(
+        &mut self,
+        src: *const SkImage,
+        dstImageInfo: *const SkImageInfo,
+        srcRect: *const SkIRect,
+        rescaleGamma: SkImage_RescaleGamma,
+        rescaleMode: SkImage_RescaleMode,
+        callback: SkImage_ReadPixelsCallback,
+        context: SkImage_ReadPixelsContext,
+    ) {
+        skgpu_graphite_Context_asyncRescaleAndReadPixels(
+            self,
+            src,
+            dstImageInfo,
+            srcRect,
+            rescaleGamma,
+            rescaleMode,
+            callback,
+            context,
+        )
+    }
+    #[inline]
+    pub unsafe fn asyncRescaleAndReadPixels1(
+        &mut self,
+        src: *const SkSurface,
+        dstImageInfo: *const SkImageInfo,
+        srcRect: *const SkIRect,
+        rescaleGamma: SkImage_RescaleGamma,
+        rescaleMode: SkImage_RescaleMode,
+        callback: SkImage_ReadPixelsCallback,
+        context: SkImage_ReadPixelsContext,
+    ) {
+        skgpu_graphite_Context_asyncRescaleAndReadPixels1(
+            self,
+            src,
+            dstImageInfo,
+            srcRect,
+            rescaleGamma,
+            rescaleMode,
+            callback,
+            context,
+        )
+    }
+    #[inline]
+    pub unsafe fn asyncRescaleAndReadPixelsYUV420(
+        &mut self,
+        src: *const SkImage,
+        yuvColorSpace: SkYUVColorSpace,
+        dstColorSpace: sk_sp<SkColorSpace>,
+        srcRect: *const SkIRect,
+        dstSize: *const SkISize,
+        rescaleGamma: SkImage_RescaleGamma,
+        rescaleMode: SkImage_RescaleMode,
+        callback: SkImage_ReadPixelsCallback,
+        context: SkImage_ReadPixelsContext,
+    ) {
+        skgpu_graphite_Context_asyncRescaleAndReadPixelsYUV420(
+            self,
+            src,
+            yuvColorSpace,
+            dstColorSpace,
+            srcRect,
+            dstSize,
+            rescaleGamma,
+            rescaleMode,
+            callback,
+            context,
+        )
+    }
+    #[inline]
+    pub unsafe fn asyncRescaleAndReadPixelsYUV4201(
+        &mut self,
+        src: *const SkSurface,
+        yuvColorSpace: SkYUVColorSpace,
+        dstColorSpace: sk_sp<SkColorSpace>,
+        srcRect: *const SkIRect,
+        dstSize: *const SkISize,
+        rescaleGamma: SkImage_RescaleGamma,
+        rescaleMode: SkImage_RescaleMode,
+        callback: SkImage_ReadPixelsCallback,
+        context: SkImage_ReadPixelsContext,
+    ) {
+        skgpu_graphite_Context_asyncRescaleAndReadPixelsYUV4201(
+            self,
+            src,
+            yuvColorSpace,
+            dstColorSpace,
+            srcRect,
+            dstSize,
+            rescaleGamma,
+            rescaleMode,
+            callback,
+            context,
+        )
+    }
+    #[inline]
+    pub unsafe fn asyncRescaleAndReadPixelsYUVA420(
+        &mut self,
+        src: *const SkImage,
+        yuvColorSpace: SkYUVColorSpace,
+        dstColorSpace: sk_sp<SkColorSpace>,
+        srcRect: *const SkIRect,
+        dstSize: *const SkISize,
+        rescaleGamma: SkImage_RescaleGamma,
+        rescaleMode: SkImage_RescaleMode,
+        callback: SkImage_ReadPixelsCallback,
+        context: SkImage_ReadPixelsContext,
+    ) {
+        skgpu_graphite_Context_asyncRescaleAndReadPixelsYUVA420(
+            self,
+            src,
+            yuvColorSpace,
+            dstColorSpace,
+            srcRect,
+            dstSize,
+            rescaleGamma,
+            rescaleMode,
+            callback,
+            context,
+        )
+    }
+    #[inline]
+    pub unsafe fn asyncRescaleAndReadPixelsYUVA4201(
+        &mut self,
+        src: *const SkSurface,
+        yuvColorSpace: SkYUVColorSpace,
+        dstColorSpace: sk_sp<SkColorSpace>,
+        srcRect: *const SkIRect,
+        dstSize: *const SkISize,
+        rescaleGamma: SkImage_RescaleGamma,
+        rescaleMode: SkImage_RescaleMode,
+        callback: SkImage_ReadPixelsCallback,
+        context: SkImage_ReadPixelsContext,
+    ) {
+        skgpu_graphite_Context_asyncRescaleAndReadPixelsYUVA4201(
+            self,
+            src,
+            yuvColorSpace,
+            dstColorSpace,
+            srcRect,
+            dstSize,
+            rescaleGamma,
+            rescaleMode,
+            callback,
+            context,
+        )
+    }
+    #[inline]
+    pub unsafe fn deleteBackendTexture(&mut self, arg1: *const skgpu_graphite_BackendTexture) {
+        skgpu_graphite_Context_deleteBackendTexture(self, arg1)
+    }
+    #[inline]
+    pub unsafe fn supportedGpuStats(&self) -> skgpu_GpuStatsFlags {
+        skgpu_graphite_Context_supportedGpuStats(self)
+    }
+    #[inline]
+    pub unsafe fn syncPipelineData(&mut self, maxSize: usize) {
+        skgpu_graphite_Context_syncPipelineData(self, maxSize)
+    }
+    #[inline]
+    pub unsafe fn startCapture(&mut self) {
+        skgpu_graphite_Context_startCapture(self)
+    }
+    #[inline]
+    pub unsafe fn endCapture(&mut self) -> sk_sp<SkCapture> {
+        skgpu_graphite_Context_endCapture(self)
+    }
+    #[inline]
+    pub unsafe fn setMutableState(
+        &mut self,
+        texture: *const skgpu_graphite_BackendTexture,
+        state: *const skgpu_MutableTextureState,
+    ) -> bool {
+        skgpu_graphite_Context_setMutableState(self, texture, state)
+    }
+    #[inline]
+    pub unsafe fn priv_(&mut self) -> skgpu_graphite_ContextPriv {
+        skgpu_graphite_Context_priv(self)
+    }
+    #[inline]
+    pub unsafe fn priv1(&self) -> skgpu_graphite_ContextPriv {
+        skgpu_graphite_Context_priv1(self)
+    }
+    #[inline]
+    pub unsafe fn new(
+        arg1: sk_sp<skgpu_graphite_SharedContext>,
+        arg2: __BindgenOpaqueArray8<[u8; 8usize]>,
+        arg3: *const skgpu_graphite_ContextOptions,
+    ) -> Self {
+        let mut __bindgen_tmp = ::core::mem::MaybeUninit::uninit();
+        skgpu_graphite_Context_Context(__bindgen_tmp.as_mut_ptr(), arg1, arg2, arg3);
+        __bindgen_tmp.assume_init()
+    }
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7ContextD1Ev"]
+    pub fn skgpu_graphite_Context_Context_destructor(this: *mut skgpu_graphite_Context);
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7Context24checkAsyncWorkCompletionEv"]
+    pub fn skgpu_graphite_Context_checkAsyncWorkCompletion(this: *mut ::core::ffi::c_void);
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7Context16freeGpuResourcesEv"]
+    pub fn skgpu_graphite_Context_freeGpuResources(this: *mut ::core::ffi::c_void);
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7Context22performDeferredCleanupENSt3__16chrono8durationIxNS2_5ratioILl1ELl1000EEEEENS2_8optionalINS4_IxNS5_ILl1ELl1000000EEEEEEE"]
+    pub fn skgpu_graphite_Context_performDeferredCleanup(
+        this: *mut ::core::ffi::c_void,
+        msNotUsed: std_chrono_milliseconds,
+        microsMaxPurgingDur: __BindgenOpaqueArray8<[u8; 16usize]>,
+    );
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK5skgpu8graphite7Context20currentBudgetedBytesEv"]
+    pub fn skgpu_graphite_Context_currentBudgetedBytes(this: *mut ::core::ffi::c_void) -> usize;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK5skgpu8graphite7Context21currentPurgeableBytesEv"]
+    pub fn skgpu_graphite_Context_currentPurgeableBytes(this: *mut ::core::ffi::c_void) -> usize;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK5skgpu8graphite7Context16maxBudgetedBytesEv"]
+    pub fn skgpu_graphite_Context_maxBudgetedBytes(this: *mut ::core::ffi::c_void) -> usize;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN5skgpu8graphite7Context19setMaxBudgetedBytesEm"]
+    pub fn skgpu_graphite_Context_setMaxBudgetedBytes(this: *mut ::core::ffi::c_void, bytes: usize);
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK5skgpu8graphite7Context20dumpMemoryStatisticsEP17SkTraceMemoryDump"]
+    pub fn skgpu_graphite_Context_dumpMemoryStatistics(
+        this: *mut ::core::ffi::c_void,
+        traceMemoryDump: *mut SkTraceMemoryDump,
+    );
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK5skgpu8graphite7Context12isDeviceLostEv"]
+    pub fn skgpu_graphite_Context_isDeviceLost(this: *mut ::core::ffi::c_void) -> bool;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK5skgpu8graphite7Context14maxTextureSizeEv"]
+    pub fn skgpu_graphite_Context_maxTextureSize(
+        this: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK5skgpu8graphite7Context24supportsProtectedContentEv"]
+    pub fn skgpu_graphite_Context_supportsProtectedContent(this: *mut ::core::ffi::c_void) -> bool;
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_ContextOptionsPriv {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_ContextOptions {
+    pub fDisableDriverCorrectnessWorkarounds: bool,
+    pub fShaderErrorHandler: *mut skgpu_ShaderErrorHandler,
+    pub fInternalMultisampleCount: skgpu_graphite_SampleCount,
+    pub fInternalMSAATileSize: __BindgenOpaqueArray<[u32; 3usize]>,
+    pub fMinimumPathSizeForMSAA: f32,
+    pub fGlyphCacheTextureMaximumBytes: usize,
+    pub fMinDistanceFieldFontSize: f32,
+    pub fGlyphsAsPathsFontSize: f32,
+    pub fMaxPathAtlasTextureSize: ::core::ffi::c_int,
+    pub fAllowMultipleAtlasTextures: bool,
+    pub fSupportBilerpFromGlyphAtlas: bool,
+    pub fRequireOrderedRecordings: bool,
+    pub fGpuBudgetInBytes: usize,
+    pub fSetBackendLabels: bool,
+    pub fUseDrawListLayer: bool,
+    pub fPipelineCallbackContext: skgpu_graphite_ContextOptions_PipelineCallbackContext,
+    pub fPipelineCachingCallback: skgpu_graphite_ContextOptions_PipelineCachingCallback,
+    pub fPipelineCallback: skgpu_graphite_ContextOptions_PipelineCallback,
+    pub fUserDefinedKnownRuntimeEffects: SkSpan<sk_sp<SkRuntimeEffect>>,
+    pub fExecutor: *mut SkExecutor,
+    pub fPersistentPipelineStorage: *mut skgpu_graphite_PersistentPipelineStorage,
+    pub fEnableCapture: bool,
+    pub fAvoidDepthMode: bool,
+    pub fOptionsPriv: *mut skgpu_graphite_ContextOptionsPriv,
+}
+pub type skgpu_graphite_ContextOptions_PipelineCallbackContext = *mut ::core::ffi::c_void;
+#[repr(i32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum skgpu_graphite_ContextOptions_PipelineCacheOp {
+    kAddingPipeline = 0,
+    kPipelineFound = 1,
+}
+pub type skgpu_graphite_ContextOptions_PipelineCachingCallback = ::core::option::Option<
+    unsafe extern "C" fn(
+        context: skgpu_graphite_ContextOptions_PipelineCallbackContext,
+        op: skgpu_graphite_ContextOptions_PipelineCacheOp,
+        label: *const std_string,
+        uniqueKeyHash: u32,
+        fromPrecompile: bool,
+        pipelineData: sk_sp<SkData>,
+    ),
+>;
+pub type skgpu_graphite_ContextOptions_PipelineCallback = ::core::option::Option<
+    unsafe extern "C" fn(
+        context: skgpu_graphite_ContextOptions_PipelineCallbackContext,
+        pipelineData: sk_sp<SkData>,
+    ),
+>;
+pub const skgpu_graphite_ContextOptions_kDefaultContextBudget: usize = 268435456;
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of skgpu_graphite_ContextOptions"]
+        [::core::mem::size_of::<skgpu_graphite_ContextOptions>() - 152usize];
+    ["Alignment of skgpu_graphite_ContextOptions"]
+        [::core::mem::align_of::<skgpu_graphite_ContextOptions>() - 8usize];
+    ["Offset of field: skgpu_graphite_ContextOptions::fDisableDriverCorrectnessWorkarounds"][::core::mem::offset_of!(
+        skgpu_graphite_ContextOptions,
+        fDisableDriverCorrectnessWorkarounds
+    )
+        - 0usize];
+    ["Offset of field: skgpu_graphite_ContextOptions::fShaderErrorHandler"]
+        [::core::mem::offset_of!(skgpu_graphite_ContextOptions, fShaderErrorHandler) - 8usize];
+    ["Offset of field: skgpu_graphite_ContextOptions::fInternalMultisampleCount"][::core::mem::offset_of!(
+        skgpu_graphite_ContextOptions,
+        fInternalMultisampleCount
+    ) - 16usize];
+    ["Offset of field: skgpu_graphite_ContextOptions::fInternalMSAATileSize"]
+        [::core::mem::offset_of!(skgpu_graphite_ContextOptions, fInternalMSAATileSize) - 20usize];
+    ["Offset of field: skgpu_graphite_ContextOptions::fMinimumPathSizeForMSAA"]
+        [::core::mem::offset_of!(skgpu_graphite_ContextOptions, fMinimumPathSizeForMSAA) - 32usize];
+    ["Offset of field: skgpu_graphite_ContextOptions::fGlyphCacheTextureMaximumBytes"][::core::mem::offset_of!(
+        skgpu_graphite_ContextOptions,
+        fGlyphCacheTextureMaximumBytes
+    ) - 40usize];
+    ["Offset of field: skgpu_graphite_ContextOptions::fMinDistanceFieldFontSize"][::core::mem::offset_of!(
+        skgpu_graphite_ContextOptions,
+        fMinDistanceFieldFontSize
+    ) - 48usize];
+    ["Offset of field: skgpu_graphite_ContextOptions::fGlyphsAsPathsFontSize"]
+        [::core::mem::offset_of!(skgpu_graphite_ContextOptions, fGlyphsAsPathsFontSize) - 52usize];
+    ["Offset of field: skgpu_graphite_ContextOptions::fMaxPathAtlasTextureSize"][::core::mem::offset_of!(
+        skgpu_graphite_ContextOptions,
+        fMaxPathAtlasTextureSize
+    ) - 56usize];
+    ["Offset of field: skgpu_graphite_ContextOptions::fAllowMultipleAtlasTextures"][::core::mem::offset_of!(
+        skgpu_graphite_ContextOptions,
+        fAllowMultipleAtlasTextures
+    ) - 60usize];
+    ["Offset of field: skgpu_graphite_ContextOptions::fSupportBilerpFromGlyphAtlas"][::core::mem::offset_of!(
+        skgpu_graphite_ContextOptions,
+        fSupportBilerpFromGlyphAtlas
+    ) - 61usize];
+    ["Offset of field: skgpu_graphite_ContextOptions::fRequireOrderedRecordings"][::core::mem::offset_of!(
+        skgpu_graphite_ContextOptions,
+        fRequireOrderedRecordings
+    ) - 62usize];
+    ["Offset of field: skgpu_graphite_ContextOptions::fGpuBudgetInBytes"]
+        [::core::mem::offset_of!(skgpu_graphite_ContextOptions, fGpuBudgetInBytes) - 64usize];
+    ["Offset of field: skgpu_graphite_ContextOptions::fSetBackendLabels"]
+        [::core::mem::offset_of!(skgpu_graphite_ContextOptions, fSetBackendLabels) - 72usize];
+    ["Offset of field: skgpu_graphite_ContextOptions::fUseDrawListLayer"]
+        [::core::mem::offset_of!(skgpu_graphite_ContextOptions, fUseDrawListLayer) - 73usize];
+    ["Offset of field: skgpu_graphite_ContextOptions::fPipelineCallbackContext"][::core::mem::offset_of!(
+        skgpu_graphite_ContextOptions,
+        fPipelineCallbackContext
+    ) - 80usize];
+    ["Offset of field: skgpu_graphite_ContextOptions::fPipelineCachingCallback"][::core::mem::offset_of!(
+        skgpu_graphite_ContextOptions,
+        fPipelineCachingCallback
+    ) - 88usize];
+    ["Offset of field: skgpu_graphite_ContextOptions::fPipelineCallback"]
+        [::core::mem::offset_of!(skgpu_graphite_ContextOptions, fPipelineCallback) - 96usize];
+    ["Offset of field: skgpu_graphite_ContextOptions::fUserDefinedKnownRuntimeEffects"][::core::mem::offset_of!(
+        skgpu_graphite_ContextOptions,
+        fUserDefinedKnownRuntimeEffects
+    )
+        - 104usize];
+    ["Offset of field: skgpu_graphite_ContextOptions::fExecutor"]
+        [::core::mem::offset_of!(skgpu_graphite_ContextOptions, fExecutor) - 120usize];
+    ["Offset of field: skgpu_graphite_ContextOptions::fPersistentPipelineStorage"][::core::mem::offset_of!(
+        skgpu_graphite_ContextOptions,
+        fPersistentPipelineStorage
+    ) - 128usize];
+    ["Offset of field: skgpu_graphite_ContextOptions::fEnableCapture"]
+        [::core::mem::offset_of!(skgpu_graphite_ContextOptions, fEnableCapture) - 136usize];
+    ["Offset of field: skgpu_graphite_ContextOptions::fAvoidDepthMode"]
+        [::core::mem::offset_of!(skgpu_graphite_ContextOptions, fAvoidDepthMode) - 137usize];
+    ["Offset of field: skgpu_graphite_ContextOptions::fOptionsPriv"]
+        [::core::mem::offset_of!(skgpu_graphite_ContextOptions, fOptionsPriv) - 144usize];
+};
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_graphite_ImageProvider {
+    pub _base: SkRefCnt,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of skgpu_graphite_ImageProvider"]
+        [::core::mem::size_of::<skgpu_graphite_ImageProvider>() - 16usize];
+    ["Alignment of skgpu_graphite_ImageProvider"]
+        [::core::mem::align_of::<skgpu_graphite_ImageProvider>() - 8usize];
+};
+#[repr(C)]
+#[repr(align(8))]
+#[derive(Debug, Copy, Clone)]
+pub struct skgpu_graphite_DawnBackendContext {
+    pub _bindgen_opaque_blob: __BindgenOpaqueArray8<[u8; 32usize]>,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of skgpu_graphite_DawnBackendContext"]
+        [::core::mem::size_of::<skgpu_graphite_DawnBackendContext>() - 32usize];
+    ["Alignment of skgpu_graphite_DawnBackendContext"]
+        [::core::mem::align_of::<skgpu_graphite_DawnBackendContext>() - 8usize];
+};
 #[repr(u32)]
 #[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
 pub enum skgpu_BackendApi {
@@ -8657,6 +10412,12 @@ pub enum skgpu_BackendApi {
 pub enum skgpu_Budgeted {
     kNo = 0,
     kYes = 1,
+}
+#[repr(u8)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum skgpu_CallbackResult {
+    kFailed = 0,
+    kSuccess = 1,
 }
 #[repr(u8)]
 #[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
@@ -8700,6 +10461,30 @@ const _: () = {
         [::core::mem::offset_of!(skgpu_GpuStats, elapsedTime) - 0usize];
     ["Offset of field: skgpu_GpuStats::numOcclusionPassSamples"]
         [::core::mem::offset_of!(skgpu_GpuStats, numOcclusionPassSamples) - 8usize];
+};
+#[repr(C)]
+pub struct skgpu_ShaderErrorHandler__bindgen_vtable(::core::ffi::c_void);
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_ShaderErrorHandler {
+    pub vtable_: *const skgpu_ShaderErrorHandler__bindgen_vtable,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of skgpu_ShaderErrorHandler"]
+        [::core::mem::size_of::<skgpu_ShaderErrorHandler>() - 8usize];
+    ["Alignment of skgpu_ShaderErrorHandler"]
+        [::core::mem::align_of::<skgpu_ShaderErrorHandler>() - 8usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct skgpu_SingleOwner {
+    pub _address: u8,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of skgpu_SingleOwner"][::core::mem::size_of::<skgpu_SingleOwner>() - 1usize];
+    ["Alignment of skgpu_SingleOwner"][::core::mem::align_of::<skgpu_SingleOwner>() - 1usize];
 };
 #[repr(C)]
 #[derive(Debug)]
@@ -8887,6 +10672,16 @@ const _: () = {
     ["Alignment of skgpu_VulkanBackendContext"]
         [::core::mem::align_of::<skgpu_VulkanBackendContext>() - 8usize];
 };
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_RefCntedCallback {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct skgpu_TokenTracker {
+    _unused: [u8; 0],
+}
 #[repr(C)]
 pub struct SkCanvas__bindgen_vtable(::core::ffi::c_void);
 #[repr(C)]
@@ -11187,15 +12982,18 @@ pub struct SkTraceMemoryDump {
 pub struct SkContext {
     pub fCaptureManager: sk_sp<SkCaptureManager>,
     pub fSharedContext: sk_sp<SkSharedContext>,
+    pub fGPUContext: __BindgenOpaqueArray8<[u8; 8usize]>,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of SkContext"][::core::mem::size_of::<SkContext>() - 16usize];
+    ["Size of SkContext"][::core::mem::size_of::<SkContext>() - 24usize];
     ["Alignment of SkContext"][::core::mem::align_of::<SkContext>() - 8usize];
     ["Offset of field: SkContext::fCaptureManager"]
         [::core::mem::offset_of!(SkContext, fCaptureManager) - 0usize];
     ["Offset of field: SkContext::fSharedContext"]
         [::core::mem::offset_of!(SkContext, fSharedContext) - 8usize];
+    ["Offset of field: SkContext::fGPUContext"]
+        [::core::mem::offset_of!(SkContext, fGPUContext) - 16usize];
 };
 unsafe extern "C" {
     #[link_name = "\u{1}__ZN9SkContext12startCaptureEv"]
@@ -11224,11 +13022,17 @@ impl SkContext {
     }
 }
 #[repr(C)]
-pub struct SkExecutor__bindgen_vtable(::core::ffi::c_void);
+pub struct SkExecutorBase__bindgen_vtable(::core::ffi::c_void);
+#[repr(C)]
+#[derive(Debug)]
+pub struct SkExecutorBase {
+    pub vtable_: *const SkExecutorBase__bindgen_vtable,
+}
+pub type SkExecutorBase_WorkType<WorkT> = WorkT;
 #[repr(C)]
 #[derive(Debug)]
 pub struct SkExecutor {
-    pub vtable_: *const SkExecutor__bindgen_vtable,
+    pub _base: SkExecutorBase,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
@@ -11245,10 +13049,7 @@ impl SkExecutor {
         SkExecutor_SetDefault(arg1)
     }
 }
-unsafe extern "C" {
-    #[link_name = "\u{1}__ZN10SkExecutorD1Ev"]
-    pub fn SkExecutor_SkExecutor_destructor(this: *mut SkExecutor);
-}
+pub type SkFunctionalExecutor = SkExecutor;
 #[repr(C)]
 #[derive(Debug)]
 pub struct SkOpenTypeSVGDecoder {
@@ -11567,228 +13368,9 @@ const _: () = {
         [::core::mem::offset_of!(SkContextOptions, fEnableCapture) - 88usize];
 };
 #[repr(C)]
-#[repr(align(8))]
-#[derive(Debug, Copy, Clone)]
-pub struct SkShader {
-    pub _bindgen_opaque_blob: __BindgenOpaqueArray8<[u8; 16usize]>,
-}
-pub type SkShader_INHERITED = SkFlattenable;
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of SkShader"][::core::mem::size_of::<SkShader>() - 16usize];
-    ["Alignment of SkShader"][::core::mem::align_of::<SkShader>() - 8usize];
-};
-unsafe extern "C" {
-    #[link_name = "\u{1}__ZNK8SkShader8isAImageEP8SkMatrixP10SkTileMode"]
-    pub fn SkShader_isAImage(
-        this: *const SkShader,
-        localMatrix: *mut SkMatrix,
-        xy: *mut SkTileMode,
-    ) -> *mut SkImage;
-}
-unsafe extern "C" {
-    #[link_name = "\u{1}__ZNK8SkShader19makeWithLocalMatrixERK8SkMatrix"]
-    pub fn SkShader_makeWithLocalMatrix(
-        this: *const SkShader,
-        arg1: *const SkMatrix,
-    ) -> sk_sp<SkShader>;
-}
-unsafe extern "C" {
-    #[link_name = "\u{1}__ZNK8SkShader19makeWithColorFilterE5sk_spI13SkColorFilterE"]
-    pub fn SkShader_makeWithColorFilter(
-        this: *const SkShader,
-        arg1: sk_sp<SkColorFilter>,
-    ) -> sk_sp<SkShader>;
-}
-unsafe extern "C" {
-    #[link_name = "\u{1}__ZNK8SkShader25makeWithWorkingColorSpaceE5sk_spI12SkColorSpaceES2_"]
-    pub fn SkShader_makeWithWorkingColorSpace(
-        this: *const SkShader,
-        inputCS: sk_sp<SkColorSpace>,
-        outputCS: sk_sp<SkColorSpace>,
-    ) -> sk_sp<SkShader>;
-}
-impl SkShader {
-    #[inline]
-    pub unsafe fn isAImage(&self, localMatrix: *mut SkMatrix, xy: *mut SkTileMode) -> *mut SkImage {
-        SkShader_isAImage(self, localMatrix, xy)
-    }
-    #[inline]
-    pub unsafe fn makeWithLocalMatrix(&self, arg1: *const SkMatrix) -> sk_sp<SkShader> {
-        SkShader_makeWithLocalMatrix(self, arg1)
-    }
-    #[inline]
-    pub unsafe fn makeWithColorFilter(&self, arg1: sk_sp<SkColorFilter>) -> sk_sp<SkShader> {
-        SkShader_makeWithColorFilter(self, arg1)
-    }
-    #[inline]
-    pub unsafe fn makeWithWorkingColorSpace(
-        &self,
-        inputCS: sk_sp<SkColorSpace>,
-        outputCS: sk_sp<SkColorSpace>,
-    ) -> sk_sp<SkShader> {
-        SkShader_makeWithWorkingColorSpace(self, inputCS, outputCS)
-    }
-}
-#[repr(C)]
 #[derive(Debug)]
-pub struct SkRecord {
+pub struct SkCaptureAsset {
     _unused: [u8; 0],
-}
-#[repr(C)]
-#[repr(align(8))]
-#[derive(Debug, Copy, Clone)]
-pub struct SkPicture {
-    pub _bindgen_opaque_blob: __BindgenOpaqueArray8<[u8; 72usize]>,
-}
-#[repr(C)]
-#[repr(align(8))]
-#[derive(Debug, Copy, Clone)]
-pub struct SkPicture_AbortCallback {
-    pub _bindgen_opaque_blob: __BindgenOpaqueArray8<[u8; 8usize]>,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of SkPicture_AbortCallback"][::core::mem::size_of::<SkPicture_AbortCallback>() - 8usize];
-    ["Alignment of SkPicture_AbortCallback"]
-        [::core::mem::align_of::<SkPicture_AbortCallback>() - 8usize];
-};
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of SkPicture"][::core::mem::size_of::<SkPicture>() - 72usize];
-    ["Alignment of SkPicture"][::core::mem::align_of::<SkPicture>() - 8usize];
-};
-unsafe extern "C" {
-    #[link_name = "\u{1}__ZN9SkPicture14MakeFromStreamEP8SkStreamPK15SkDeserialProcs"]
-    pub fn SkPicture_MakeFromStream(
-        stream: *mut SkStream,
-        procs: *const SkDeserialProcs,
-    ) -> sk_sp<SkPicture>;
-}
-unsafe extern "C" {
-    #[link_name = "\u{1}__ZN9SkPicture12MakeFromDataEPK6SkDataPK15SkDeserialProcs"]
-    pub fn SkPicture_MakeFromData(
-        data: *const SkData,
-        procs: *const SkDeserialProcs,
-    ) -> sk_sp<SkPicture>;
-}
-unsafe extern "C" {
-    #[link_name = "\u{1}__ZN9SkPicture12MakeFromDataEPKvmPK15SkDeserialProcs"]
-    pub fn SkPicture_MakeFromData1(
-        data: *const ::core::ffi::c_void,
-        size: usize,
-        procs: *const SkDeserialProcs,
-    ) -> sk_sp<SkPicture>;
-}
-unsafe extern "C" {
-    #[link_name = "\u{1}__ZNK9SkPicture8playbackEP8SkCanvasPNS_13AbortCallbackE"]
-    pub fn SkPicture_playback(
-        this: *const SkPicture,
-        canvas: *mut SkCanvas,
-        callback: *mut SkPicture_AbortCallback,
-    );
-}
-unsafe extern "C" {
-    #[link_name = "\u{1}__ZNK9SkPicture9serializeEPK13SkSerialProcs"]
-    pub fn SkPicture_serialize(
-        this: *const SkPicture,
-        procs: *const SkSerialProcs,
-    ) -> sk_sp<SkData>;
-}
-unsafe extern "C" {
-    #[link_name = "\u{1}__ZNK9SkPicture9serializeEP9SkWStreamPK13SkSerialProcs"]
-    pub fn SkPicture_serialize1(
-        this: *const SkPicture,
-        stream: *mut SkWStream,
-        procs: *const SkSerialProcs,
-    );
-}
-unsafe extern "C" {
-    #[link_name = "\u{1}__ZN9SkPicture15MakePlaceholderE6SkRect"]
-    pub fn SkPicture_MakePlaceholder(cull: SkRect) -> sk_sp<SkPicture>;
-}
-unsafe extern "C" {
-    #[link_name = "\u{1}__ZNK9SkPicture18approximateOpCountEb"]
-    pub fn SkPicture_approximateOpCount(this: *const SkPicture, nested: bool)
-    -> ::core::ffi::c_int;
-}
-unsafe extern "C" {
-    #[link_name = "\u{1}__ZNK9SkPicture20approximateBytesUsedEv"]
-    pub fn SkPicture_approximateBytesUsed(this: *const SkPicture) -> usize;
-}
-unsafe extern "C" {
-    #[link_name = "\u{1}__ZNK9SkPicture10makeShaderE10SkTileModeS0_12SkFilterModePK8SkMatrixPK6SkRect"]
-    pub fn SkPicture_makeShader(
-        this: *const SkPicture,
-        tmx: SkTileMode,
-        tmy: SkTileMode,
-        mode: SkFilterMode,
-        localMatrix: *const SkMatrix,
-        tileRect: *const SkRect,
-    ) -> sk_sp<SkShader>;
-}
-impl SkPicture {
-    #[inline]
-    pub unsafe fn MakeFromStream(
-        stream: *mut SkStream,
-        procs: *const SkDeserialProcs,
-    ) -> sk_sp<SkPicture> {
-        SkPicture_MakeFromStream(stream, procs)
-    }
-    #[inline]
-    pub unsafe fn MakeFromData(
-        data: *const SkData,
-        procs: *const SkDeserialProcs,
-    ) -> sk_sp<SkPicture> {
-        SkPicture_MakeFromData(data, procs)
-    }
-    #[inline]
-    pub unsafe fn MakeFromData1(
-        data: *const ::core::ffi::c_void,
-        size: usize,
-        procs: *const SkDeserialProcs,
-    ) -> sk_sp<SkPicture> {
-        SkPicture_MakeFromData1(data, size, procs)
-    }
-    #[inline]
-    pub unsafe fn playback(&self, canvas: *mut SkCanvas, callback: *mut SkPicture_AbortCallback) {
-        SkPicture_playback(self, canvas, callback)
-    }
-    #[inline]
-    pub unsafe fn serialize(&self, procs: *const SkSerialProcs) -> sk_sp<SkData> {
-        SkPicture_serialize(self, procs)
-    }
-    #[inline]
-    pub unsafe fn serialize1(&self, stream: *mut SkWStream, procs: *const SkSerialProcs) {
-        SkPicture_serialize1(self, stream, procs)
-    }
-    #[inline]
-    pub unsafe fn MakePlaceholder(cull: SkRect) -> sk_sp<SkPicture> {
-        SkPicture_MakePlaceholder(cull)
-    }
-    #[inline]
-    pub unsafe fn approximateOpCount(&self, nested: bool) -> ::core::ffi::c_int {
-        SkPicture_approximateOpCount(self, nested)
-    }
-    #[inline]
-    pub unsafe fn approximateBytesUsed(&self) -> usize {
-        SkPicture_approximateBytesUsed(self)
-    }
-    #[inline]
-    pub unsafe fn makeShader(
-        &self,
-        tmx: SkTileMode,
-        tmy: SkTileMode,
-        mode: SkFilterMode,
-        localMatrix: *const SkMatrix,
-        tileRect: *const SkRect,
-    ) -> sk_sp<SkShader> {
-        SkPicture_makeShader(self, tmx, tmy, mode, localMatrix, tileRect)
-    }
-}
-unsafe extern "C" {
-    #[link_name = "\u{1}__ZN9SkPictureD1Ev"]
-    pub fn SkPicture_SkPicture_destructor(this: *mut SkPicture);
 }
 #[repr(C)]
 #[derive(Debug)]
@@ -11870,11 +13452,25 @@ unsafe extern "C" {
     #[link_name = "\u{1}__ZN10SkRecorder4TODOEv"]
     pub fn SkRecorder_TODO() -> *mut SkRecorder;
 }
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN10SkRecorderC2Ev"]
+    pub fn SkRecorder_SkRecorder(this: *mut SkRecorder);
+}
 impl SkRecorder {
     #[inline]
     pub unsafe fn TODO() -> *mut SkRecorder {
         SkRecorder_TODO()
     }
+    #[inline]
+    pub unsafe fn new() -> Self {
+        let mut __bindgen_tmp = ::core::mem::MaybeUninit::uninit();
+        SkRecorder_SkRecorder(__bindgen_tmp.as_mut_ptr());
+        __bindgen_tmp.assume_init()
+    }
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN10SkRecorderD1Ev"]
+    pub fn SkRecorder_SkRecorder_destructor(this: *mut SkRecorder);
 }
 #[repr(C)]
 #[derive(Debug)]
@@ -16030,6 +17626,70 @@ impl SkBlender {
     }
 }
 #[repr(C)]
+#[repr(align(8))]
+#[derive(Debug, Copy, Clone)]
+pub struct SkShader {
+    pub _bindgen_opaque_blob: __BindgenOpaqueArray8<[u8; 16usize]>,
+}
+pub type SkShader_INHERITED = SkFlattenable;
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of SkShader"][::core::mem::size_of::<SkShader>() - 16usize];
+    ["Alignment of SkShader"][::core::mem::align_of::<SkShader>() - 8usize];
+};
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK8SkShader8isAImageEP8SkMatrixP10SkTileMode"]
+    pub fn SkShader_isAImage(
+        this: *const SkShader,
+        localMatrix: *mut SkMatrix,
+        xy: *mut SkTileMode,
+    ) -> *mut SkImage;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK8SkShader19makeWithLocalMatrixERK8SkMatrix"]
+    pub fn SkShader_makeWithLocalMatrix(
+        this: *const SkShader,
+        arg1: *const SkMatrix,
+    ) -> sk_sp<SkShader>;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK8SkShader19makeWithColorFilterE5sk_spI13SkColorFilterE"]
+    pub fn SkShader_makeWithColorFilter(
+        this: *const SkShader,
+        arg1: sk_sp<SkColorFilter>,
+    ) -> sk_sp<SkShader>;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK8SkShader25makeWithWorkingColorSpaceE5sk_spI12SkColorSpaceES2_"]
+    pub fn SkShader_makeWithWorkingColorSpace(
+        this: *const SkShader,
+        inputCS: sk_sp<SkColorSpace>,
+        outputCS: sk_sp<SkColorSpace>,
+    ) -> sk_sp<SkShader>;
+}
+impl SkShader {
+    #[inline]
+    pub unsafe fn isAImage(&self, localMatrix: *mut SkMatrix, xy: *mut SkTileMode) -> *mut SkImage {
+        SkShader_isAImage(self, localMatrix, xy)
+    }
+    #[inline]
+    pub unsafe fn makeWithLocalMatrix(&self, arg1: *const SkMatrix) -> sk_sp<SkShader> {
+        SkShader_makeWithLocalMatrix(self, arg1)
+    }
+    #[inline]
+    pub unsafe fn makeWithColorFilter(&self, arg1: sk_sp<SkColorFilter>) -> sk_sp<SkShader> {
+        SkShader_makeWithColorFilter(self, arg1)
+    }
+    #[inline]
+    pub unsafe fn makeWithWorkingColorSpace(
+        &self,
+        inputCS: sk_sp<SkColorSpace>,
+        outputCS: sk_sp<SkColorSpace>,
+    ) -> sk_sp<SkShader> {
+        SkShader_makeWithWorkingColorSpace(self, inputCS, outputCS)
+    }
+}
+#[repr(C)]
 #[derive(Debug)]
 pub struct SkSL_DebugTrace {
     pub _base: SkRefCnt,
@@ -18162,6 +19822,166 @@ impl SkPathMeasure {
 }
 #[repr(C)]
 #[derive(Debug)]
+pub struct SkRecord {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[repr(align(8))]
+#[derive(Debug, Copy, Clone)]
+pub struct SkPicture {
+    pub _bindgen_opaque_blob: __BindgenOpaqueArray8<[u8; 72usize]>,
+}
+#[repr(C)]
+#[repr(align(8))]
+#[derive(Debug, Copy, Clone)]
+pub struct SkPicture_AbortCallback {
+    pub _bindgen_opaque_blob: __BindgenOpaqueArray8<[u8; 8usize]>,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of SkPicture_AbortCallback"][::core::mem::size_of::<SkPicture_AbortCallback>() - 8usize];
+    ["Alignment of SkPicture_AbortCallback"]
+        [::core::mem::align_of::<SkPicture_AbortCallback>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of SkPicture"][::core::mem::size_of::<SkPicture>() - 72usize];
+    ["Alignment of SkPicture"][::core::mem::align_of::<SkPicture>() - 8usize];
+};
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN9SkPicture14MakeFromStreamEP8SkStreamPK15SkDeserialProcs"]
+    pub fn SkPicture_MakeFromStream(
+        stream: *mut SkStream,
+        procs: *const SkDeserialProcs,
+    ) -> sk_sp<SkPicture>;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN9SkPicture12MakeFromDataEPK6SkDataPK15SkDeserialProcs"]
+    pub fn SkPicture_MakeFromData(
+        data: *const SkData,
+        procs: *const SkDeserialProcs,
+    ) -> sk_sp<SkPicture>;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN9SkPicture12MakeFromDataEPKvmPK15SkDeserialProcs"]
+    pub fn SkPicture_MakeFromData1(
+        data: *const ::core::ffi::c_void,
+        size: usize,
+        procs: *const SkDeserialProcs,
+    ) -> sk_sp<SkPicture>;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK9SkPicture8playbackEP8SkCanvasPNS_13AbortCallbackE"]
+    pub fn SkPicture_playback(
+        this: *const SkPicture,
+        canvas: *mut SkCanvas,
+        callback: *mut SkPicture_AbortCallback,
+    );
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK9SkPicture9serializeEPK13SkSerialProcs"]
+    pub fn SkPicture_serialize(
+        this: *const SkPicture,
+        procs: *const SkSerialProcs,
+    ) -> sk_sp<SkData>;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK9SkPicture9serializeEP9SkWStreamPK13SkSerialProcs"]
+    pub fn SkPicture_serialize1(
+        this: *const SkPicture,
+        stream: *mut SkWStream,
+        procs: *const SkSerialProcs,
+    );
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN9SkPicture15MakePlaceholderE6SkRect"]
+    pub fn SkPicture_MakePlaceholder(cull: SkRect) -> sk_sp<SkPicture>;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK9SkPicture18approximateOpCountEb"]
+    pub fn SkPicture_approximateOpCount(this: *const SkPicture, nested: bool)
+    -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK9SkPicture20approximateBytesUsedEv"]
+    pub fn SkPicture_approximateBytesUsed(this: *const SkPicture) -> usize;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZNK9SkPicture10makeShaderE10SkTileModeS0_12SkFilterModePK8SkMatrixPK6SkRect"]
+    pub fn SkPicture_makeShader(
+        this: *const SkPicture,
+        tmx: SkTileMode,
+        tmy: SkTileMode,
+        mode: SkFilterMode,
+        localMatrix: *const SkMatrix,
+        tileRect: *const SkRect,
+    ) -> sk_sp<SkShader>;
+}
+impl SkPicture {
+    #[inline]
+    pub unsafe fn MakeFromStream(
+        stream: *mut SkStream,
+        procs: *const SkDeserialProcs,
+    ) -> sk_sp<SkPicture> {
+        SkPicture_MakeFromStream(stream, procs)
+    }
+    #[inline]
+    pub unsafe fn MakeFromData(
+        data: *const SkData,
+        procs: *const SkDeserialProcs,
+    ) -> sk_sp<SkPicture> {
+        SkPicture_MakeFromData(data, procs)
+    }
+    #[inline]
+    pub unsafe fn MakeFromData1(
+        data: *const ::core::ffi::c_void,
+        size: usize,
+        procs: *const SkDeserialProcs,
+    ) -> sk_sp<SkPicture> {
+        SkPicture_MakeFromData1(data, size, procs)
+    }
+    #[inline]
+    pub unsafe fn playback(&self, canvas: *mut SkCanvas, callback: *mut SkPicture_AbortCallback) {
+        SkPicture_playback(self, canvas, callback)
+    }
+    #[inline]
+    pub unsafe fn serialize(&self, procs: *const SkSerialProcs) -> sk_sp<SkData> {
+        SkPicture_serialize(self, procs)
+    }
+    #[inline]
+    pub unsafe fn serialize1(&self, stream: *mut SkWStream, procs: *const SkSerialProcs) {
+        SkPicture_serialize1(self, stream, procs)
+    }
+    #[inline]
+    pub unsafe fn MakePlaceholder(cull: SkRect) -> sk_sp<SkPicture> {
+        SkPicture_MakePlaceholder(cull)
+    }
+    #[inline]
+    pub unsafe fn approximateOpCount(&self, nested: bool) -> ::core::ffi::c_int {
+        SkPicture_approximateOpCount(self, nested)
+    }
+    #[inline]
+    pub unsafe fn approximateBytesUsed(&self) -> usize {
+        SkPicture_approximateBytesUsed(self)
+    }
+    #[inline]
+    pub unsafe fn makeShader(
+        &self,
+        tmx: SkTileMode,
+        tmy: SkTileMode,
+        mode: SkFilterMode,
+        localMatrix: *const SkMatrix,
+        tileRect: *const SkRect,
+    ) -> sk_sp<SkShader> {
+        SkPicture_makeShader(self, tmx, tmy, mode, localMatrix, tileRect)
+    }
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN9SkPictureD1Ev"]
+    pub fn SkPicture_SkPicture_destructor(this: *mut SkPicture);
+}
+#[repr(C)]
+#[derive(Debug)]
 pub struct SkRecordCanvas {
     _unused: [u8; 0],
 }
@@ -18287,7 +20107,7 @@ impl SkPictureRecorder {
 #[derive(Debug, Copy, Clone)]
 pub struct SkPixelRef {
     pub _bindgen_align: [u64; 0],
-    pub _bindgen_opaque_blob: __BindgenOpaqueArray8<[u8; 104usize]>,
+    pub _bindgen_opaque_blob: __BindgenOpaqueArray8<[u8; 120usize]>,
 }
 #[repr(u32)]
 #[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
@@ -18299,7 +20119,7 @@ pub enum SkPixelRef_Mutability {
 pub type SkPixelRef_INHERITED = SkRefCnt;
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of SkPixelRef"][::core::mem::size_of::<SkPixelRef>() - 104usize];
+    ["Size of SkPixelRef"][::core::mem::size_of::<SkPixelRef>() - 120usize];
     ["Alignment of SkPixelRef"][::core::mem::align_of::<SkPixelRef>() - 8usize];
 };
 unsafe extern "C" {
@@ -21288,7 +23108,7 @@ pub struct SkPDF_Metadata {
     pub fRasterizeAlphaGradientsForPrinting: bool,
     pub fStructureElementTreeRoot: *mut SkPDF_StructureElementNode,
     pub fOutline: SkPDF_Metadata_Outline,
-    pub fExecutor: *mut SkExecutor,
+    pub fExecutor: *mut SkFunctionalExecutor,
     pub fCompressionLevel: SkPDF_Metadata_CompressionLevel,
     pub fSubsetter: SkPDF_Metadata_Subsetter,
     pub jpegDecoder: SkPDF_DecodeJpegCallback,
@@ -23535,6 +25355,12 @@ unsafe extern "C" {
     pub fn C_SkColorSpace_MakeSRGBLinear() -> *mut SkColorSpace;
 }
 unsafe extern "C" {
+    pub fn C_SkColorSpace_MakeRGB(
+        transferFn: *const skcms_TransferFunction,
+        toXYZ: *const skcms_Matrix3x3,
+    ) -> *mut SkColorSpace;
+}
+unsafe extern "C" {
     pub fn C_SkColorSpace_MakeCICP(
         colorPrimaries: SkNamedPrimaries_CicpId,
         transferCharacteristics: SkNamedTransferFn_CicpId,
@@ -25683,6 +27509,14 @@ unsafe extern "C" {
     ) -> ShaderBuilderUniformResult;
 }
 unsafe extern "C" {
+    pub fn C_SkRuntimeShaderBuilder_setChild(
+        self_: *mut SkRuntimeShaderBuilder,
+        name: *const ::core::ffi::c_char,
+        count: usize,
+        child: *const SkRuntimeEffect_ChildPtr,
+    ) -> bool;
+}
+unsafe extern "C" {
     pub fn C_SkShaderMaskFilter_Make(shader: *mut SkShader) -> *mut SkMaskFilter;
 }
 unsafe extern "C" {
@@ -26938,7 +28772,7 @@ impl GrDriverBugWorkarounds {
 pub struct GrContextOptions {
     pub fContextDeleteContext: GrDirectContextDestroyedContext,
     pub fContextDeleteProc: GrDirectContextDestroyedProc,
-    pub fExecutor: *mut SkExecutor,
+    pub fExecutor: *mut SkFunctionalExecutor,
     pub fPersistentCache: *mut GrContextOptions_PersistentCache,
     pub fShaderErrorHandler: *mut GrContextOptions_ShaderErrorHandler,
     pub fMinimumStagingBufferSize: usize,
@@ -28992,7 +30826,8 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub fn C_SkContexts_MakeGaneshGL(
         interface: *mut GrGLInterface,
-        options: *const SkContextOptions,
+        contextOptions: *const SkContextOptions,
+        grOptions: *const GrContextOptions,
     ) -> *mut SkContext;
 }
 unsafe extern "C" {
@@ -32395,7 +34230,8 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub fn C_SkContexts_MakeGaneshVulkan(
         backendContext: *const skgpu_VulkanBackendContext,
-        options: *const SkContextOptions,
+        contextOptions: *const SkContextOptions,
+        grOptions: *const GrContextOptions,
     ) -> *mut SkContext;
 }
 unsafe extern "C" {
@@ -32979,6 +34815,7276 @@ unsafe extern "C" {
         context: *mut GrDirectContext,
         src: *const SkMesh_VertexBuffer,
     ) -> *mut SkMesh_VertexBuffer;
+}
+#[repr(C)]
+pub struct SkGPUContext__bindgen_vtable(::core::ffi::c_void);
+#[repr(C)]
+#[derive(Debug)]
+pub struct SkGPUContext {
+    pub vtable_: *const SkGPUContext__bindgen_vtable,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of SkGPUContext"][::core::mem::size_of::<SkGPUContext>() - 8usize];
+    ["Alignment of SkGPUContext"][::core::mem::align_of::<SkGPUContext>() - 8usize];
+};
+unsafe extern "C" {
+    pub fn C_GraphiteUnreferencedTypes(
+        arg1: *mut skgpu_Budgeted,
+        arg2: *mut skgpu_Mipmapped,
+        arg3: *mut skgpu_Budgeted,
+    );
+}
+unsafe extern "C" {
+    pub fn C_BackendTexture_Construct(uninitialized: *mut skgpu_graphite_BackendTexture);
+}
+unsafe extern "C" {
+    pub fn C_BackendTexture_CopyConstruct(
+        uninitialized: *mut skgpu_graphite_BackendTexture,
+        backendTexture: *const skgpu_graphite_BackendTexture,
+    );
+}
+unsafe extern "C" {
+    pub fn C_BackendTexture_destruct(self_: *mut skgpu_graphite_BackendTexture);
+}
+unsafe extern "C" {
+    pub fn C_BackendTexture_isValid(self_: *const skgpu_graphite_BackendTexture) -> bool;
+}
+unsafe extern "C" {
+    pub fn C_BackendTexture_backend(
+        self_: *const skgpu_graphite_BackendTexture,
+    ) -> skgpu_BackendApi;
+}
+unsafe extern "C" {
+    pub fn C_BackendTexture_dimensions(
+        self_: *const skgpu_graphite_BackendTexture,
+        dimensions: *mut SkISize,
+    );
+}
+unsafe extern "C" {
+    pub fn C_BackendTexture_info(
+        self_: *const skgpu_graphite_BackendTexture,
+        info: *mut skgpu_graphite_TextureInfo,
+    );
+}
+unsafe extern "C" {
+    pub fn C_TextureInfo_Construct(uninitialized: *mut skgpu_graphite_TextureInfo);
+}
+unsafe extern "C" {
+    pub fn C_TextureInfo_destruct(self_: *mut skgpu_graphite_TextureInfo);
+}
+unsafe extern "C" {
+    pub fn C_TextureInfo_isValid(self_: *const skgpu_graphite_TextureInfo) -> bool;
+}
+unsafe extern "C" {
+    pub fn C_TextureInfo_backend(self_: *const skgpu_graphite_TextureInfo) -> skgpu_BackendApi;
+}
+unsafe extern "C" {
+    pub fn C_TextureInfo_Equals(
+        lhs: *const skgpu_graphite_TextureInfo,
+        rhs: *const skgpu_graphite_TextureInfo,
+    ) -> bool;
+}
+unsafe extern "C" {
+    pub fn C_Context_makeRecorder(
+        self_: *mut skgpu_graphite_Context,
+        options: *const skgpu_graphite_RecorderOptions,
+    ) -> *mut skgpu_graphite_Recorder;
+}
+unsafe extern "C" {
+    pub fn C_Context_insertRecording(
+        self_: *mut skgpu_graphite_Context,
+        info: *const skgpu_graphite_InsertRecordingInfo,
+    ) -> skgpu_graphite_InsertStatus_V;
+}
+unsafe extern "C" {
+    pub fn C_Context_submit(
+        self_: *mut skgpu_graphite_Context,
+        submitInfo: *const skgpu_graphite_SubmitInfo,
+    ) -> bool;
+}
+unsafe extern "C" {
+    pub fn C_Context_checkAsyncWorkCompletion(self_: *mut skgpu_graphite_Context);
+}
+unsafe extern "C" {
+    pub fn C_Context_deleteBackendTexture(
+        self_: *mut skgpu_graphite_Context,
+        backendTexture: *const skgpu_graphite_BackendTexture,
+    );
+}
+unsafe extern "C" {
+    pub fn C_Context_isDeviceLost(self_: *const skgpu_graphite_Context) -> bool;
+}
+unsafe extern "C" {
+    pub fn C_Context_setMutableState(
+        self_: *mut skgpu_graphite_Context,
+        texture: *const skgpu_graphite_BackendTexture,
+        state: *const skgpu_MutableTextureState,
+    ) -> bool;
+}
+unsafe extern "C" {
+    pub fn C_Context_delete(self_: *mut skgpu_graphite_Context);
+}
+unsafe extern "C" {
+    pub fn C_Context_readPixels(
+        self_: *mut skgpu_graphite_Context,
+        surface: *mut SkSurface,
+        dstInfo: *const SkImageInfo,
+        dstPixels: *mut ::core::ffi::c_void,
+        dstRowBytes: usize,
+        srcX: ::core::ffi::c_int,
+        srcY: ::core::ffi::c_int,
+    ) -> bool;
+}
+unsafe extern "C" {
+    pub fn C_InsertRecordingInfo_new() -> *mut skgpu_graphite_InsertRecordingInfo;
+}
+unsafe extern "C" {
+    pub fn C_InsertRecordingInfo_delete(self_: *mut skgpu_graphite_InsertRecordingInfo);
+}
+unsafe extern "C" {
+    pub fn C_ContextOptions_Construct(uninitialized: *mut skgpu_graphite_ContextOptions);
+}
+unsafe extern "C" {
+    pub fn C_ContextOptions_destruct(self_: *mut skgpu_graphite_ContextOptions);
+}
+unsafe extern "C" {
+    pub fn C_RecorderOptions_Construct(uninitialized: *mut skgpu_graphite_RecorderOptions);
+}
+unsafe extern "C" {
+    pub fn C_RecorderOptions_destruct(self_: *mut skgpu_graphite_RecorderOptions);
+}
+pub type ImageProvider_Drop =
+    ::core::option::Option<unsafe extern "C" fn(arg1: *mut ::core::ffi::c_void)>;
+pub type ImageProvider_FindOrCreate = ::core::option::Option<
+    unsafe extern "C" fn(
+        arg1: *mut ::core::ffi::c_void,
+        arg2: *mut skgpu_graphite_Recorder,
+        arg3: *const SkImage,
+        arg4: *const SkImage_RequiredProperties,
+    ) -> *mut SkImage,
+>;
+#[repr(C)]
+#[derive(Debug)]
+pub struct RustImageProvider {
+    pub _base: skgpu_graphite_ImageProvider,
+    pub _param: RustImageProvider_Param,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct RustImageProvider_Param {
+    pub data: *mut ::core::ffi::c_void,
+    pub drop: ImageProvider_Drop,
+    pub findOrCreate: ImageProvider_FindOrCreate,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of RustImageProvider_Param"]
+        [::core::mem::size_of::<RustImageProvider_Param>() - 24usize];
+    ["Alignment of RustImageProvider_Param"]
+        [::core::mem::align_of::<RustImageProvider_Param>() - 8usize];
+    ["Offset of field: RustImageProvider_Param::data"]
+        [::core::mem::offset_of!(RustImageProvider_Param, data) - 0usize];
+    ["Offset of field: RustImageProvider_Param::drop"]
+        [::core::mem::offset_of!(RustImageProvider_Param, drop) - 8usize];
+    ["Offset of field: RustImageProvider_Param::findOrCreate"]
+        [::core::mem::offset_of!(RustImageProvider_Param, findOrCreate) - 16usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of RustImageProvider"][::core::mem::size_of::<RustImageProvider>() - 40usize];
+    ["Alignment of RustImageProvider"][::core::mem::align_of::<RustImageProvider>() - 8usize];
+    ["Offset of field: RustImageProvider::_param"]
+        [::core::mem::offset_of!(RustImageProvider, _param) - 16usize];
+};
+unsafe extern "C" {
+    pub fn C_RustImageProvider_New(param: *const RustImageProvider_Param)
+    -> *mut RustImageProvider;
+}
+unsafe extern "C" {
+    pub fn C_RecorderOptions_setImageProvider(
+        self_: *mut skgpu_graphite_RecorderOptions,
+        imageProvider: *mut RustImageProvider,
+    );
+}
+unsafe extern "C" {
+    pub fn C_Recorder_snap(self_: *mut skgpu_graphite_Recorder) -> *mut skgpu_graphite_Recording;
+}
+unsafe extern "C" {
+    pub fn C_Recorder_makeDeferredCanvas(
+        self_: *mut skgpu_graphite_Recorder,
+        imageInfo: *const SkImageInfo,
+        textureInfo: *const skgpu_graphite_TextureInfo,
+    ) -> *mut SkCanvas;
+}
+unsafe extern "C" {
+    pub fn C_Recorder_backend(self_: *const skgpu_graphite_Recorder) -> skgpu_BackendApi;
+}
+unsafe extern "C" {
+    pub fn C_Recorder_delete(self_: *mut skgpu_graphite_Recorder);
+}
+unsafe extern "C" {
+    pub fn C_Recorder_snapAndHasLiveDevices(self_: *mut skgpu_graphite_Recorder) -> bool;
+}
+unsafe extern "C" {
+    pub fn C_Recording_delete(self_: *const skgpu_graphite_Recording);
+}
+unsafe extern "C" {
+    pub fn C_SkCanvas_recorder(self_: *const SkCanvas) -> *mut skgpu_graphite_Recorder;
+}
+unsafe extern "C" {
+    pub fn C_SkSurfaces_RenderTargetGraphite(
+        recorder: *mut skgpu_graphite_Recorder,
+        imageInfo: *const SkImageInfo,
+        mipmapped: skgpu_Mipmapped,
+        props: *const SkSurfaceProps,
+        label: *const ::core::ffi::c_char,
+    ) -> *mut SkSurface;
+}
+unsafe extern "C" {
+    pub fn C_SkSurfaces_WrapBackendTextureGraphite(
+        recorder: *mut skgpu_graphite_Recorder,
+        backendTexture: *const skgpu_graphite_BackendTexture,
+        colorType: SkColorType,
+        colorSpace: *mut SkColorSpace,
+        surfaceProps: *const SkSurfaceProps,
+    ) -> *mut SkSurface;
+}
+unsafe extern "C" {
+    pub fn C_SkSurfaces_AsImageGraphite(surface: *mut SkSurface) -> *mut SkImage;
+}
+unsafe extern "C" {
+    pub fn C_SkSurfaces_AsImageCopyGraphite(
+        surface: *mut SkSurface,
+        subset: *const SkIRect,
+        mipmapped: skgpu_Mipmapped,
+    ) -> *mut SkImage;
+}
+unsafe extern "C" {
+    pub fn C_SkImages_WrapTextureGraphite(
+        recorder: *mut skgpu_graphite_Recorder,
+        backendTexture: *const skgpu_graphite_BackendTexture,
+        colorType: SkColorType,
+        alphaType: SkAlphaType,
+        colorSpace: *mut SkColorSpace,
+    ) -> *mut SkImage;
+}
+unsafe extern "C" {
+    pub fn C_SkImages_TextureFromImageGraphite(
+        recorder: *mut skgpu_graphite_Recorder,
+        image: *const SkImage,
+        requiredProps: *const SkImage_RequiredProperties,
+    ) -> *mut SkImage;
+}
+unsafe extern "C" {
+    pub fn C_SkImages_SubsetTextureFromGraphite(
+        recorder: *mut skgpu_graphite_Recorder,
+        image: *const SkImage,
+        subset: *const SkIRect,
+    ) -> *mut SkImage;
+}
+unsafe extern "C" {
+    pub fn C_ContextFactory_MakeVulkan(
+        backendContext: *const ::core::ffi::c_void,
+        options: *const skgpu_graphite_ContextOptions,
+    ) -> *mut skgpu_graphite_Context;
+}
+unsafe extern "C" {
+    pub fn C_SkContexts_MakeGraphiteVulkan(
+        backendContext: *const ::core::ffi::c_void,
+        contextOptions: *const SkContextOptions,
+        graphiteOptions: *const skgpu_graphite_ContextOptions,
+    ) -> *mut SkContext;
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUStringView {
+    pub data: *const ::core::ffi::c_char,
+    pub length: usize,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUStringView"][::core::mem::size_of::<WGPUStringView>() - 16usize];
+    ["Alignment of WGPUStringView"][::core::mem::align_of::<WGPUStringView>() - 8usize];
+    ["Offset of field: WGPUStringView::data"]
+        [::core::mem::offset_of!(WGPUStringView, data) - 0usize];
+    ["Offset of field: WGPUStringView::length"]
+        [::core::mem::offset_of!(WGPUStringView, length) - 8usize];
+};
+pub type WGPUFlags = u64;
+pub type WGPUBool = u32;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPUAdapterImpl {
+    _unused: [u8; 0],
+}
+pub type WGPUAdapter = *mut WGPUAdapterImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPUBindGroupImpl {
+    _unused: [u8; 0],
+}
+pub type WGPUBindGroup = *mut WGPUBindGroupImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPUBindGroupLayoutImpl {
+    _unused: [u8; 0],
+}
+pub type WGPUBindGroupLayout = *mut WGPUBindGroupLayoutImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPUBufferImpl {
+    _unused: [u8; 0],
+}
+pub type WGPUBuffer = *mut WGPUBufferImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPUCommandBufferImpl {
+    _unused: [u8; 0],
+}
+pub type WGPUCommandBuffer = *mut WGPUCommandBufferImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPUCommandEncoderImpl {
+    _unused: [u8; 0],
+}
+pub type WGPUCommandEncoder = *mut WGPUCommandEncoderImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPUComputePassEncoderImpl {
+    _unused: [u8; 0],
+}
+pub type WGPUComputePassEncoder = *mut WGPUComputePassEncoderImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPUComputePipelineImpl {
+    _unused: [u8; 0],
+}
+pub type WGPUComputePipeline = *mut WGPUComputePipelineImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPUDeviceImpl {
+    _unused: [u8; 0],
+}
+pub type WGPUDevice = *mut WGPUDeviceImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPUExternalTextureImpl {
+    _unused: [u8; 0],
+}
+pub type WGPUExternalTexture = *mut WGPUExternalTextureImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPUInstanceImpl {
+    _unused: [u8; 0],
+}
+pub type WGPUInstance = *mut WGPUInstanceImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPUPipelineLayoutImpl {
+    _unused: [u8; 0],
+}
+pub type WGPUPipelineLayout = *mut WGPUPipelineLayoutImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPUQuerySetImpl {
+    _unused: [u8; 0],
+}
+pub type WGPUQuerySet = *mut WGPUQuerySetImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPUQueueImpl {
+    _unused: [u8; 0],
+}
+pub type WGPUQueue = *mut WGPUQueueImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPURenderBundleImpl {
+    _unused: [u8; 0],
+}
+pub type WGPURenderBundle = *mut WGPURenderBundleImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPURenderBundleEncoderImpl {
+    _unused: [u8; 0],
+}
+pub type WGPURenderBundleEncoder = *mut WGPURenderBundleEncoderImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPURenderPassEncoderImpl {
+    _unused: [u8; 0],
+}
+pub type WGPURenderPassEncoder = *mut WGPURenderPassEncoderImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPURenderPipelineImpl {
+    _unused: [u8; 0],
+}
+pub type WGPURenderPipeline = *mut WGPURenderPipelineImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPUResourceTableImpl {
+    _unused: [u8; 0],
+}
+pub type WGPUResourceTable = *mut WGPUResourceTableImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPUSamplerImpl {
+    _unused: [u8; 0],
+}
+pub type WGPUSampler = *mut WGPUSamplerImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPUShaderModuleImpl {
+    _unused: [u8; 0],
+}
+pub type WGPUShaderModule = *mut WGPUShaderModuleImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPUSharedBufferMemoryImpl {
+    _unused: [u8; 0],
+}
+pub type WGPUSharedBufferMemory = *mut WGPUSharedBufferMemoryImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPUSharedFenceImpl {
+    _unused: [u8; 0],
+}
+pub type WGPUSharedFence = *mut WGPUSharedFenceImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPUSharedTextureMemoryImpl {
+    _unused: [u8; 0],
+}
+pub type WGPUSharedTextureMemory = *mut WGPUSharedTextureMemoryImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPUSurfaceImpl {
+    _unused: [u8; 0],
+}
+pub type WGPUSurface = *mut WGPUSurfaceImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPUTexelBufferViewImpl {
+    _unused: [u8; 0],
+}
+pub type WGPUTexelBufferView = *mut WGPUTexelBufferViewImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPUTextureImpl {
+    _unused: [u8; 0],
+}
+pub type WGPUTexture = *mut WGPUTextureImpl;
+#[repr(C)]
+#[derive(Debug)]
+pub struct WGPUTextureViewImpl {
+    _unused: [u8; 0],
+}
+pub type WGPUTextureView = *mut WGPUTextureViewImpl;
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUAdapterType {
+    WGPUAdapterType_DiscreteGPU = 1,
+    WGPUAdapterType_IntegratedGPU = 2,
+    WGPUAdapterType_CPU = 3,
+    WGPUAdapterType_Unknown = 4,
+    WGPUAdapterType_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUAddressMode {
+    WGPUAddressMode_Undefined = 0,
+    WGPUAddressMode_ClampToEdge = 1,
+    WGPUAddressMode_Repeat = 2,
+    WGPUAddressMode_MirrorRepeat = 3,
+    WGPUAddressMode_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUAlphaMode {
+    WGPUAlphaMode_Opaque = 1,
+    WGPUAlphaMode_Premultiplied = 2,
+    WGPUAlphaMode_Unpremultiplied = 3,
+    WGPUAlphaMode_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUBackendType {
+    WGPUBackendType_Undefined = 0,
+    WGPUBackendType_Null = 1,
+    WGPUBackendType_WebGPU = 2,
+    WGPUBackendType_D3D11 = 3,
+    WGPUBackendType_D3D12 = 4,
+    WGPUBackendType_Metal = 5,
+    WGPUBackendType_Vulkan = 6,
+    WGPUBackendType_OpenGL = 7,
+    WGPUBackendType_OpenGLES = 8,
+    WGPUBackendType_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUBlendFactor {
+    WGPUBlendFactor_Undefined = 0,
+    WGPUBlendFactor_Zero = 1,
+    WGPUBlendFactor_One = 2,
+    WGPUBlendFactor_Src = 3,
+    WGPUBlendFactor_OneMinusSrc = 4,
+    WGPUBlendFactor_SrcAlpha = 5,
+    WGPUBlendFactor_OneMinusSrcAlpha = 6,
+    WGPUBlendFactor_Dst = 7,
+    WGPUBlendFactor_OneMinusDst = 8,
+    WGPUBlendFactor_DstAlpha = 9,
+    WGPUBlendFactor_OneMinusDstAlpha = 10,
+    WGPUBlendFactor_SrcAlphaSaturated = 11,
+    WGPUBlendFactor_Constant = 12,
+    WGPUBlendFactor_OneMinusConstant = 13,
+    WGPUBlendFactor_Src1 = 14,
+    WGPUBlendFactor_OneMinusSrc1 = 15,
+    WGPUBlendFactor_Src1Alpha = 16,
+    WGPUBlendFactor_OneMinusSrc1Alpha = 17,
+    WGPUBlendFactor_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUBlendOperation {
+    WGPUBlendOperation_Undefined = 0,
+    WGPUBlendOperation_Add = 1,
+    WGPUBlendOperation_Subtract = 2,
+    WGPUBlendOperation_ReverseSubtract = 3,
+    WGPUBlendOperation_Min = 4,
+    WGPUBlendOperation_Max = 5,
+    WGPUBlendOperation_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUBufferBindingType {
+    WGPUBufferBindingType_BindingNotUsed = 0,
+    WGPUBufferBindingType_Undefined = 1,
+    WGPUBufferBindingType_Uniform = 2,
+    WGPUBufferBindingType_Storage = 3,
+    WGPUBufferBindingType_ReadOnlyStorage = 4,
+    WGPUBufferBindingType_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUBufferMapState {
+    WGPUBufferMapState_Unmapped = 1,
+    WGPUBufferMapState_Pending = 2,
+    WGPUBufferMapState_Mapped = 3,
+    WGPUBufferMapState_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUCallbackMode {
+    WGPUCallbackMode_WaitAnyOnly = 1,
+    WGPUCallbackMode_AllowProcessEvents = 2,
+    WGPUCallbackMode_AllowSpontaneous = 3,
+    WGPUCallbackMode_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUCallbackStatus {
+    WGPUCallbackStatus_Success = 1,
+    WGPUCallbackStatus_Error = 2,
+    WGPUCallbackStatus_Force32 = 2147483647,
+}
+impl WGPUColorSpacePrimariesDawn {
+    pub const WGPUColorSpacePrimariesDawn_Rec709: WGPUColorSpacePrimariesDawn =
+        WGPUColorSpacePrimariesDawn::WGPUColorSpacePrimariesDawn_SRGB;
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUColorSpacePrimariesDawn {
+    WGPUColorSpacePrimariesDawn_SRGB = 1,
+    WGPUColorSpacePrimariesDawn_Rec601 = 2,
+    WGPUColorSpacePrimariesDawn_Rec2020 = 3,
+    WGPUColorSpacePrimariesDawn_DisplayP3 = 4,
+    WGPUColorSpacePrimariesDawn_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUColorSpaceTransferDawn {
+    WGPUColorSpaceTransferDawn_Identity = 1,
+    WGPUColorSpaceTransferDawn_SRGB = 2,
+    WGPUColorSpaceTransferDawn_DisplayP3 = 3,
+    WGPUColorSpaceTransferDawn_SMPTE_170M = 4,
+    WGPUColorSpaceTransferDawn_HLG = 5,
+    WGPUColorSpaceTransferDawn_PQ = 6,
+    WGPUColorSpaceTransferDawn_BT_1886 = 7,
+    WGPUColorSpaceTransferDawn_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUColorSpaceYCbCrMatrixDawn {
+    WGPUColorSpaceYCbCrMatrixDawn_Identity = 1,
+    WGPUColorSpaceYCbCrMatrixDawn_Rec601 = 2,
+    WGPUColorSpaceYCbCrMatrixDawn_Rec709 = 3,
+    WGPUColorSpaceYCbCrMatrixDawn_Rec2020 = 4,
+    WGPUColorSpaceYCbCrMatrixDawn_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUColorSpaceYCbCrRangeDawn {
+    WGPUColorSpaceYCbCrRangeDawn_Identity = 1,
+    WGPUColorSpaceYCbCrRangeDawn_Narrow = 2,
+    WGPUColorSpaceYCbCrRangeDawn_Full = 3,
+    WGPUColorSpaceYCbCrRangeDawn_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUCompareFunction {
+    WGPUCompareFunction_Undefined = 0,
+    WGPUCompareFunction_Never = 1,
+    WGPUCompareFunction_Less = 2,
+    WGPUCompareFunction_Equal = 3,
+    WGPUCompareFunction_LessEqual = 4,
+    WGPUCompareFunction_Greater = 5,
+    WGPUCompareFunction_NotEqual = 6,
+    WGPUCompareFunction_GreaterEqual = 7,
+    WGPUCompareFunction_Always = 8,
+    WGPUCompareFunction_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUCompilationInfoRequestStatus {
+    WGPUCompilationInfoRequestStatus_Success = 1,
+    WGPUCompilationInfoRequestStatus_CallbackCancelled = 2,
+    WGPUCompilationInfoRequestStatus_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUCompilationMessageType {
+    WGPUCompilationMessageType_Error = 1,
+    WGPUCompilationMessageType_Warning = 2,
+    WGPUCompilationMessageType_Info = 3,
+    WGPUCompilationMessageType_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUComponentSwizzle {
+    WGPUComponentSwizzle_Undefined = 0,
+    WGPUComponentSwizzle_Zero = 1,
+    WGPUComponentSwizzle_One = 2,
+    WGPUComponentSwizzle_R = 3,
+    WGPUComponentSwizzle_G = 4,
+    WGPUComponentSwizzle_B = 5,
+    WGPUComponentSwizzle_A = 6,
+    WGPUComponentSwizzle_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUCompositeAlphaMode {
+    WGPUCompositeAlphaMode_Auto = 0,
+    WGPUCompositeAlphaMode_Opaque = 1,
+    WGPUCompositeAlphaMode_Premultiplied = 2,
+    WGPUCompositeAlphaMode_Unpremultiplied = 3,
+    WGPUCompositeAlphaMode_Inherit = 4,
+    WGPUCompositeAlphaMode_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUCreatePipelineAsyncStatus {
+    WGPUCreatePipelineAsyncStatus_Success = 1,
+    WGPUCreatePipelineAsyncStatus_CallbackCancelled = 2,
+    WGPUCreatePipelineAsyncStatus_ValidationError = 3,
+    WGPUCreatePipelineAsyncStatus_InternalError = 4,
+    WGPUCreatePipelineAsyncStatus_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUCullMode {
+    WGPUCullMode_Undefined = 0,
+    WGPUCullMode_None = 1,
+    WGPUCullMode_Front = 2,
+    WGPUCullMode_Back = 3,
+    WGPUCullMode_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUDeviceLostReason {
+    WGPUDeviceLostReason_Unknown = 1,
+    WGPUDeviceLostReason_Destroyed = 2,
+    WGPUDeviceLostReason_CallbackCancelled = 3,
+    WGPUDeviceLostReason_FailedCreation = 4,
+    WGPUDeviceLostReason_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUErrorFilter {
+    WGPUErrorFilter_Validation = 1,
+    WGPUErrorFilter_OutOfMemory = 2,
+    WGPUErrorFilter_Internal = 3,
+    WGPUErrorFilter_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUErrorType {
+    WGPUErrorType_NoError = 1,
+    WGPUErrorType_Validation = 2,
+    WGPUErrorType_OutOfMemory = 3,
+    WGPUErrorType_Internal = 4,
+    WGPUErrorType_Unknown = 5,
+    WGPUErrorType_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUExternalTextureRotation {
+    WGPUExternalTextureRotation_Rotate0Degrees = 1,
+    WGPUExternalTextureRotation_Rotate90Degrees = 2,
+    WGPUExternalTextureRotation_Rotate180Degrees = 3,
+    WGPUExternalTextureRotation_Rotate270Degrees = 4,
+    WGPUExternalTextureRotation_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUFeatureLevel {
+    WGPUFeatureLevel_Undefined = 0,
+    WGPUFeatureLevel_Compatibility = 1,
+    WGPUFeatureLevel_Core = 2,
+    WGPUFeatureLevel_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUFeatureName {
+    WGPUFeatureName_CoreFeaturesAndLimits = 1,
+    WGPUFeatureName_DepthClipControl = 2,
+    WGPUFeatureName_Depth32FloatStencil8 = 3,
+    WGPUFeatureName_TextureCompressionBC = 4,
+    WGPUFeatureName_TextureCompressionBCSliced3D = 5,
+    WGPUFeatureName_TextureCompressionETC2 = 6,
+    WGPUFeatureName_TextureCompressionASTC = 7,
+    WGPUFeatureName_TextureCompressionASTCSliced3D = 8,
+    WGPUFeatureName_TimestampQuery = 9,
+    WGPUFeatureName_IndirectFirstInstance = 10,
+    WGPUFeatureName_ShaderF16 = 11,
+    WGPUFeatureName_RG11B10UfloatRenderable = 12,
+    WGPUFeatureName_BGRA8UnormStorage = 13,
+    WGPUFeatureName_Float32Filterable = 14,
+    WGPUFeatureName_Float32Blendable = 15,
+    WGPUFeatureName_ClipDistances = 16,
+    WGPUFeatureName_DualSourceBlending = 17,
+    WGPUFeatureName_Subgroups = 18,
+    WGPUFeatureName_TextureFormatsTier1 = 19,
+    WGPUFeatureName_TextureFormatsTier2 = 20,
+    WGPUFeatureName_PrimitiveIndex = 21,
+    WGPUFeatureName_TextureComponentSwizzle = 22,
+    WGPUFeatureName_SubgroupSizeControl = 23,
+    WGPUFeatureName_TextureCompressionUnaligned = 24,
+    WGPUFeatureName_AtomicVec2uMinMax = 25,
+    WGPUFeatureName_DawnInternalUsages = 327680,
+    WGPUFeatureName_DawnMultiPlanarFormats = 327681,
+    WGPUFeatureName_DawnNative = 327682,
+    WGPUFeatureName_ChromiumExperimentalTimestampQueryInsidePasses = 327683,
+    WGPUFeatureName_ImplicitDeviceSynchronization = 327684,
+    WGPUFeatureName_TransientAttachments = 327686,
+    WGPUFeatureName_MSAARenderToSingleSampled = 327687,
+    WGPUFeatureName_D3D11MultithreadProtected = 327688,
+    WGPUFeatureName_ANGLETextureSharing = 327689,
+    WGPUFeatureName_PixelLocalStorageCoherent = 327690,
+    WGPUFeatureName_PixelLocalStorageNonCoherent = 327691,
+    WGPUFeatureName_Unorm16TextureFormats = 327692,
+    WGPUFeatureName_MultiPlanarFormatExtendedUsages = 327693,
+    WGPUFeatureName_MultiPlanarFormatP010 = 327694,
+    WGPUFeatureName_HostMappedPointer = 327695,
+    WGPUFeatureName_MultiPlanarRenderTargets = 327696,
+    WGPUFeatureName_MultiPlanarFormatNv12a = 327697,
+    WGPUFeatureName_FramebufferFetch = 327698,
+    WGPUFeatureName_BufferMapExtendedUsages = 327699,
+    WGPUFeatureName_AdapterPropertiesMemoryHeaps = 327700,
+    WGPUFeatureName_AdapterPropertiesD3D = 327701,
+    WGPUFeatureName_AdapterPropertiesVk = 327702,
+    WGPUFeatureName_DawnFormatCapabilities = 327703,
+    WGPUFeatureName_DawnDrmFormatCapabilities = 327704,
+    WGPUFeatureName_MultiPlanarFormatNv16 = 327705,
+    WGPUFeatureName_MultiPlanarFormatNv24 = 327706,
+    WGPUFeatureName_MultiPlanarFormatP210 = 327707,
+    WGPUFeatureName_MultiPlanarFormatP410 = 327708,
+    WGPUFeatureName_SharedTextureMemoryVkDedicatedAllocation = 327709,
+    WGPUFeatureName_SharedTextureMemoryAHardwareBuffer = 327710,
+    WGPUFeatureName_SharedTextureMemoryDmaBuf = 327711,
+    WGPUFeatureName_SharedTextureMemoryOpaqueFD = 327712,
+    WGPUFeatureName_SharedTextureMemoryZirconHandle = 327713,
+    WGPUFeatureName_SharedTextureMemoryDXGISharedHandle = 327714,
+    WGPUFeatureName_SharedTextureMemoryD3D11Texture2D = 327715,
+    WGPUFeatureName_SharedTextureMemoryIOSurface = 327716,
+    WGPUFeatureName_SharedTextureMemoryEGLImage = 327717,
+    WGPUFeatureName_SharedFenceVkSemaphoreOpaqueFD = 327718,
+    WGPUFeatureName_SharedFenceSyncFD = 327719,
+    WGPUFeatureName_SharedFenceVkSemaphoreZirconHandle = 327720,
+    WGPUFeatureName_SharedFenceDXGISharedHandle = 327721,
+    WGPUFeatureName_SharedFenceMTLSharedEvent = 327722,
+    WGPUFeatureName_SharedBufferMemoryD3D12Resource = 327723,
+    WGPUFeatureName_StaticSamplers = 327724,
+    WGPUFeatureName_YCbCrVulkanSamplers = 327725,
+    WGPUFeatureName_ShaderModuleCompilationOptions = 327726,
+    WGPUFeatureName_DawnLoadResolveTexture = 327727,
+    WGPUFeatureName_DawnPartialLoadResolveTexture = 327728,
+    WGPUFeatureName_MultiDrawIndirect = 327729,
+    WGPUFeatureName_DawnTexelCopyBufferRowAlignment = 327730,
+    WGPUFeatureName_FlexibleTextureViews = 327731,
+    WGPUFeatureName_ChromiumExperimentalSubgroupMatrix = 327732,
+    WGPUFeatureName_SharedFenceEGLSync = 327733,
+    WGPUFeatureName_DawnDeviceAllocatorControl = 327734,
+    WGPUFeatureName_AdapterPropertiesWGPU = 327735,
+    WGPUFeatureName_SharedBufferMemoryFromWindowsHandle = 327736,
+    WGPUFeatureName_SharedTextureMemoryD3D12Resource = 327737,
+    WGPUFeatureName_ChromiumExperimentalSamplingResourceTable = 327738,
+    WGPUFeatureName_Unorm16FormatsForExternalTexture = 327739,
+    WGPUFeatureName_OpaqueYCbCrAndroidForExternalTexture = 327740,
+    WGPUFeatureName_Unorm16Filterable = 327741,
+    WGPUFeatureName_RenderPassRenderArea = 327742,
+    WGPUFeatureName_AdapterPropertiesDrm = 327743,
+    WGPUFeatureName_DawnAllowUndefinedLoadStoreOp = 327744,
+    WGPUFeatureName_BufferMapWriteExtendedUsages = 327745,
+    WGPUFeatureName_SharedBufferMemoryHostPointer = 327746,
+    WGPUFeatureName_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUFilterMode {
+    WGPUFilterMode_Undefined = 0,
+    WGPUFilterMode_Nearest = 1,
+    WGPUFilterMode_Linear = 2,
+    WGPUFilterMode_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUFrontFace {
+    WGPUFrontFace_Undefined = 0,
+    WGPUFrontFace_CCW = 1,
+    WGPUFrontFace_CW = 2,
+    WGPUFrontFace_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUIndexFormat {
+    WGPUIndexFormat_Undefined = 0,
+    WGPUIndexFormat_Uint16 = 1,
+    WGPUIndexFormat_Uint32 = 2,
+    WGPUIndexFormat_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUInstanceFeatureName {
+    WGPUInstanceFeatureName_TimedWaitAny = 1,
+    WGPUInstanceFeatureName_ShaderSourceSPIRV = 2,
+    WGPUInstanceFeatureName_MultipleDevicesPerAdapter = 3,
+    WGPUInstanceFeatureName_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPULoadOp {
+    WGPULoadOp_Undefined = 0,
+    WGPULoadOp_Load = 1,
+    WGPULoadOp_Clear = 2,
+    WGPULoadOp_ExpandResolveTexture = 327683,
+    WGPULoadOp_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPULoggingType {
+    WGPULoggingType_Verbose = 1,
+    WGPULoggingType_Info = 2,
+    WGPULoggingType_Warning = 3,
+    WGPULoggingType_Error = 4,
+    WGPULoggingType_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUMapAsyncStatus {
+    WGPUMapAsyncStatus_Success = 1,
+    WGPUMapAsyncStatus_CallbackCancelled = 2,
+    WGPUMapAsyncStatus_Error = 3,
+    WGPUMapAsyncStatus_Aborted = 4,
+    WGPUMapAsyncStatus_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUMipmapFilterMode {
+    WGPUMipmapFilterMode_Undefined = 0,
+    WGPUMipmapFilterMode_Nearest = 1,
+    WGPUMipmapFilterMode_Linear = 2,
+    WGPUMipmapFilterMode_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUOptionalBool {
+    WGPUOptionalBool_False = 0,
+    WGPUOptionalBool_True = 1,
+    WGPUOptionalBool_Undefined = 2,
+    WGPUOptionalBool_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUPopErrorScopeStatus {
+    WGPUPopErrorScopeStatus_Success = 1,
+    WGPUPopErrorScopeStatus_CallbackCancelled = 2,
+    WGPUPopErrorScopeStatus_Error = 3,
+    WGPUPopErrorScopeStatus_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUPowerPreference {
+    WGPUPowerPreference_Undefined = 0,
+    WGPUPowerPreference_LowPower = 1,
+    WGPUPowerPreference_HighPerformance = 2,
+    WGPUPowerPreference_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUPredefinedColorSpace {
+    WGPUPredefinedColorSpace_SRGB = 1,
+    WGPUPredefinedColorSpace_DisplayP3 = 2,
+    WGPUPredefinedColorSpace_SRGBLinear = 327683,
+    WGPUPredefinedColorSpace_DisplayP3Linear = 327684,
+    WGPUPredefinedColorSpace_Rec2020Linear = 327685,
+    WGPUPredefinedColorSpace_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUPresentMode {
+    WGPUPresentMode_Undefined = 0,
+    WGPUPresentMode_Fifo = 1,
+    WGPUPresentMode_FifoRelaxed = 2,
+    WGPUPresentMode_Immediate = 3,
+    WGPUPresentMode_Mailbox = 4,
+    WGPUPresentMode_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUPrimitiveTopology {
+    WGPUPrimitiveTopology_Undefined = 0,
+    WGPUPrimitiveTopology_PointList = 1,
+    WGPUPrimitiveTopology_LineList = 2,
+    WGPUPrimitiveTopology_LineStrip = 3,
+    WGPUPrimitiveTopology_TriangleList = 4,
+    WGPUPrimitiveTopology_TriangleStrip = 5,
+    WGPUPrimitiveTopology_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUQueryType {
+    WGPUQueryType_Occlusion = 1,
+    WGPUQueryType_Timestamp = 2,
+    WGPUQueryType_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUQueueWorkDoneStatus {
+    WGPUQueueWorkDoneStatus_Success = 1,
+    WGPUQueueWorkDoneStatus_CallbackCancelled = 2,
+    WGPUQueueWorkDoneStatus_Error = 3,
+    WGPUQueueWorkDoneStatus_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPURequestAdapterStatus {
+    WGPURequestAdapterStatus_Success = 1,
+    WGPURequestAdapterStatus_CallbackCancelled = 2,
+    WGPURequestAdapterStatus_Unavailable = 3,
+    WGPURequestAdapterStatus_Error = 4,
+    WGPURequestAdapterStatus_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPURequestDeviceStatus {
+    WGPURequestDeviceStatus_Success = 1,
+    WGPURequestDeviceStatus_CallbackCancelled = 2,
+    WGPURequestDeviceStatus_Error = 3,
+    WGPURequestDeviceStatus_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUSamplerBindingType {
+    WGPUSamplerBindingType_BindingNotUsed = 0,
+    WGPUSamplerBindingType_Undefined = 1,
+    WGPUSamplerBindingType_Filtering = 2,
+    WGPUSamplerBindingType_NonFiltering = 3,
+    WGPUSamplerBindingType_Comparison = 4,
+    WGPUSamplerBindingType_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUSharedFenceType {
+    WGPUSharedFenceType_VkSemaphoreOpaqueFD = 1,
+    WGPUSharedFenceType_SyncFD = 2,
+    WGPUSharedFenceType_VkSemaphoreZirconHandle = 3,
+    WGPUSharedFenceType_DXGISharedHandle = 4,
+    WGPUSharedFenceType_MTLSharedEvent = 5,
+    WGPUSharedFenceType_EGLSync = 6,
+    WGPUSharedFenceType_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUStatus {
+    WGPUStatus_Success = 1,
+    WGPUStatus_Error = 2,
+    WGPUStatus_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUStencilOperation {
+    WGPUStencilOperation_Undefined = 0,
+    WGPUStencilOperation_Keep = 1,
+    WGPUStencilOperation_Zero = 2,
+    WGPUStencilOperation_Replace = 3,
+    WGPUStencilOperation_Invert = 4,
+    WGPUStencilOperation_IncrementClamp = 5,
+    WGPUStencilOperation_DecrementClamp = 6,
+    WGPUStencilOperation_IncrementWrap = 7,
+    WGPUStencilOperation_DecrementWrap = 8,
+    WGPUStencilOperation_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUStorageTextureAccess {
+    WGPUStorageTextureAccess_BindingNotUsed = 0,
+    WGPUStorageTextureAccess_Undefined = 1,
+    WGPUStorageTextureAccess_WriteOnly = 2,
+    WGPUStorageTextureAccess_ReadOnly = 3,
+    WGPUStorageTextureAccess_ReadWrite = 4,
+    WGPUStorageTextureAccess_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUStoreOp {
+    WGPUStoreOp_Undefined = 0,
+    WGPUStoreOp_Store = 1,
+    WGPUStoreOp_Discard = 2,
+    WGPUStoreOp_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUSType {
+    WGPUSType_ShaderSourceSPIRV = 1,
+    WGPUSType_ShaderSourceWGSL = 2,
+    WGPUSType_RenderPassMaxDrawCount = 3,
+    WGPUSType_SurfaceSourceMetalLayer = 4,
+    WGPUSType_SurfaceSourceWindowsHWND = 5,
+    WGPUSType_SurfaceSourceXlibWindow = 6,
+    WGPUSType_SurfaceSourceWaylandSurface = 7,
+    WGPUSType_SurfaceSourceAndroidNativeWindow = 8,
+    WGPUSType_SurfaceSourceXCBWindow = 9,
+    WGPUSType_SurfaceColorManagement = 10,
+    WGPUSType_RequestAdapterWebXROptions = 11,
+    WGPUSType_TextureComponentSwizzleDescriptor = 12,
+    WGPUSType_ExternalTextureBindingLayout = 13,
+    WGPUSType_ExternalTextureBindingEntry = 14,
+    WGPUSType_CompatibilityModeLimits = 15,
+    WGPUSType_TextureBindingViewDimension = 16,
+    WGPUSType_EmscriptenSurfaceSourceCanvasHTMLSelector = 262144,
+    WGPUSType_SurfaceDescriptorFromWindowsCoreWindow = 327680,
+    WGPUSType_SurfaceDescriptorFromWindowsUWPSwapChainPanel = 327683,
+    WGPUSType_DawnTextureInternalUsageDescriptor = 327684,
+    WGPUSType_DawnEncoderInternalUsageDescriptor = 327685,
+    WGPUSType_DawnInstanceDescriptor = 327686,
+    WGPUSType_DawnCacheDeviceDescriptor = 327687,
+    WGPUSType_DawnAdapterPropertiesPowerPreference = 327688,
+    WGPUSType_DawnBufferDescriptorErrorInfoFromWireClient = 327689,
+    WGPUSType_DawnTogglesDescriptor = 327690,
+    WGPUSType_DawnShaderModuleSPIRVOptionsDescriptor = 327691,
+    WGPUSType_RequestAdapterOptionsLUID = 327692,
+    WGPUSType_RequestAdapterOptionsGetGLProc = 327693,
+    WGPUSType_RequestAdapterOptionsD3D11Device = 327694,
+    WGPUSType_DawnRenderPassSampleCount = 327695,
+    WGPUSType_RenderPassPixelLocalStorage = 327696,
+    WGPUSType_PipelineLayoutPixelLocalStorage = 327697,
+    WGPUSType_BufferHostMappedPointer = 327698,
+    WGPUSType_AdapterPropertiesMemoryHeaps = 327699,
+    WGPUSType_AdapterPropertiesD3D = 327700,
+    WGPUSType_AdapterPropertiesVk = 327701,
+    WGPUSType_DawnWireWGSLControl = 327702,
+    WGPUSType_DawnWGSLBlocklist = 327703,
+    WGPUSType_DawnDrmFormatCapabilities = 327704,
+    WGPUSType_ShaderModuleCompilationOptions = 327705,
+    WGPUSType_ColorTargetStateExpandResolveTextureDawn = 327706,
+    WGPUSType_RenderPassRenderAreaRect = 327707,
+    WGPUSType_SharedTextureMemoryVkDedicatedAllocationDescriptor = 327708,
+    WGPUSType_SharedTextureMemoryAHardwareBufferDescriptor = 327709,
+    WGPUSType_SharedTextureMemoryDmaBufDescriptor = 327710,
+    WGPUSType_SharedTextureMemoryOpaqueFDDescriptor = 327711,
+    WGPUSType_SharedTextureMemoryZirconHandleDescriptor = 327712,
+    WGPUSType_SharedTextureMemoryDXGISharedHandleDescriptor = 327713,
+    WGPUSType_SharedTextureMemoryD3D11Texture2DDescriptor = 327714,
+    WGPUSType_SharedTextureMemoryIOSurfaceDescriptor = 327715,
+    WGPUSType_SharedTextureMemoryEGLImageDescriptor = 327716,
+    WGPUSType_SharedTextureMemoryInitializedBeginState = 327717,
+    WGPUSType_SharedTextureMemoryInitializedEndState = 327718,
+    WGPUSType_SharedTextureMemoryVkImageLayoutBeginState = 327719,
+    WGPUSType_SharedTextureMemoryVkImageLayoutEndState = 327720,
+    WGPUSType_SharedTextureMemoryD3DSwapchainBeginState = 327721,
+    WGPUSType_SharedFenceVkSemaphoreOpaqueFDDescriptor = 327722,
+    WGPUSType_SharedFenceVkSemaphoreOpaqueFDExportInfo = 327723,
+    WGPUSType_SharedFenceSyncFDDescriptor = 327724,
+    WGPUSType_SharedFenceSyncFDExportInfo = 327725,
+    WGPUSType_SharedFenceVkSemaphoreZirconHandleDescriptor = 327726,
+    WGPUSType_SharedFenceVkSemaphoreZirconHandleExportInfo = 327727,
+    WGPUSType_SharedFenceDXGISharedHandleDescriptor = 327728,
+    WGPUSType_SharedFenceDXGISharedHandleExportInfo = 327729,
+    WGPUSType_SharedFenceMTLSharedEventDescriptor = 327730,
+    WGPUSType_SharedFenceMTLSharedEventExportInfo = 327731,
+    WGPUSType_SharedBufferMemoryD3D12ResourceDescriptor = 327732,
+    WGPUSType_StaticSamplerBindingLayout = 327733,
+    WGPUSType_YCbCrVkDescriptor = 327734,
+    WGPUSType_SharedTextureMemoryAHardwareBufferProperties = 327735,
+    WGPUSType_AHardwareBufferProperties = 327736,
+    WGPUSType_DawnTexelCopyBufferRowAlignmentLimits = 327738,
+    WGPUSType_AdapterPropertiesSubgroupMatrixConfigs = 327739,
+    WGPUSType_SharedFenceEGLSyncDescriptor = 327740,
+    WGPUSType_SharedFenceEGLSyncExportInfo = 327741,
+    WGPUSType_DawnInjectedInvalidSType = 327742,
+    WGPUSType_DawnCompilationMessageUtf16 = 327743,
+    WGPUSType_DawnFakeBufferOOMForTesting = 327744,
+    WGPUSType_SurfaceDescriptorFromWindowsWinUISwapChainPanel = 327745,
+    WGPUSType_DawnDeviceAllocatorControl = 327746,
+    WGPUSType_DawnHostMappedPointerLimits = 327747,
+    WGPUSType_RenderPassDescriptorResolveRect = 327748,
+    WGPUSType_RequestAdapterWebGPUBackendOptions = 327749,
+    WGPUSType_DawnFakeDeviceInitializeErrorForTesting = 327750,
+    WGPUSType_SharedTextureMemoryD3D11BeginState = 327751,
+    WGPUSType_DawnConsumeAdapterDescriptor = 327752,
+    WGPUSType_TexelBufferBindingEntry = 327753,
+    WGPUSType_TexelBufferBindingLayout = 327754,
+    WGPUSType_SharedTextureMemoryMetalEndAccessState = 327755,
+    WGPUSType_AdapterPropertiesWGPU = 327756,
+    WGPUSType_SharedBufferMemoryFromWindowsHandleDescriptor = 327757,
+    WGPUSType_SharedTextureMemoryD3D12ResourceDescriptor = 327758,
+    WGPUSType_RequestAdapterOptionsAngleVirtualizationGroup = 327759,
+    WGPUSType_PipelineLayoutResourceTable = 327760,
+    WGPUSType_AdapterPropertiesDrm = 327761,
+    WGPUSType_RenderBundleEncoderResourceTable = 327762,
+    WGPUSType_DawnShaderSourceSPIRV = 327763,
+    WGPUSType_SharedBufferMemoryHostPointerDescriptor = 327764,
+    WGPUSType_RequestAdapterOptionsVulkanUUIDs = 327765,
+    WGPUSType_AdapterPropertiesVulkanUUIDs = 327766,
+    WGPUSType_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUSubgroupMatrixComponentType {
+    WGPUSubgroupMatrixComponentType_F32 = 1,
+    WGPUSubgroupMatrixComponentType_F16 = 2,
+    WGPUSubgroupMatrixComponentType_U32 = 3,
+    WGPUSubgroupMatrixComponentType_I32 = 4,
+    WGPUSubgroupMatrixComponentType_U8 = 5,
+    WGPUSubgroupMatrixComponentType_I8 = 6,
+    WGPUSubgroupMatrixComponentType_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUSurfaceGetCurrentTextureStatus {
+    WGPUSurfaceGetCurrentTextureStatus_SuccessOptimal = 1,
+    WGPUSurfaceGetCurrentTextureStatus_SuccessSuboptimal = 2,
+    WGPUSurfaceGetCurrentTextureStatus_Timeout = 3,
+    WGPUSurfaceGetCurrentTextureStatus_Outdated = 4,
+    WGPUSurfaceGetCurrentTextureStatus_Lost = 5,
+    WGPUSurfaceGetCurrentTextureStatus_Error = 6,
+    WGPUSurfaceGetCurrentTextureStatus_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUTexelBufferAccess {
+    WGPUTexelBufferAccess_Undefined = 0,
+    WGPUTexelBufferAccess_ReadOnly = 1,
+    WGPUTexelBufferAccess_ReadWrite = 2,
+    WGPUTexelBufferAccess_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUTextureAspect {
+    WGPUTextureAspect_Undefined = 0,
+    WGPUTextureAspect_All = 1,
+    WGPUTextureAspect_StencilOnly = 2,
+    WGPUTextureAspect_DepthOnly = 3,
+    WGPUTextureAspect_Plane0Only = 327680,
+    WGPUTextureAspect_Plane1Only = 327681,
+    WGPUTextureAspect_Plane2Only = 327682,
+    WGPUTextureAspect_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUTextureDimension {
+    WGPUTextureDimension_Undefined = 0,
+    WGPUTextureDimension_1D = 1,
+    WGPUTextureDimension_2D = 2,
+    WGPUTextureDimension_3D = 3,
+    WGPUTextureDimension_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUTextureFormat {
+    WGPUTextureFormat_Undefined = 0,
+    WGPUTextureFormat_R8Unorm = 1,
+    WGPUTextureFormat_R8Snorm = 2,
+    WGPUTextureFormat_R8Uint = 3,
+    WGPUTextureFormat_R8Sint = 4,
+    WGPUTextureFormat_R16Unorm = 5,
+    WGPUTextureFormat_R16Snorm = 6,
+    WGPUTextureFormat_R16Uint = 7,
+    WGPUTextureFormat_R16Sint = 8,
+    WGPUTextureFormat_R16Float = 9,
+    WGPUTextureFormat_RG8Unorm = 10,
+    WGPUTextureFormat_RG8Snorm = 11,
+    WGPUTextureFormat_RG8Uint = 12,
+    WGPUTextureFormat_RG8Sint = 13,
+    WGPUTextureFormat_R32Float = 14,
+    WGPUTextureFormat_R32Uint = 15,
+    WGPUTextureFormat_R32Sint = 16,
+    WGPUTextureFormat_RG16Unorm = 17,
+    WGPUTextureFormat_RG16Snorm = 18,
+    WGPUTextureFormat_RG16Uint = 19,
+    WGPUTextureFormat_RG16Sint = 20,
+    WGPUTextureFormat_RG16Float = 21,
+    WGPUTextureFormat_RGBA8Unorm = 22,
+    WGPUTextureFormat_RGBA8UnormSrgb = 23,
+    WGPUTextureFormat_RGBA8Snorm = 24,
+    WGPUTextureFormat_RGBA8Uint = 25,
+    WGPUTextureFormat_RGBA8Sint = 26,
+    WGPUTextureFormat_BGRA8Unorm = 27,
+    WGPUTextureFormat_BGRA8UnormSrgb = 28,
+    WGPUTextureFormat_RGB10A2Uint = 29,
+    WGPUTextureFormat_RGB10A2Unorm = 30,
+    WGPUTextureFormat_RG11B10Ufloat = 31,
+    WGPUTextureFormat_RGB9E5Ufloat = 32,
+    WGPUTextureFormat_RG32Float = 33,
+    WGPUTextureFormat_RG32Uint = 34,
+    WGPUTextureFormat_RG32Sint = 35,
+    WGPUTextureFormat_RGBA16Unorm = 36,
+    WGPUTextureFormat_RGBA16Snorm = 37,
+    WGPUTextureFormat_RGBA16Uint = 38,
+    WGPUTextureFormat_RGBA16Sint = 39,
+    WGPUTextureFormat_RGBA16Float = 40,
+    WGPUTextureFormat_RGBA32Float = 41,
+    WGPUTextureFormat_RGBA32Uint = 42,
+    WGPUTextureFormat_RGBA32Sint = 43,
+    WGPUTextureFormat_Stencil8 = 44,
+    WGPUTextureFormat_Depth16Unorm = 45,
+    WGPUTextureFormat_Depth24Plus = 46,
+    WGPUTextureFormat_Depth24PlusStencil8 = 47,
+    WGPUTextureFormat_Depth32Float = 48,
+    WGPUTextureFormat_Depth32FloatStencil8 = 49,
+    WGPUTextureFormat_BC1RGBAUnorm = 50,
+    WGPUTextureFormat_BC1RGBAUnormSrgb = 51,
+    WGPUTextureFormat_BC2RGBAUnorm = 52,
+    WGPUTextureFormat_BC2RGBAUnormSrgb = 53,
+    WGPUTextureFormat_BC3RGBAUnorm = 54,
+    WGPUTextureFormat_BC3RGBAUnormSrgb = 55,
+    WGPUTextureFormat_BC4RUnorm = 56,
+    WGPUTextureFormat_BC4RSnorm = 57,
+    WGPUTextureFormat_BC5RGUnorm = 58,
+    WGPUTextureFormat_BC5RGSnorm = 59,
+    WGPUTextureFormat_BC6HRGBUfloat = 60,
+    WGPUTextureFormat_BC6HRGBFloat = 61,
+    WGPUTextureFormat_BC7RGBAUnorm = 62,
+    WGPUTextureFormat_BC7RGBAUnormSrgb = 63,
+    WGPUTextureFormat_ETC2RGB8Unorm = 64,
+    WGPUTextureFormat_ETC2RGB8UnormSrgb = 65,
+    WGPUTextureFormat_ETC2RGB8A1Unorm = 66,
+    WGPUTextureFormat_ETC2RGB8A1UnormSrgb = 67,
+    WGPUTextureFormat_ETC2RGBA8Unorm = 68,
+    WGPUTextureFormat_ETC2RGBA8UnormSrgb = 69,
+    WGPUTextureFormat_EACR11Unorm = 70,
+    WGPUTextureFormat_EACR11Snorm = 71,
+    WGPUTextureFormat_EACRG11Unorm = 72,
+    WGPUTextureFormat_EACRG11Snorm = 73,
+    WGPUTextureFormat_ASTC4x4Unorm = 74,
+    WGPUTextureFormat_ASTC4x4UnormSrgb = 75,
+    WGPUTextureFormat_ASTC5x4Unorm = 76,
+    WGPUTextureFormat_ASTC5x4UnormSrgb = 77,
+    WGPUTextureFormat_ASTC5x5Unorm = 78,
+    WGPUTextureFormat_ASTC5x5UnormSrgb = 79,
+    WGPUTextureFormat_ASTC6x5Unorm = 80,
+    WGPUTextureFormat_ASTC6x5UnormSrgb = 81,
+    WGPUTextureFormat_ASTC6x6Unorm = 82,
+    WGPUTextureFormat_ASTC6x6UnormSrgb = 83,
+    WGPUTextureFormat_ASTC8x5Unorm = 84,
+    WGPUTextureFormat_ASTC8x5UnormSrgb = 85,
+    WGPUTextureFormat_ASTC8x6Unorm = 86,
+    WGPUTextureFormat_ASTC8x6UnormSrgb = 87,
+    WGPUTextureFormat_ASTC8x8Unorm = 88,
+    WGPUTextureFormat_ASTC8x8UnormSrgb = 89,
+    WGPUTextureFormat_ASTC10x5Unorm = 90,
+    WGPUTextureFormat_ASTC10x5UnormSrgb = 91,
+    WGPUTextureFormat_ASTC10x6Unorm = 92,
+    WGPUTextureFormat_ASTC10x6UnormSrgb = 93,
+    WGPUTextureFormat_ASTC10x8Unorm = 94,
+    WGPUTextureFormat_ASTC10x8UnormSrgb = 95,
+    WGPUTextureFormat_ASTC10x10Unorm = 96,
+    WGPUTextureFormat_ASTC10x10UnormSrgb = 97,
+    WGPUTextureFormat_ASTC12x10Unorm = 98,
+    WGPUTextureFormat_ASTC12x10UnormSrgb = 99,
+    WGPUTextureFormat_ASTC12x12Unorm = 100,
+    WGPUTextureFormat_ASTC12x12UnormSrgb = 101,
+    WGPUTextureFormat_R8BG8Biplanar420Unorm = 327680,
+    WGPUTextureFormat_R10X6BG10X6Biplanar420Unorm = 327681,
+    WGPUTextureFormat_R8BG8A8Triplanar420Unorm = 327682,
+    WGPUTextureFormat_R8BG8Biplanar422Unorm = 327683,
+    WGPUTextureFormat_R8BG8Biplanar444Unorm = 327684,
+    WGPUTextureFormat_R10X6BG10X6Biplanar422Unorm = 327685,
+    WGPUTextureFormat_R10X6BG10X6Biplanar444Unorm = 327686,
+    WGPUTextureFormat_OpaqueYCbCrAndroid = 327687,
+    WGPUTextureFormat_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUTextureSampleType {
+    WGPUTextureSampleType_BindingNotUsed = 0,
+    WGPUTextureSampleType_Undefined = 1,
+    WGPUTextureSampleType_Float = 2,
+    WGPUTextureSampleType_UnfilterableFloat = 3,
+    WGPUTextureSampleType_Depth = 4,
+    WGPUTextureSampleType_Sint = 5,
+    WGPUTextureSampleType_Uint = 6,
+    WGPUTextureSampleType_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUTextureViewDimension {
+    WGPUTextureViewDimension_Undefined = 0,
+    WGPUTextureViewDimension_1D = 1,
+    WGPUTextureViewDimension_2D = 2,
+    WGPUTextureViewDimension_2DArray = 3,
+    WGPUTextureViewDimension_Cube = 4,
+    WGPUTextureViewDimension_CubeArray = 5,
+    WGPUTextureViewDimension_3D = 6,
+    WGPUTextureViewDimension_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUToneMappingMode {
+    WGPUToneMappingMode_Standard = 1,
+    WGPUToneMappingMode_Extended = 2,
+    WGPUToneMappingMode_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUVertexFormat {
+    WGPUVertexFormat_Uint8 = 1,
+    WGPUVertexFormat_Uint8x2 = 2,
+    WGPUVertexFormat_Uint8x4 = 3,
+    WGPUVertexFormat_Sint8 = 4,
+    WGPUVertexFormat_Sint8x2 = 5,
+    WGPUVertexFormat_Sint8x4 = 6,
+    WGPUVertexFormat_Unorm8 = 7,
+    WGPUVertexFormat_Unorm8x2 = 8,
+    WGPUVertexFormat_Unorm8x4 = 9,
+    WGPUVertexFormat_Snorm8 = 10,
+    WGPUVertexFormat_Snorm8x2 = 11,
+    WGPUVertexFormat_Snorm8x4 = 12,
+    WGPUVertexFormat_Uint16 = 13,
+    WGPUVertexFormat_Uint16x2 = 14,
+    WGPUVertexFormat_Uint16x4 = 15,
+    WGPUVertexFormat_Sint16 = 16,
+    WGPUVertexFormat_Sint16x2 = 17,
+    WGPUVertexFormat_Sint16x4 = 18,
+    WGPUVertexFormat_Unorm16 = 19,
+    WGPUVertexFormat_Unorm16x2 = 20,
+    WGPUVertexFormat_Unorm16x4 = 21,
+    WGPUVertexFormat_Snorm16 = 22,
+    WGPUVertexFormat_Snorm16x2 = 23,
+    WGPUVertexFormat_Snorm16x4 = 24,
+    WGPUVertexFormat_Float16 = 25,
+    WGPUVertexFormat_Float16x2 = 26,
+    WGPUVertexFormat_Float16x4 = 27,
+    WGPUVertexFormat_Float32 = 28,
+    WGPUVertexFormat_Float32x2 = 29,
+    WGPUVertexFormat_Float32x3 = 30,
+    WGPUVertexFormat_Float32x4 = 31,
+    WGPUVertexFormat_Uint32 = 32,
+    WGPUVertexFormat_Uint32x2 = 33,
+    WGPUVertexFormat_Uint32x3 = 34,
+    WGPUVertexFormat_Uint32x4 = 35,
+    WGPUVertexFormat_Sint32 = 36,
+    WGPUVertexFormat_Sint32x2 = 37,
+    WGPUVertexFormat_Sint32x3 = 38,
+    WGPUVertexFormat_Sint32x4 = 39,
+    WGPUVertexFormat_Unorm10_10_10_2 = 40,
+    WGPUVertexFormat_Unorm8x4BGRA = 41,
+    WGPUVertexFormat_Snorm10_10_10_2 = 42,
+    WGPUVertexFormat_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUVertexStepMode {
+    WGPUVertexStepMode_Undefined = 0,
+    WGPUVertexStepMode_Vertex = 1,
+    WGPUVertexStepMode_Instance = 2,
+    WGPUVertexStepMode_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUWaitStatus {
+    WGPUWaitStatus_Success = 1,
+    WGPUWaitStatus_TimedOut = 2,
+    WGPUWaitStatus_Error = 3,
+    WGPUWaitStatus_Force32 = 2147483647,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum WGPUWGSLLanguageFeatureName {
+    WGPUWGSLLanguageFeatureName_ReadonlyAndReadwriteStorageTextures = 1,
+    WGPUWGSLLanguageFeatureName_Packed4x8IntegerDotProduct = 2,
+    WGPUWGSLLanguageFeatureName_UnrestrictedPointerParameters = 3,
+    WGPUWGSLLanguageFeatureName_PointerCompositeAccess = 4,
+    WGPUWGSLLanguageFeatureName_UniformBufferStandardLayout = 5,
+    WGPUWGSLLanguageFeatureName_SubgroupId = 6,
+    WGPUWGSLLanguageFeatureName_TextureAndSamplerLet = 7,
+    WGPUWGSLLanguageFeatureName_SubgroupUniformity = 8,
+    WGPUWGSLLanguageFeatureName_TextureFormatsTier1 = 9,
+    WGPUWGSLLanguageFeatureName_LinearIndexing = 10,
+    WGPUWGSLLanguageFeatureName_ImmediateAddressSpace = 11,
+    WGPUWGSLLanguageFeatureName_BufferView = 12,
+    WGPUWGSLLanguageFeatureName_SwizzleAssignment = 13,
+    WGPUWGSLLanguageFeatureName_FragmentDepth = 14,
+    WGPUWGSLLanguageFeatureName_ChromiumTestingUnimplemented = 327680,
+    WGPUWGSLLanguageFeatureName_ChromiumTestingUnsafeExperimental = 327681,
+    WGPUWGSLLanguageFeatureName_ChromiumTestingExperimental = 327682,
+    WGPUWGSLLanguageFeatureName_ChromiumTestingShippedWithKillswitch = 327683,
+    WGPUWGSLLanguageFeatureName_ChromiumTestingShipped = 327684,
+    WGPUWGSLLanguageFeatureName_SizedBindingArray = 327685,
+    WGPUWGSLLanguageFeatureName_TexelBuffers = 327686,
+    WGPUWGSLLanguageFeatureName_ChromiumPrint = 327687,
+    WGPUWGSLLanguageFeatureName_MultisampledArrayTextures = 327688,
+    WGPUWGSLLanguageFeatureName_Force32 = 2147483647,
+}
+pub type WGPUBufferUsage = WGPUFlags;
+pub const WGPUBufferUsage_None: WGPUBufferUsage = 0;
+pub const WGPUBufferUsage_MapRead: WGPUBufferUsage = 1;
+pub const WGPUBufferUsage_MapWrite: WGPUBufferUsage = 2;
+pub const WGPUBufferUsage_CopySrc: WGPUBufferUsage = 4;
+pub const WGPUBufferUsage_CopyDst: WGPUBufferUsage = 8;
+pub const WGPUBufferUsage_Index: WGPUBufferUsage = 16;
+pub const WGPUBufferUsage_Vertex: WGPUBufferUsage = 32;
+pub const WGPUBufferUsage_Uniform: WGPUBufferUsage = 64;
+pub const WGPUBufferUsage_Storage: WGPUBufferUsage = 128;
+pub const WGPUBufferUsage_Indirect: WGPUBufferUsage = 256;
+pub const WGPUBufferUsage_QueryResolve: WGPUBufferUsage = 512;
+pub const WGPUBufferUsage_TexelBuffer: WGPUBufferUsage = 1024;
+pub type WGPUColorWriteMask = WGPUFlags;
+pub const WGPUColorWriteMask_None: WGPUColorWriteMask = 0;
+pub const WGPUColorWriteMask_Red: WGPUColorWriteMask = 1;
+pub const WGPUColorWriteMask_Green: WGPUColorWriteMask = 2;
+pub const WGPUColorWriteMask_Blue: WGPUColorWriteMask = 4;
+pub const WGPUColorWriteMask_Alpha: WGPUColorWriteMask = 8;
+pub const WGPUColorWriteMask_All: WGPUColorWriteMask = 15;
+pub type WGPUHeapProperty = WGPUFlags;
+pub const WGPUHeapProperty_None: WGPUHeapProperty = 0;
+pub const WGPUHeapProperty_DeviceLocal: WGPUHeapProperty = 1;
+pub const WGPUHeapProperty_HostVisible: WGPUHeapProperty = 2;
+pub const WGPUHeapProperty_HostCoherent: WGPUHeapProperty = 4;
+pub const WGPUHeapProperty_HostUncached: WGPUHeapProperty = 8;
+pub const WGPUHeapProperty_HostCached: WGPUHeapProperty = 16;
+pub type WGPUMapMode = WGPUFlags;
+pub const WGPUMapMode_None: WGPUMapMode = 0;
+pub const WGPUMapMode_Read: WGPUMapMode = 1;
+pub const WGPUMapMode_Write: WGPUMapMode = 2;
+pub type WGPUShaderStage = WGPUFlags;
+pub const WGPUShaderStage_None: WGPUShaderStage = 0;
+pub const WGPUShaderStage_Vertex: WGPUShaderStage = 1;
+pub const WGPUShaderStage_Fragment: WGPUShaderStage = 2;
+pub const WGPUShaderStage_Compute: WGPUShaderStage = 4;
+pub type WGPUTextureUsage = WGPUFlags;
+pub const WGPUTextureUsage_None: WGPUTextureUsage = 0;
+pub const WGPUTextureUsage_CopySrc: WGPUTextureUsage = 1;
+pub const WGPUTextureUsage_CopyDst: WGPUTextureUsage = 2;
+pub const WGPUTextureUsage_TextureBinding: WGPUTextureUsage = 4;
+pub const WGPUTextureUsage_StorageBinding: WGPUTextureUsage = 8;
+pub const WGPUTextureUsage_RenderAttachment: WGPUTextureUsage = 16;
+pub const WGPUTextureUsage_TransientAttachment: WGPUTextureUsage = 32;
+pub const WGPUTextureUsage_StorageAttachment: WGPUTextureUsage = 64;
+pub type WGPUCallback =
+    ::core::option::Option<unsafe extern "C" fn(userdata: *mut ::core::ffi::c_void)>;
+pub type WGPUProc = ::core::option::Option<unsafe extern "C" fn()>;
+pub type WGPUBufferMapCallback = ::core::option::Option<
+    unsafe extern "C" fn(
+        status: WGPUMapAsyncStatus,
+        message: WGPUStringView,
+        userdata1: *mut ::core::ffi::c_void,
+        userdata2: *mut ::core::ffi::c_void,
+    ),
+>;
+pub type WGPUCompilationInfoCallback = ::core::option::Option<
+    unsafe extern "C" fn(
+        status: WGPUCompilationInfoRequestStatus,
+        compilationInfo: *const WGPUCompilationInfo,
+        userdata1: *mut ::core::ffi::c_void,
+        userdata2: *mut ::core::ffi::c_void,
+    ),
+>;
+pub type WGPUCreateComputePipelineAsyncCallback = ::core::option::Option<
+    unsafe extern "C" fn(
+        status: WGPUCreatePipelineAsyncStatus,
+        pipeline: WGPUComputePipeline,
+        message: WGPUStringView,
+        userdata1: *mut ::core::ffi::c_void,
+        userdata2: *mut ::core::ffi::c_void,
+    ),
+>;
+pub type WGPUCreateRenderPipelineAsyncCallback = ::core::option::Option<
+    unsafe extern "C" fn(
+        status: WGPUCreatePipelineAsyncStatus,
+        pipeline: WGPURenderPipeline,
+        message: WGPUStringView,
+        userdata1: *mut ::core::ffi::c_void,
+        userdata2: *mut ::core::ffi::c_void,
+    ),
+>;
+pub type WGPUDawnLoadCacheDataCallback = ::core::option::Option<
+    unsafe extern "C" fn(
+        keySize: usize,
+        key: *const u8,
+        valueSize: usize,
+        value: *mut u8,
+        userdata1: *mut ::core::ffi::c_void,
+        userdata2: *mut ::core::ffi::c_void,
+    ) -> usize,
+>;
+pub type WGPUDawnStoreCacheDataCallback = ::core::option::Option<
+    unsafe extern "C" fn(
+        keySize: usize,
+        key: *const u8,
+        valueSize: usize,
+        value: *const u8,
+        userdata1: *mut ::core::ffi::c_void,
+        userdata2: *mut ::core::ffi::c_void,
+    ),
+>;
+pub type WGPUDeviceLostCallback = ::core::option::Option<
+    unsafe extern "C" fn(
+        device: *const WGPUDevice,
+        reason: WGPUDeviceLostReason,
+        message: WGPUStringView,
+        userdata1: *mut ::core::ffi::c_void,
+        userdata2: *mut ::core::ffi::c_void,
+    ),
+>;
+pub type WGPUDisposeCallback = ::core::option::Option<
+    unsafe extern "C" fn(
+        status: WGPUCallbackStatus,
+        userdata1: *mut ::core::ffi::c_void,
+        userdata2: *mut ::core::ffi::c_void,
+    ),
+>;
+pub type WGPULoggingCallback = ::core::option::Option<
+    unsafe extern "C" fn(
+        type_: WGPULoggingType,
+        message: WGPUStringView,
+        userdata1: *mut ::core::ffi::c_void,
+        userdata2: *mut ::core::ffi::c_void,
+    ),
+>;
+pub type WGPUPopErrorScopeCallback = ::core::option::Option<
+    unsafe extern "C" fn(
+        status: WGPUPopErrorScopeStatus,
+        type_: WGPUErrorType,
+        message: WGPUStringView,
+        userdata1: *mut ::core::ffi::c_void,
+        userdata2: *mut ::core::ffi::c_void,
+    ),
+>;
+pub type WGPUQueueWorkDoneCallback = ::core::option::Option<
+    unsafe extern "C" fn(
+        status: WGPUQueueWorkDoneStatus,
+        message: WGPUStringView,
+        userdata1: *mut ::core::ffi::c_void,
+        userdata2: *mut ::core::ffi::c_void,
+    ),
+>;
+pub type WGPURequestAdapterCallback = ::core::option::Option<
+    unsafe extern "C" fn(
+        status: WGPURequestAdapterStatus,
+        adapter: WGPUAdapter,
+        message: WGPUStringView,
+        userdata1: *mut ::core::ffi::c_void,
+        userdata2: *mut ::core::ffi::c_void,
+    ),
+>;
+pub type WGPURequestDeviceCallback = ::core::option::Option<
+    unsafe extern "C" fn(
+        status: WGPURequestDeviceStatus,
+        device: WGPUDevice,
+        message: WGPUStringView,
+        userdata1: *mut ::core::ffi::c_void,
+        userdata2: *mut ::core::ffi::c_void,
+    ),
+>;
+pub type WGPUUncapturedErrorCallback = ::core::option::Option<
+    unsafe extern "C" fn(
+        device: *const WGPUDevice,
+        type_: WGPUErrorType,
+        message: WGPUStringView,
+        userdata1: *mut ::core::ffi::c_void,
+        userdata2: *mut ::core::ffi::c_void,
+    ),
+>;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUChainedStruct {
+    pub next: *mut WGPUChainedStruct,
+    pub sType: WGPUSType,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUChainedStruct"][::core::mem::size_of::<WGPUChainedStruct>() - 16usize];
+    ["Alignment of WGPUChainedStruct"][::core::mem::align_of::<WGPUChainedStruct>() - 8usize];
+    ["Offset of field: WGPUChainedStruct::next"]
+        [::core::mem::offset_of!(WGPUChainedStruct, next) - 0usize];
+    ["Offset of field: WGPUChainedStruct::sType"]
+        [::core::mem::offset_of!(WGPUChainedStruct, sType) - 8usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUBufferMapCallbackInfo {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub mode: WGPUCallbackMode,
+    pub callback: WGPUBufferMapCallback,
+    pub userdata1: *mut ::core::ffi::c_void,
+    pub userdata2: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUBufferMapCallbackInfo"]
+        [::core::mem::size_of::<WGPUBufferMapCallbackInfo>() - 40usize];
+    ["Alignment of WGPUBufferMapCallbackInfo"]
+        [::core::mem::align_of::<WGPUBufferMapCallbackInfo>() - 8usize];
+    ["Offset of field: WGPUBufferMapCallbackInfo::nextInChain"]
+        [::core::mem::offset_of!(WGPUBufferMapCallbackInfo, nextInChain) - 0usize];
+    ["Offset of field: WGPUBufferMapCallbackInfo::mode"]
+        [::core::mem::offset_of!(WGPUBufferMapCallbackInfo, mode) - 8usize];
+    ["Offset of field: WGPUBufferMapCallbackInfo::callback"]
+        [::core::mem::offset_of!(WGPUBufferMapCallbackInfo, callback) - 16usize];
+    ["Offset of field: WGPUBufferMapCallbackInfo::userdata1"]
+        [::core::mem::offset_of!(WGPUBufferMapCallbackInfo, userdata1) - 24usize];
+    ["Offset of field: WGPUBufferMapCallbackInfo::userdata2"]
+        [::core::mem::offset_of!(WGPUBufferMapCallbackInfo, userdata2) - 32usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUCompilationInfoCallbackInfo {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub mode: WGPUCallbackMode,
+    pub callback: WGPUCompilationInfoCallback,
+    pub userdata1: *mut ::core::ffi::c_void,
+    pub userdata2: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUCompilationInfoCallbackInfo"]
+        [::core::mem::size_of::<WGPUCompilationInfoCallbackInfo>() - 40usize];
+    ["Alignment of WGPUCompilationInfoCallbackInfo"]
+        [::core::mem::align_of::<WGPUCompilationInfoCallbackInfo>() - 8usize];
+    ["Offset of field: WGPUCompilationInfoCallbackInfo::nextInChain"]
+        [::core::mem::offset_of!(WGPUCompilationInfoCallbackInfo, nextInChain) - 0usize];
+    ["Offset of field: WGPUCompilationInfoCallbackInfo::mode"]
+        [::core::mem::offset_of!(WGPUCompilationInfoCallbackInfo, mode) - 8usize];
+    ["Offset of field: WGPUCompilationInfoCallbackInfo::callback"]
+        [::core::mem::offset_of!(WGPUCompilationInfoCallbackInfo, callback) - 16usize];
+    ["Offset of field: WGPUCompilationInfoCallbackInfo::userdata1"]
+        [::core::mem::offset_of!(WGPUCompilationInfoCallbackInfo, userdata1) - 24usize];
+    ["Offset of field: WGPUCompilationInfoCallbackInfo::userdata2"]
+        [::core::mem::offset_of!(WGPUCompilationInfoCallbackInfo, userdata2) - 32usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUCreateComputePipelineAsyncCallbackInfo {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub mode: WGPUCallbackMode,
+    pub callback: WGPUCreateComputePipelineAsyncCallback,
+    pub userdata1: *mut ::core::ffi::c_void,
+    pub userdata2: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUCreateComputePipelineAsyncCallbackInfo"]
+        [::core::mem::size_of::<WGPUCreateComputePipelineAsyncCallbackInfo>() - 40usize];
+    ["Alignment of WGPUCreateComputePipelineAsyncCallbackInfo"]
+        [::core::mem::align_of::<WGPUCreateComputePipelineAsyncCallbackInfo>() - 8usize];
+    ["Offset of field: WGPUCreateComputePipelineAsyncCallbackInfo::nextInChain"]
+        [::core::mem::offset_of!(WGPUCreateComputePipelineAsyncCallbackInfo, nextInChain) - 0usize];
+    ["Offset of field: WGPUCreateComputePipelineAsyncCallbackInfo::mode"]
+        [::core::mem::offset_of!(WGPUCreateComputePipelineAsyncCallbackInfo, mode) - 8usize];
+    ["Offset of field: WGPUCreateComputePipelineAsyncCallbackInfo::callback"]
+        [::core::mem::offset_of!(WGPUCreateComputePipelineAsyncCallbackInfo, callback) - 16usize];
+    ["Offset of field: WGPUCreateComputePipelineAsyncCallbackInfo::userdata1"]
+        [::core::mem::offset_of!(WGPUCreateComputePipelineAsyncCallbackInfo, userdata1) - 24usize];
+    ["Offset of field: WGPUCreateComputePipelineAsyncCallbackInfo::userdata2"]
+        [::core::mem::offset_of!(WGPUCreateComputePipelineAsyncCallbackInfo, userdata2) - 32usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUCreateRenderPipelineAsyncCallbackInfo {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub mode: WGPUCallbackMode,
+    pub callback: WGPUCreateRenderPipelineAsyncCallback,
+    pub userdata1: *mut ::core::ffi::c_void,
+    pub userdata2: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUCreateRenderPipelineAsyncCallbackInfo"]
+        [::core::mem::size_of::<WGPUCreateRenderPipelineAsyncCallbackInfo>() - 40usize];
+    ["Alignment of WGPUCreateRenderPipelineAsyncCallbackInfo"]
+        [::core::mem::align_of::<WGPUCreateRenderPipelineAsyncCallbackInfo>() - 8usize];
+    ["Offset of field: WGPUCreateRenderPipelineAsyncCallbackInfo::nextInChain"]
+        [::core::mem::offset_of!(WGPUCreateRenderPipelineAsyncCallbackInfo, nextInChain) - 0usize];
+    ["Offset of field: WGPUCreateRenderPipelineAsyncCallbackInfo::mode"]
+        [::core::mem::offset_of!(WGPUCreateRenderPipelineAsyncCallbackInfo, mode) - 8usize];
+    ["Offset of field: WGPUCreateRenderPipelineAsyncCallbackInfo::callback"]
+        [::core::mem::offset_of!(WGPUCreateRenderPipelineAsyncCallbackInfo, callback) - 16usize];
+    ["Offset of field: WGPUCreateRenderPipelineAsyncCallbackInfo::userdata1"]
+        [::core::mem::offset_of!(WGPUCreateRenderPipelineAsyncCallbackInfo, userdata1) - 24usize];
+    ["Offset of field: WGPUCreateRenderPipelineAsyncCallbackInfo::userdata2"]
+        [::core::mem::offset_of!(WGPUCreateRenderPipelineAsyncCallbackInfo, userdata2) - 32usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDawnLoadCacheDataCallbackInfo {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub callback: WGPUDawnLoadCacheDataCallback,
+    pub userdata1: *mut ::core::ffi::c_void,
+    pub userdata2: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDawnLoadCacheDataCallbackInfo"]
+        [::core::mem::size_of::<WGPUDawnLoadCacheDataCallbackInfo>() - 32usize];
+    ["Alignment of WGPUDawnLoadCacheDataCallbackInfo"]
+        [::core::mem::align_of::<WGPUDawnLoadCacheDataCallbackInfo>() - 8usize];
+    ["Offset of field: WGPUDawnLoadCacheDataCallbackInfo::nextInChain"]
+        [::core::mem::offset_of!(WGPUDawnLoadCacheDataCallbackInfo, nextInChain) - 0usize];
+    ["Offset of field: WGPUDawnLoadCacheDataCallbackInfo::callback"]
+        [::core::mem::offset_of!(WGPUDawnLoadCacheDataCallbackInfo, callback) - 8usize];
+    ["Offset of field: WGPUDawnLoadCacheDataCallbackInfo::userdata1"]
+        [::core::mem::offset_of!(WGPUDawnLoadCacheDataCallbackInfo, userdata1) - 16usize];
+    ["Offset of field: WGPUDawnLoadCacheDataCallbackInfo::userdata2"]
+        [::core::mem::offset_of!(WGPUDawnLoadCacheDataCallbackInfo, userdata2) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDawnStoreCacheDataCallbackInfo {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub callback: WGPUDawnStoreCacheDataCallback,
+    pub userdata1: *mut ::core::ffi::c_void,
+    pub userdata2: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDawnStoreCacheDataCallbackInfo"]
+        [::core::mem::size_of::<WGPUDawnStoreCacheDataCallbackInfo>() - 32usize];
+    ["Alignment of WGPUDawnStoreCacheDataCallbackInfo"]
+        [::core::mem::align_of::<WGPUDawnStoreCacheDataCallbackInfo>() - 8usize];
+    ["Offset of field: WGPUDawnStoreCacheDataCallbackInfo::nextInChain"]
+        [::core::mem::offset_of!(WGPUDawnStoreCacheDataCallbackInfo, nextInChain) - 0usize];
+    ["Offset of field: WGPUDawnStoreCacheDataCallbackInfo::callback"]
+        [::core::mem::offset_of!(WGPUDawnStoreCacheDataCallbackInfo, callback) - 8usize];
+    ["Offset of field: WGPUDawnStoreCacheDataCallbackInfo::userdata1"]
+        [::core::mem::offset_of!(WGPUDawnStoreCacheDataCallbackInfo, userdata1) - 16usize];
+    ["Offset of field: WGPUDawnStoreCacheDataCallbackInfo::userdata2"]
+        [::core::mem::offset_of!(WGPUDawnStoreCacheDataCallbackInfo, userdata2) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDeviceLostCallbackInfo {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub mode: WGPUCallbackMode,
+    pub callback: WGPUDeviceLostCallback,
+    pub userdata1: *mut ::core::ffi::c_void,
+    pub userdata2: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDeviceLostCallbackInfo"]
+        [::core::mem::size_of::<WGPUDeviceLostCallbackInfo>() - 40usize];
+    ["Alignment of WGPUDeviceLostCallbackInfo"]
+        [::core::mem::align_of::<WGPUDeviceLostCallbackInfo>() - 8usize];
+    ["Offset of field: WGPUDeviceLostCallbackInfo::nextInChain"]
+        [::core::mem::offset_of!(WGPUDeviceLostCallbackInfo, nextInChain) - 0usize];
+    ["Offset of field: WGPUDeviceLostCallbackInfo::mode"]
+        [::core::mem::offset_of!(WGPUDeviceLostCallbackInfo, mode) - 8usize];
+    ["Offset of field: WGPUDeviceLostCallbackInfo::callback"]
+        [::core::mem::offset_of!(WGPUDeviceLostCallbackInfo, callback) - 16usize];
+    ["Offset of field: WGPUDeviceLostCallbackInfo::userdata1"]
+        [::core::mem::offset_of!(WGPUDeviceLostCallbackInfo, userdata1) - 24usize];
+    ["Offset of field: WGPUDeviceLostCallbackInfo::userdata2"]
+        [::core::mem::offset_of!(WGPUDeviceLostCallbackInfo, userdata2) - 32usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDisposeCallbackInfo {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub mode: WGPUCallbackMode,
+    pub callback: WGPUDisposeCallback,
+    pub userdata1: *mut ::core::ffi::c_void,
+    pub userdata2: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDisposeCallbackInfo"]
+        [::core::mem::size_of::<WGPUDisposeCallbackInfo>() - 40usize];
+    ["Alignment of WGPUDisposeCallbackInfo"]
+        [::core::mem::align_of::<WGPUDisposeCallbackInfo>() - 8usize];
+    ["Offset of field: WGPUDisposeCallbackInfo::nextInChain"]
+        [::core::mem::offset_of!(WGPUDisposeCallbackInfo, nextInChain) - 0usize];
+    ["Offset of field: WGPUDisposeCallbackInfo::mode"]
+        [::core::mem::offset_of!(WGPUDisposeCallbackInfo, mode) - 8usize];
+    ["Offset of field: WGPUDisposeCallbackInfo::callback"]
+        [::core::mem::offset_of!(WGPUDisposeCallbackInfo, callback) - 16usize];
+    ["Offset of field: WGPUDisposeCallbackInfo::userdata1"]
+        [::core::mem::offset_of!(WGPUDisposeCallbackInfo, userdata1) - 24usize];
+    ["Offset of field: WGPUDisposeCallbackInfo::userdata2"]
+        [::core::mem::offset_of!(WGPUDisposeCallbackInfo, userdata2) - 32usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPULoggingCallbackInfo {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub callback: WGPULoggingCallback,
+    pub userdata1: *mut ::core::ffi::c_void,
+    pub userdata2: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPULoggingCallbackInfo"]
+        [::core::mem::size_of::<WGPULoggingCallbackInfo>() - 32usize];
+    ["Alignment of WGPULoggingCallbackInfo"]
+        [::core::mem::align_of::<WGPULoggingCallbackInfo>() - 8usize];
+    ["Offset of field: WGPULoggingCallbackInfo::nextInChain"]
+        [::core::mem::offset_of!(WGPULoggingCallbackInfo, nextInChain) - 0usize];
+    ["Offset of field: WGPULoggingCallbackInfo::callback"]
+        [::core::mem::offset_of!(WGPULoggingCallbackInfo, callback) - 8usize];
+    ["Offset of field: WGPULoggingCallbackInfo::userdata1"]
+        [::core::mem::offset_of!(WGPULoggingCallbackInfo, userdata1) - 16usize];
+    ["Offset of field: WGPULoggingCallbackInfo::userdata2"]
+        [::core::mem::offset_of!(WGPULoggingCallbackInfo, userdata2) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUPopErrorScopeCallbackInfo {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub mode: WGPUCallbackMode,
+    pub callback: WGPUPopErrorScopeCallback,
+    pub userdata1: *mut ::core::ffi::c_void,
+    pub userdata2: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUPopErrorScopeCallbackInfo"]
+        [::core::mem::size_of::<WGPUPopErrorScopeCallbackInfo>() - 40usize];
+    ["Alignment of WGPUPopErrorScopeCallbackInfo"]
+        [::core::mem::align_of::<WGPUPopErrorScopeCallbackInfo>() - 8usize];
+    ["Offset of field: WGPUPopErrorScopeCallbackInfo::nextInChain"]
+        [::core::mem::offset_of!(WGPUPopErrorScopeCallbackInfo, nextInChain) - 0usize];
+    ["Offset of field: WGPUPopErrorScopeCallbackInfo::mode"]
+        [::core::mem::offset_of!(WGPUPopErrorScopeCallbackInfo, mode) - 8usize];
+    ["Offset of field: WGPUPopErrorScopeCallbackInfo::callback"]
+        [::core::mem::offset_of!(WGPUPopErrorScopeCallbackInfo, callback) - 16usize];
+    ["Offset of field: WGPUPopErrorScopeCallbackInfo::userdata1"]
+        [::core::mem::offset_of!(WGPUPopErrorScopeCallbackInfo, userdata1) - 24usize];
+    ["Offset of field: WGPUPopErrorScopeCallbackInfo::userdata2"]
+        [::core::mem::offset_of!(WGPUPopErrorScopeCallbackInfo, userdata2) - 32usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUQueueWorkDoneCallbackInfo {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub mode: WGPUCallbackMode,
+    pub callback: WGPUQueueWorkDoneCallback,
+    pub userdata1: *mut ::core::ffi::c_void,
+    pub userdata2: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUQueueWorkDoneCallbackInfo"]
+        [::core::mem::size_of::<WGPUQueueWorkDoneCallbackInfo>() - 40usize];
+    ["Alignment of WGPUQueueWorkDoneCallbackInfo"]
+        [::core::mem::align_of::<WGPUQueueWorkDoneCallbackInfo>() - 8usize];
+    ["Offset of field: WGPUQueueWorkDoneCallbackInfo::nextInChain"]
+        [::core::mem::offset_of!(WGPUQueueWorkDoneCallbackInfo, nextInChain) - 0usize];
+    ["Offset of field: WGPUQueueWorkDoneCallbackInfo::mode"]
+        [::core::mem::offset_of!(WGPUQueueWorkDoneCallbackInfo, mode) - 8usize];
+    ["Offset of field: WGPUQueueWorkDoneCallbackInfo::callback"]
+        [::core::mem::offset_of!(WGPUQueueWorkDoneCallbackInfo, callback) - 16usize];
+    ["Offset of field: WGPUQueueWorkDoneCallbackInfo::userdata1"]
+        [::core::mem::offset_of!(WGPUQueueWorkDoneCallbackInfo, userdata1) - 24usize];
+    ["Offset of field: WGPUQueueWorkDoneCallbackInfo::userdata2"]
+        [::core::mem::offset_of!(WGPUQueueWorkDoneCallbackInfo, userdata2) - 32usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPURequestAdapterCallbackInfo {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub mode: WGPUCallbackMode,
+    pub callback: WGPURequestAdapterCallback,
+    pub userdata1: *mut ::core::ffi::c_void,
+    pub userdata2: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPURequestAdapterCallbackInfo"]
+        [::core::mem::size_of::<WGPURequestAdapterCallbackInfo>() - 40usize];
+    ["Alignment of WGPURequestAdapterCallbackInfo"]
+        [::core::mem::align_of::<WGPURequestAdapterCallbackInfo>() - 8usize];
+    ["Offset of field: WGPURequestAdapterCallbackInfo::nextInChain"]
+        [::core::mem::offset_of!(WGPURequestAdapterCallbackInfo, nextInChain) - 0usize];
+    ["Offset of field: WGPURequestAdapterCallbackInfo::mode"]
+        [::core::mem::offset_of!(WGPURequestAdapterCallbackInfo, mode) - 8usize];
+    ["Offset of field: WGPURequestAdapterCallbackInfo::callback"]
+        [::core::mem::offset_of!(WGPURequestAdapterCallbackInfo, callback) - 16usize];
+    ["Offset of field: WGPURequestAdapterCallbackInfo::userdata1"]
+        [::core::mem::offset_of!(WGPURequestAdapterCallbackInfo, userdata1) - 24usize];
+    ["Offset of field: WGPURequestAdapterCallbackInfo::userdata2"]
+        [::core::mem::offset_of!(WGPURequestAdapterCallbackInfo, userdata2) - 32usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPURequestDeviceCallbackInfo {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub mode: WGPUCallbackMode,
+    pub callback: WGPURequestDeviceCallback,
+    pub userdata1: *mut ::core::ffi::c_void,
+    pub userdata2: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPURequestDeviceCallbackInfo"]
+        [::core::mem::size_of::<WGPURequestDeviceCallbackInfo>() - 40usize];
+    ["Alignment of WGPURequestDeviceCallbackInfo"]
+        [::core::mem::align_of::<WGPURequestDeviceCallbackInfo>() - 8usize];
+    ["Offset of field: WGPURequestDeviceCallbackInfo::nextInChain"]
+        [::core::mem::offset_of!(WGPURequestDeviceCallbackInfo, nextInChain) - 0usize];
+    ["Offset of field: WGPURequestDeviceCallbackInfo::mode"]
+        [::core::mem::offset_of!(WGPURequestDeviceCallbackInfo, mode) - 8usize];
+    ["Offset of field: WGPURequestDeviceCallbackInfo::callback"]
+        [::core::mem::offset_of!(WGPURequestDeviceCallbackInfo, callback) - 16usize];
+    ["Offset of field: WGPURequestDeviceCallbackInfo::userdata1"]
+        [::core::mem::offset_of!(WGPURequestDeviceCallbackInfo, userdata1) - 24usize];
+    ["Offset of field: WGPURequestDeviceCallbackInfo::userdata2"]
+        [::core::mem::offset_of!(WGPURequestDeviceCallbackInfo, userdata2) - 32usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUUncapturedErrorCallbackInfo {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub callback: WGPUUncapturedErrorCallback,
+    pub userdata1: *mut ::core::ffi::c_void,
+    pub userdata2: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUUncapturedErrorCallbackInfo"]
+        [::core::mem::size_of::<WGPUUncapturedErrorCallbackInfo>() - 32usize];
+    ["Alignment of WGPUUncapturedErrorCallbackInfo"]
+        [::core::mem::align_of::<WGPUUncapturedErrorCallbackInfo>() - 8usize];
+    ["Offset of field: WGPUUncapturedErrorCallbackInfo::nextInChain"]
+        [::core::mem::offset_of!(WGPUUncapturedErrorCallbackInfo, nextInChain) - 0usize];
+    ["Offset of field: WGPUUncapturedErrorCallbackInfo::callback"]
+        [::core::mem::offset_of!(WGPUUncapturedErrorCallbackInfo, callback) - 8usize];
+    ["Offset of field: WGPUUncapturedErrorCallbackInfo::userdata1"]
+        [::core::mem::offset_of!(WGPUUncapturedErrorCallbackInfo, userdata1) - 16usize];
+    ["Offset of field: WGPUUncapturedErrorCallbackInfo::userdata2"]
+        [::core::mem::offset_of!(WGPUUncapturedErrorCallbackInfo, userdata2) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUAdapterPropertiesD3D {
+    pub chain: WGPUChainedStruct,
+    pub shaderModel: u32,
+    pub adapterLUIDLowPart: u32,
+    pub adapterLUIDHighPart: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUAdapterPropertiesD3D"]
+        [::core::mem::size_of::<WGPUAdapterPropertiesD3D>() - 32usize];
+    ["Alignment of WGPUAdapterPropertiesD3D"]
+        [::core::mem::align_of::<WGPUAdapterPropertiesD3D>() - 8usize];
+    ["Offset of field: WGPUAdapterPropertiesD3D::chain"]
+        [::core::mem::offset_of!(WGPUAdapterPropertiesD3D, chain) - 0usize];
+    ["Offset of field: WGPUAdapterPropertiesD3D::shaderModel"]
+        [::core::mem::offset_of!(WGPUAdapterPropertiesD3D, shaderModel) - 16usize];
+    ["Offset of field: WGPUAdapterPropertiesD3D::adapterLUIDLowPart"]
+        [::core::mem::offset_of!(WGPUAdapterPropertiesD3D, adapterLUIDLowPart) - 20usize];
+    ["Offset of field: WGPUAdapterPropertiesD3D::adapterLUIDHighPart"]
+        [::core::mem::offset_of!(WGPUAdapterPropertiesD3D, adapterLUIDHighPart) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUAdapterPropertiesDrm {
+    pub chain: WGPUChainedStruct,
+    pub hasPrimary: WGPUBool,
+    pub hasRender: WGPUBool,
+    pub primaryMajor: u64,
+    pub primaryMinor: u64,
+    pub renderMajor: u64,
+    pub renderMinor: u64,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUAdapterPropertiesDrm"]
+        [::core::mem::size_of::<WGPUAdapterPropertiesDrm>() - 56usize];
+    ["Alignment of WGPUAdapterPropertiesDrm"]
+        [::core::mem::align_of::<WGPUAdapterPropertiesDrm>() - 8usize];
+    ["Offset of field: WGPUAdapterPropertiesDrm::chain"]
+        [::core::mem::offset_of!(WGPUAdapterPropertiesDrm, chain) - 0usize];
+    ["Offset of field: WGPUAdapterPropertiesDrm::hasPrimary"]
+        [::core::mem::offset_of!(WGPUAdapterPropertiesDrm, hasPrimary) - 16usize];
+    ["Offset of field: WGPUAdapterPropertiesDrm::hasRender"]
+        [::core::mem::offset_of!(WGPUAdapterPropertiesDrm, hasRender) - 20usize];
+    ["Offset of field: WGPUAdapterPropertiesDrm::primaryMajor"]
+        [::core::mem::offset_of!(WGPUAdapterPropertiesDrm, primaryMajor) - 24usize];
+    ["Offset of field: WGPUAdapterPropertiesDrm::primaryMinor"]
+        [::core::mem::offset_of!(WGPUAdapterPropertiesDrm, primaryMinor) - 32usize];
+    ["Offset of field: WGPUAdapterPropertiesDrm::renderMajor"]
+        [::core::mem::offset_of!(WGPUAdapterPropertiesDrm, renderMajor) - 40usize];
+    ["Offset of field: WGPUAdapterPropertiesDrm::renderMinor"]
+        [::core::mem::offset_of!(WGPUAdapterPropertiesDrm, renderMinor) - 48usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUAdapterPropertiesVk {
+    pub chain: WGPUChainedStruct,
+    pub driverVersion: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUAdapterPropertiesVk"]
+        [::core::mem::size_of::<WGPUAdapterPropertiesVk>() - 24usize];
+    ["Alignment of WGPUAdapterPropertiesVk"]
+        [::core::mem::align_of::<WGPUAdapterPropertiesVk>() - 8usize];
+    ["Offset of field: WGPUAdapterPropertiesVk::chain"]
+        [::core::mem::offset_of!(WGPUAdapterPropertiesVk, chain) - 0usize];
+    ["Offset of field: WGPUAdapterPropertiesVk::driverVersion"]
+        [::core::mem::offset_of!(WGPUAdapterPropertiesVk, driverVersion) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUAdapterPropertiesWGPU {
+    pub chain: WGPUChainedStruct,
+    pub backendType: WGPUBackendType,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUAdapterPropertiesWGPU"]
+        [::core::mem::size_of::<WGPUAdapterPropertiesWGPU>() - 24usize];
+    ["Alignment of WGPUAdapterPropertiesWGPU"]
+        [::core::mem::align_of::<WGPUAdapterPropertiesWGPU>() - 8usize];
+    ["Offset of field: WGPUAdapterPropertiesWGPU::chain"]
+        [::core::mem::offset_of!(WGPUAdapterPropertiesWGPU, chain) - 0usize];
+    ["Offset of field: WGPUAdapterPropertiesWGPU::backendType"]
+        [::core::mem::offset_of!(WGPUAdapterPropertiesWGPU, backendType) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUBindingResource {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub buffer: WGPUBuffer,
+    pub offset: u64,
+    pub size: u64,
+    pub sampler: WGPUSampler,
+    pub textureView: WGPUTextureView,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUBindingResource"][::core::mem::size_of::<WGPUBindingResource>() - 48usize];
+    ["Alignment of WGPUBindingResource"][::core::mem::align_of::<WGPUBindingResource>() - 8usize];
+    ["Offset of field: WGPUBindingResource::nextInChain"]
+        [::core::mem::offset_of!(WGPUBindingResource, nextInChain) - 0usize];
+    ["Offset of field: WGPUBindingResource::buffer"]
+        [::core::mem::offset_of!(WGPUBindingResource, buffer) - 8usize];
+    ["Offset of field: WGPUBindingResource::offset"]
+        [::core::mem::offset_of!(WGPUBindingResource, offset) - 16usize];
+    ["Offset of field: WGPUBindingResource::size"]
+        [::core::mem::offset_of!(WGPUBindingResource, size) - 24usize];
+    ["Offset of field: WGPUBindingResource::sampler"]
+        [::core::mem::offset_of!(WGPUBindingResource, sampler) - 32usize];
+    ["Offset of field: WGPUBindingResource::textureView"]
+        [::core::mem::offset_of!(WGPUBindingResource, textureView) - 40usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUBlendComponent {
+    pub operation: WGPUBlendOperation,
+    pub srcFactor: WGPUBlendFactor,
+    pub dstFactor: WGPUBlendFactor,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUBlendComponent"][::core::mem::size_of::<WGPUBlendComponent>() - 12usize];
+    ["Alignment of WGPUBlendComponent"][::core::mem::align_of::<WGPUBlendComponent>() - 4usize];
+    ["Offset of field: WGPUBlendComponent::operation"]
+        [::core::mem::offset_of!(WGPUBlendComponent, operation) - 0usize];
+    ["Offset of field: WGPUBlendComponent::srcFactor"]
+        [::core::mem::offset_of!(WGPUBlendComponent, srcFactor) - 4usize];
+    ["Offset of field: WGPUBlendComponent::dstFactor"]
+        [::core::mem::offset_of!(WGPUBlendComponent, dstFactor) - 8usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUBufferBindingLayout {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub type_: WGPUBufferBindingType,
+    pub hasDynamicOffset: WGPUBool,
+    pub minBindingSize: u64,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUBufferBindingLayout"]
+        [::core::mem::size_of::<WGPUBufferBindingLayout>() - 24usize];
+    ["Alignment of WGPUBufferBindingLayout"]
+        [::core::mem::align_of::<WGPUBufferBindingLayout>() - 8usize];
+    ["Offset of field: WGPUBufferBindingLayout::nextInChain"]
+        [::core::mem::offset_of!(WGPUBufferBindingLayout, nextInChain) - 0usize];
+    ["Offset of field: WGPUBufferBindingLayout::type_"]
+        [::core::mem::offset_of!(WGPUBufferBindingLayout, type_) - 8usize];
+    ["Offset of field: WGPUBufferBindingLayout::hasDynamicOffset"]
+        [::core::mem::offset_of!(WGPUBufferBindingLayout, hasDynamicOffset) - 12usize];
+    ["Offset of field: WGPUBufferBindingLayout::minBindingSize"]
+        [::core::mem::offset_of!(WGPUBufferBindingLayout, minBindingSize) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUBufferHostMappedPointer {
+    pub chain: WGPUChainedStruct,
+    pub pointer: *mut ::core::ffi::c_void,
+    pub disposeCallback: WGPUCallback,
+    pub userdata: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUBufferHostMappedPointer"]
+        [::core::mem::size_of::<WGPUBufferHostMappedPointer>() - 40usize];
+    ["Alignment of WGPUBufferHostMappedPointer"]
+        [::core::mem::align_of::<WGPUBufferHostMappedPointer>() - 8usize];
+    ["Offset of field: WGPUBufferHostMappedPointer::chain"]
+        [::core::mem::offset_of!(WGPUBufferHostMappedPointer, chain) - 0usize];
+    ["Offset of field: WGPUBufferHostMappedPointer::pointer"]
+        [::core::mem::offset_of!(WGPUBufferHostMappedPointer, pointer) - 16usize];
+    ["Offset of field: WGPUBufferHostMappedPointer::disposeCallback"]
+        [::core::mem::offset_of!(WGPUBufferHostMappedPointer, disposeCallback) - 24usize];
+    ["Offset of field: WGPUBufferHostMappedPointer::userdata"]
+        [::core::mem::offset_of!(WGPUBufferHostMappedPointer, userdata) - 32usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUColor {
+    pub r: f64,
+    pub g: f64,
+    pub b: f64,
+    pub a: f64,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUColor"][::core::mem::size_of::<WGPUColor>() - 32usize];
+    ["Alignment of WGPUColor"][::core::mem::align_of::<WGPUColor>() - 8usize];
+    ["Offset of field: WGPUColor::r"][::core::mem::offset_of!(WGPUColor, r) - 0usize];
+    ["Offset of field: WGPUColor::g"][::core::mem::offset_of!(WGPUColor, g) - 8usize];
+    ["Offset of field: WGPUColor::b"][::core::mem::offset_of!(WGPUColor, b) - 16usize];
+    ["Offset of field: WGPUColor::a"][::core::mem::offset_of!(WGPUColor, a) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUColorSpaceDawn {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub primaries: WGPUColorSpacePrimariesDawn,
+    pub transfer: WGPUColorSpaceTransferDawn,
+    pub yCbCrRange: WGPUColorSpaceYCbCrRangeDawn,
+    pub yCbCrMatrix: WGPUColorSpaceYCbCrMatrixDawn,
+    pub hdrReferenceWhiteLuminance: f32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUColorSpaceDawn"][::core::mem::size_of::<WGPUColorSpaceDawn>() - 32usize];
+    ["Alignment of WGPUColorSpaceDawn"][::core::mem::align_of::<WGPUColorSpaceDawn>() - 8usize];
+    ["Offset of field: WGPUColorSpaceDawn::nextInChain"]
+        [::core::mem::offset_of!(WGPUColorSpaceDawn, nextInChain) - 0usize];
+    ["Offset of field: WGPUColorSpaceDawn::primaries"]
+        [::core::mem::offset_of!(WGPUColorSpaceDawn, primaries) - 8usize];
+    ["Offset of field: WGPUColorSpaceDawn::transfer"]
+        [::core::mem::offset_of!(WGPUColorSpaceDawn, transfer) - 12usize];
+    ["Offset of field: WGPUColorSpaceDawn::yCbCrRange"]
+        [::core::mem::offset_of!(WGPUColorSpaceDawn, yCbCrRange) - 16usize];
+    ["Offset of field: WGPUColorSpaceDawn::yCbCrMatrix"]
+        [::core::mem::offset_of!(WGPUColorSpaceDawn, yCbCrMatrix) - 20usize];
+    ["Offset of field: WGPUColorSpaceDawn::hdrReferenceWhiteLuminance"]
+        [::core::mem::offset_of!(WGPUColorSpaceDawn, hdrReferenceWhiteLuminance) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUColorTargetStateExpandResolveTextureDawn {
+    pub chain: WGPUChainedStruct,
+    pub enabled: WGPUBool,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUColorTargetStateExpandResolveTextureDawn"]
+        [::core::mem::size_of::<WGPUColorTargetStateExpandResolveTextureDawn>() - 24usize];
+    ["Alignment of WGPUColorTargetStateExpandResolveTextureDawn"]
+        [::core::mem::align_of::<WGPUColorTargetStateExpandResolveTextureDawn>() - 8usize];
+    ["Offset of field: WGPUColorTargetStateExpandResolveTextureDawn::chain"]
+        [::core::mem::offset_of!(WGPUColorTargetStateExpandResolveTextureDawn, chain) - 0usize];
+    ["Offset of field: WGPUColorTargetStateExpandResolveTextureDawn::enabled"]
+        [::core::mem::offset_of!(WGPUColorTargetStateExpandResolveTextureDawn, enabled) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUCommandBufferDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub label: WGPUStringView,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUCommandBufferDescriptor"]
+        [::core::mem::size_of::<WGPUCommandBufferDescriptor>() - 24usize];
+    ["Alignment of WGPUCommandBufferDescriptor"]
+        [::core::mem::align_of::<WGPUCommandBufferDescriptor>() - 8usize];
+    ["Offset of field: WGPUCommandBufferDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPUCommandBufferDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPUCommandBufferDescriptor::label"]
+        [::core::mem::offset_of!(WGPUCommandBufferDescriptor, label) - 8usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUCompatibilityModeLimits {
+    pub chain: WGPUChainedStruct,
+    pub maxStorageBuffersInVertexStage: u32,
+    pub maxStorageTexturesInVertexStage: u32,
+    pub maxStorageBuffersInFragmentStage: u32,
+    pub maxStorageTexturesInFragmentStage: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUCompatibilityModeLimits"]
+        [::core::mem::size_of::<WGPUCompatibilityModeLimits>() - 32usize];
+    ["Alignment of WGPUCompatibilityModeLimits"]
+        [::core::mem::align_of::<WGPUCompatibilityModeLimits>() - 8usize];
+    ["Offset of field: WGPUCompatibilityModeLimits::chain"]
+        [::core::mem::offset_of!(WGPUCompatibilityModeLimits, chain) - 0usize];
+    ["Offset of field: WGPUCompatibilityModeLimits::maxStorageBuffersInVertexStage"][::core::mem::offset_of!(
+        WGPUCompatibilityModeLimits,
+        maxStorageBuffersInVertexStage
+    ) - 16usize];
+    ["Offset of field: WGPUCompatibilityModeLimits::maxStorageTexturesInVertexStage"][::core::mem::offset_of!(
+        WGPUCompatibilityModeLimits,
+        maxStorageTexturesInVertexStage
+    ) - 20usize];
+    ["Offset of field: WGPUCompatibilityModeLimits::maxStorageBuffersInFragmentStage"][::core::mem::offset_of!(
+        WGPUCompatibilityModeLimits,
+        maxStorageBuffersInFragmentStage
+    ) - 24usize];
+    ["Offset of field: WGPUCompatibilityModeLimits::maxStorageTexturesInFragmentStage"][::core::mem::offset_of!(
+        WGPUCompatibilityModeLimits,
+        maxStorageTexturesInFragmentStage
+    )
+        - 28usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUConstantEntry {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub key: WGPUStringView,
+    pub value: f64,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUConstantEntry"][::core::mem::size_of::<WGPUConstantEntry>() - 32usize];
+    ["Alignment of WGPUConstantEntry"][::core::mem::align_of::<WGPUConstantEntry>() - 8usize];
+    ["Offset of field: WGPUConstantEntry::nextInChain"]
+        [::core::mem::offset_of!(WGPUConstantEntry, nextInChain) - 0usize];
+    ["Offset of field: WGPUConstantEntry::key"]
+        [::core::mem::offset_of!(WGPUConstantEntry, key) - 8usize];
+    ["Offset of field: WGPUConstantEntry::value"]
+        [::core::mem::offset_of!(WGPUConstantEntry, value) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUCopyTextureForBrowserOptions {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub flipY: WGPUBool,
+    pub needsColorSpaceConversion: WGPUBool,
+    pub srcAlphaMode: WGPUAlphaMode,
+    pub srcTransferFunctionParameters: *const f32,
+    pub conversionMatrix: *const f32,
+    pub dstTransferFunctionParameters: *const f32,
+    pub dstAlphaMode: WGPUAlphaMode,
+    pub internalUsage: WGPUBool,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUCopyTextureForBrowserOptions"]
+        [::core::mem::size_of::<WGPUCopyTextureForBrowserOptions>() - 56usize];
+    ["Alignment of WGPUCopyTextureForBrowserOptions"]
+        [::core::mem::align_of::<WGPUCopyTextureForBrowserOptions>() - 8usize];
+    ["Offset of field: WGPUCopyTextureForBrowserOptions::nextInChain"]
+        [::core::mem::offset_of!(WGPUCopyTextureForBrowserOptions, nextInChain) - 0usize];
+    ["Offset of field: WGPUCopyTextureForBrowserOptions::flipY"]
+        [::core::mem::offset_of!(WGPUCopyTextureForBrowserOptions, flipY) - 8usize];
+    ["Offset of field: WGPUCopyTextureForBrowserOptions::needsColorSpaceConversion"][::core::mem::offset_of!(
+        WGPUCopyTextureForBrowserOptions,
+        needsColorSpaceConversion
+    ) - 12usize];
+    ["Offset of field: WGPUCopyTextureForBrowserOptions::srcAlphaMode"]
+        [::core::mem::offset_of!(WGPUCopyTextureForBrowserOptions, srcAlphaMode) - 16usize];
+    ["Offset of field: WGPUCopyTextureForBrowserOptions::srcTransferFunctionParameters"][::core::mem::offset_of!(
+        WGPUCopyTextureForBrowserOptions,
+        srcTransferFunctionParameters
+    )
+        - 24usize];
+    ["Offset of field: WGPUCopyTextureForBrowserOptions::conversionMatrix"]
+        [::core::mem::offset_of!(WGPUCopyTextureForBrowserOptions, conversionMatrix) - 32usize];
+    ["Offset of field: WGPUCopyTextureForBrowserOptions::dstTransferFunctionParameters"][::core::mem::offset_of!(
+        WGPUCopyTextureForBrowserOptions,
+        dstTransferFunctionParameters
+    )
+        - 40usize];
+    ["Offset of field: WGPUCopyTextureForBrowserOptions::dstAlphaMode"]
+        [::core::mem::offset_of!(WGPUCopyTextureForBrowserOptions, dstAlphaMode) - 48usize];
+    ["Offset of field: WGPUCopyTextureForBrowserOptions::internalUsage"]
+        [::core::mem::offset_of!(WGPUCopyTextureForBrowserOptions, internalUsage) - 52usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDawnAdapterPropertiesPowerPreference {
+    pub chain: WGPUChainedStruct,
+    pub powerPreference: WGPUPowerPreference,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDawnAdapterPropertiesPowerPreference"]
+        [::core::mem::size_of::<WGPUDawnAdapterPropertiesPowerPreference>() - 24usize];
+    ["Alignment of WGPUDawnAdapterPropertiesPowerPreference"]
+        [::core::mem::align_of::<WGPUDawnAdapterPropertiesPowerPreference>() - 8usize];
+    ["Offset of field: WGPUDawnAdapterPropertiesPowerPreference::chain"]
+        [::core::mem::offset_of!(WGPUDawnAdapterPropertiesPowerPreference, chain) - 0usize];
+    ["Offset of field: WGPUDawnAdapterPropertiesPowerPreference::powerPreference"][::core::mem::offset_of!(
+        WGPUDawnAdapterPropertiesPowerPreference,
+        powerPreference
+    ) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDawnBufferDescriptorErrorInfoFromWireClient {
+    pub chain: WGPUChainedStruct,
+    pub outOfMemory: WGPUBool,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDawnBufferDescriptorErrorInfoFromWireClient"]
+        [::core::mem::size_of::<WGPUDawnBufferDescriptorErrorInfoFromWireClient>() - 24usize];
+    ["Alignment of WGPUDawnBufferDescriptorErrorInfoFromWireClient"]
+        [::core::mem::align_of::<WGPUDawnBufferDescriptorErrorInfoFromWireClient>() - 8usize];
+    ["Offset of field: WGPUDawnBufferDescriptorErrorInfoFromWireClient::chain"]
+        [::core::mem::offset_of!(WGPUDawnBufferDescriptorErrorInfoFromWireClient, chain) - 0usize];
+    ["Offset of field: WGPUDawnBufferDescriptorErrorInfoFromWireClient::outOfMemory"][::core::mem::offset_of!(
+        WGPUDawnBufferDescriptorErrorInfoFromWireClient,
+        outOfMemory
+    ) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDawnCacheDeviceDescriptor {
+    pub chain: WGPUChainedStruct,
+    pub isolationKey: WGPUStringView,
+    pub dawnLoadCacheDataCallbackInfo: WGPUDawnLoadCacheDataCallbackInfo,
+    pub dawnStoreCacheDataCallbackInfo: WGPUDawnStoreCacheDataCallbackInfo,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDawnCacheDeviceDescriptor"]
+        [::core::mem::size_of::<WGPUDawnCacheDeviceDescriptor>() - 96usize];
+    ["Alignment of WGPUDawnCacheDeviceDescriptor"]
+        [::core::mem::align_of::<WGPUDawnCacheDeviceDescriptor>() - 8usize];
+    ["Offset of field: WGPUDawnCacheDeviceDescriptor::chain"]
+        [::core::mem::offset_of!(WGPUDawnCacheDeviceDescriptor, chain) - 0usize];
+    ["Offset of field: WGPUDawnCacheDeviceDescriptor::isolationKey"]
+        [::core::mem::offset_of!(WGPUDawnCacheDeviceDescriptor, isolationKey) - 16usize];
+    ["Offset of field: WGPUDawnCacheDeviceDescriptor::dawnLoadCacheDataCallbackInfo"][::core::mem::offset_of!(
+        WGPUDawnCacheDeviceDescriptor,
+        dawnLoadCacheDataCallbackInfo
+    ) - 32usize];
+    ["Offset of field: WGPUDawnCacheDeviceDescriptor::dawnStoreCacheDataCallbackInfo"][::core::mem::offset_of!(
+        WGPUDawnCacheDeviceDescriptor,
+        dawnStoreCacheDataCallbackInfo
+    ) - 64usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDawnCompilationMessageUtf16 {
+    pub chain: WGPUChainedStruct,
+    pub linePos: u64,
+    pub offset: u64,
+    pub length: u64,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDawnCompilationMessageUtf16"]
+        [::core::mem::size_of::<WGPUDawnCompilationMessageUtf16>() - 40usize];
+    ["Alignment of WGPUDawnCompilationMessageUtf16"]
+        [::core::mem::align_of::<WGPUDawnCompilationMessageUtf16>() - 8usize];
+    ["Offset of field: WGPUDawnCompilationMessageUtf16::chain"]
+        [::core::mem::offset_of!(WGPUDawnCompilationMessageUtf16, chain) - 0usize];
+    ["Offset of field: WGPUDawnCompilationMessageUtf16::linePos"]
+        [::core::mem::offset_of!(WGPUDawnCompilationMessageUtf16, linePos) - 16usize];
+    ["Offset of field: WGPUDawnCompilationMessageUtf16::offset"]
+        [::core::mem::offset_of!(WGPUDawnCompilationMessageUtf16, offset) - 24usize];
+    ["Offset of field: WGPUDawnCompilationMessageUtf16::length"]
+        [::core::mem::offset_of!(WGPUDawnCompilationMessageUtf16, length) - 32usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDawnConsumeAdapterDescriptor {
+    pub chain: WGPUChainedStruct,
+    pub consumeAdapter: WGPUBool,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDawnConsumeAdapterDescriptor"]
+        [::core::mem::size_of::<WGPUDawnConsumeAdapterDescriptor>() - 24usize];
+    ["Alignment of WGPUDawnConsumeAdapterDescriptor"]
+        [::core::mem::align_of::<WGPUDawnConsumeAdapterDescriptor>() - 8usize];
+    ["Offset of field: WGPUDawnConsumeAdapterDescriptor::chain"]
+        [::core::mem::offset_of!(WGPUDawnConsumeAdapterDescriptor, chain) - 0usize];
+    ["Offset of field: WGPUDawnConsumeAdapterDescriptor::consumeAdapter"]
+        [::core::mem::offset_of!(WGPUDawnConsumeAdapterDescriptor, consumeAdapter) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDawnDeviceAllocatorControl {
+    pub chain: WGPUChainedStruct,
+    pub allocatorHeapBlockSize: usize,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDawnDeviceAllocatorControl"]
+        [::core::mem::size_of::<WGPUDawnDeviceAllocatorControl>() - 24usize];
+    ["Alignment of WGPUDawnDeviceAllocatorControl"]
+        [::core::mem::align_of::<WGPUDawnDeviceAllocatorControl>() - 8usize];
+    ["Offset of field: WGPUDawnDeviceAllocatorControl::chain"]
+        [::core::mem::offset_of!(WGPUDawnDeviceAllocatorControl, chain) - 0usize];
+    ["Offset of field: WGPUDawnDeviceAllocatorControl::allocatorHeapBlockSize"]
+        [::core::mem::offset_of!(WGPUDawnDeviceAllocatorControl, allocatorHeapBlockSize) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDawnDrmFormatProperties {
+    pub modifier: u64,
+    pub modifierPlaneCount: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDawnDrmFormatProperties"]
+        [::core::mem::size_of::<WGPUDawnDrmFormatProperties>() - 16usize];
+    ["Alignment of WGPUDawnDrmFormatProperties"]
+        [::core::mem::align_of::<WGPUDawnDrmFormatProperties>() - 8usize];
+    ["Offset of field: WGPUDawnDrmFormatProperties::modifier"]
+        [::core::mem::offset_of!(WGPUDawnDrmFormatProperties, modifier) - 0usize];
+    ["Offset of field: WGPUDawnDrmFormatProperties::modifierPlaneCount"]
+        [::core::mem::offset_of!(WGPUDawnDrmFormatProperties, modifierPlaneCount) - 8usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDawnEncoderInternalUsageDescriptor {
+    pub chain: WGPUChainedStruct,
+    pub useInternalUsages: WGPUBool,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDawnEncoderInternalUsageDescriptor"]
+        [::core::mem::size_of::<WGPUDawnEncoderInternalUsageDescriptor>() - 24usize];
+    ["Alignment of WGPUDawnEncoderInternalUsageDescriptor"]
+        [::core::mem::align_of::<WGPUDawnEncoderInternalUsageDescriptor>() - 8usize];
+    ["Offset of field: WGPUDawnEncoderInternalUsageDescriptor::chain"]
+        [::core::mem::offset_of!(WGPUDawnEncoderInternalUsageDescriptor, chain) - 0usize];
+    ["Offset of field: WGPUDawnEncoderInternalUsageDescriptor::useInternalUsages"][::core::mem::offset_of!(
+        WGPUDawnEncoderInternalUsageDescriptor,
+        useInternalUsages
+    ) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDawnFakeBufferOOMForTesting {
+    pub chain: WGPUChainedStruct,
+    pub fakeOOMAtWireClientMap: WGPUBool,
+    pub fakeOOMAtNativeMap: WGPUBool,
+    pub fakeOOMAtDevice: WGPUBool,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDawnFakeBufferOOMForTesting"]
+        [::core::mem::size_of::<WGPUDawnFakeBufferOOMForTesting>() - 32usize];
+    ["Alignment of WGPUDawnFakeBufferOOMForTesting"]
+        [::core::mem::align_of::<WGPUDawnFakeBufferOOMForTesting>() - 8usize];
+    ["Offset of field: WGPUDawnFakeBufferOOMForTesting::chain"]
+        [::core::mem::offset_of!(WGPUDawnFakeBufferOOMForTesting, chain) - 0usize];
+    ["Offset of field: WGPUDawnFakeBufferOOMForTesting::fakeOOMAtWireClientMap"][::core::mem::offset_of!(
+        WGPUDawnFakeBufferOOMForTesting,
+        fakeOOMAtWireClientMap
+    ) - 16usize];
+    ["Offset of field: WGPUDawnFakeBufferOOMForTesting::fakeOOMAtNativeMap"]
+        [::core::mem::offset_of!(WGPUDawnFakeBufferOOMForTesting, fakeOOMAtNativeMap) - 20usize];
+    ["Offset of field: WGPUDawnFakeBufferOOMForTesting::fakeOOMAtDevice"]
+        [::core::mem::offset_of!(WGPUDawnFakeBufferOOMForTesting, fakeOOMAtDevice) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDawnFakeDeviceInitializeErrorForTesting {
+    pub chain: WGPUChainedStruct,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDawnFakeDeviceInitializeErrorForTesting"]
+        [::core::mem::size_of::<WGPUDawnFakeDeviceInitializeErrorForTesting>() - 16usize];
+    ["Alignment of WGPUDawnFakeDeviceInitializeErrorForTesting"]
+        [::core::mem::align_of::<WGPUDawnFakeDeviceInitializeErrorForTesting>() - 8usize];
+    ["Offset of field: WGPUDawnFakeDeviceInitializeErrorForTesting::chain"]
+        [::core::mem::offset_of!(WGPUDawnFakeDeviceInitializeErrorForTesting, chain) - 0usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDawnHostMappedPointerLimits {
+    pub chain: WGPUChainedStruct,
+    pub hostMappedPointerAlignment: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDawnHostMappedPointerLimits"]
+        [::core::mem::size_of::<WGPUDawnHostMappedPointerLimits>() - 24usize];
+    ["Alignment of WGPUDawnHostMappedPointerLimits"]
+        [::core::mem::align_of::<WGPUDawnHostMappedPointerLimits>() - 8usize];
+    ["Offset of field: WGPUDawnHostMappedPointerLimits::chain"]
+        [::core::mem::offset_of!(WGPUDawnHostMappedPointerLimits, chain) - 0usize];
+    ["Offset of field: WGPUDawnHostMappedPointerLimits::hostMappedPointerAlignment"][::core::mem::offset_of!(
+        WGPUDawnHostMappedPointerLimits,
+        hostMappedPointerAlignment
+    ) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDawnInjectedInvalidSType {
+    pub chain: WGPUChainedStruct,
+    pub invalidSType: WGPUSType,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDawnInjectedInvalidSType"]
+        [::core::mem::size_of::<WGPUDawnInjectedInvalidSType>() - 24usize];
+    ["Alignment of WGPUDawnInjectedInvalidSType"]
+        [::core::mem::align_of::<WGPUDawnInjectedInvalidSType>() - 8usize];
+    ["Offset of field: WGPUDawnInjectedInvalidSType::chain"]
+        [::core::mem::offset_of!(WGPUDawnInjectedInvalidSType, chain) - 0usize];
+    ["Offset of field: WGPUDawnInjectedInvalidSType::invalidSType"]
+        [::core::mem::offset_of!(WGPUDawnInjectedInvalidSType, invalidSType) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDawnRenderPassSampleCount {
+    pub chain: WGPUChainedStruct,
+    pub sampleCount: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDawnRenderPassSampleCount"]
+        [::core::mem::size_of::<WGPUDawnRenderPassSampleCount>() - 24usize];
+    ["Alignment of WGPUDawnRenderPassSampleCount"]
+        [::core::mem::align_of::<WGPUDawnRenderPassSampleCount>() - 8usize];
+    ["Offset of field: WGPUDawnRenderPassSampleCount::chain"]
+        [::core::mem::offset_of!(WGPUDawnRenderPassSampleCount, chain) - 0usize];
+    ["Offset of field: WGPUDawnRenderPassSampleCount::sampleCount"]
+        [::core::mem::offset_of!(WGPUDawnRenderPassSampleCount, sampleCount) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDawnShaderModuleSPIRVOptionsDescriptor {
+    pub chain: WGPUChainedStruct,
+    pub allowNonUniformDerivatives: WGPUBool,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDawnShaderModuleSPIRVOptionsDescriptor"]
+        [::core::mem::size_of::<WGPUDawnShaderModuleSPIRVOptionsDescriptor>() - 24usize];
+    ["Alignment of WGPUDawnShaderModuleSPIRVOptionsDescriptor"]
+        [::core::mem::align_of::<WGPUDawnShaderModuleSPIRVOptionsDescriptor>() - 8usize];
+    ["Offset of field: WGPUDawnShaderModuleSPIRVOptionsDescriptor::chain"]
+        [::core::mem::offset_of!(WGPUDawnShaderModuleSPIRVOptionsDescriptor, chain) - 0usize];
+    ["Offset of field: WGPUDawnShaderModuleSPIRVOptionsDescriptor::allowNonUniformDerivatives"][::core::mem::offset_of!(
+        WGPUDawnShaderModuleSPIRVOptionsDescriptor,
+        allowNonUniformDerivatives
+    )
+        - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDawnShaderSourceSPIRV {
+    pub chain: WGPUChainedStruct,
+    pub codeSize: usize,
+    pub code: *const u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDawnShaderSourceSPIRV"]
+        [::core::mem::size_of::<WGPUDawnShaderSourceSPIRV>() - 32usize];
+    ["Alignment of WGPUDawnShaderSourceSPIRV"]
+        [::core::mem::align_of::<WGPUDawnShaderSourceSPIRV>() - 8usize];
+    ["Offset of field: WGPUDawnShaderSourceSPIRV::chain"]
+        [::core::mem::offset_of!(WGPUDawnShaderSourceSPIRV, chain) - 0usize];
+    ["Offset of field: WGPUDawnShaderSourceSPIRV::codeSize"]
+        [::core::mem::offset_of!(WGPUDawnShaderSourceSPIRV, codeSize) - 16usize];
+    ["Offset of field: WGPUDawnShaderSourceSPIRV::code"]
+        [::core::mem::offset_of!(WGPUDawnShaderSourceSPIRV, code) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDawnTexelCopyBufferRowAlignmentLimits {
+    pub chain: WGPUChainedStruct,
+    pub minTexelCopyBufferRowAlignment: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDawnTexelCopyBufferRowAlignmentLimits"]
+        [::core::mem::size_of::<WGPUDawnTexelCopyBufferRowAlignmentLimits>() - 24usize];
+    ["Alignment of WGPUDawnTexelCopyBufferRowAlignmentLimits"]
+        [::core::mem::align_of::<WGPUDawnTexelCopyBufferRowAlignmentLimits>() - 8usize];
+    ["Offset of field: WGPUDawnTexelCopyBufferRowAlignmentLimits::chain"]
+        [::core::mem::offset_of!(WGPUDawnTexelCopyBufferRowAlignmentLimits, chain) - 0usize];
+    ["Offset of field: WGPUDawnTexelCopyBufferRowAlignmentLimits::minTexelCopyBufferRowAlignment"]
+        [::core::mem::offset_of!(
+            WGPUDawnTexelCopyBufferRowAlignmentLimits,
+            minTexelCopyBufferRowAlignment
+        ) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDawnTextureInternalUsageDescriptor {
+    pub chain: WGPUChainedStruct,
+    pub internalUsage: WGPUTextureUsage,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDawnTextureInternalUsageDescriptor"]
+        [::core::mem::size_of::<WGPUDawnTextureInternalUsageDescriptor>() - 24usize];
+    ["Alignment of WGPUDawnTextureInternalUsageDescriptor"]
+        [::core::mem::align_of::<WGPUDawnTextureInternalUsageDescriptor>() - 8usize];
+    ["Offset of field: WGPUDawnTextureInternalUsageDescriptor::chain"]
+        [::core::mem::offset_of!(WGPUDawnTextureInternalUsageDescriptor, chain) - 0usize];
+    ["Offset of field: WGPUDawnTextureInternalUsageDescriptor::internalUsage"]
+        [::core::mem::offset_of!(WGPUDawnTextureInternalUsageDescriptor, internalUsage) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDawnTogglesDescriptor {
+    pub chain: WGPUChainedStruct,
+    pub enabledToggleCount: usize,
+    pub enabledToggles: *const *const ::core::ffi::c_char,
+    pub disabledToggleCount: usize,
+    pub disabledToggles: *const *const ::core::ffi::c_char,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDawnTogglesDescriptor"]
+        [::core::mem::size_of::<WGPUDawnTogglesDescriptor>() - 48usize];
+    ["Alignment of WGPUDawnTogglesDescriptor"]
+        [::core::mem::align_of::<WGPUDawnTogglesDescriptor>() - 8usize];
+    ["Offset of field: WGPUDawnTogglesDescriptor::chain"]
+        [::core::mem::offset_of!(WGPUDawnTogglesDescriptor, chain) - 0usize];
+    ["Offset of field: WGPUDawnTogglesDescriptor::enabledToggleCount"]
+        [::core::mem::offset_of!(WGPUDawnTogglesDescriptor, enabledToggleCount) - 16usize];
+    ["Offset of field: WGPUDawnTogglesDescriptor::enabledToggles"]
+        [::core::mem::offset_of!(WGPUDawnTogglesDescriptor, enabledToggles) - 24usize];
+    ["Offset of field: WGPUDawnTogglesDescriptor::disabledToggleCount"]
+        [::core::mem::offset_of!(WGPUDawnTogglesDescriptor, disabledToggleCount) - 32usize];
+    ["Offset of field: WGPUDawnTogglesDescriptor::disabledToggles"]
+        [::core::mem::offset_of!(WGPUDawnTogglesDescriptor, disabledToggles) - 40usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDawnWGSLBlocklist {
+    pub chain: WGPUChainedStruct,
+    pub blocklistedFeatureCount: usize,
+    pub blocklistedFeatures: *const *const ::core::ffi::c_char,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDawnWGSLBlocklist"][::core::mem::size_of::<WGPUDawnWGSLBlocklist>() - 32usize];
+    ["Alignment of WGPUDawnWGSLBlocklist"]
+        [::core::mem::align_of::<WGPUDawnWGSLBlocklist>() - 8usize];
+    ["Offset of field: WGPUDawnWGSLBlocklist::chain"]
+        [::core::mem::offset_of!(WGPUDawnWGSLBlocklist, chain) - 0usize];
+    ["Offset of field: WGPUDawnWGSLBlocklist::blocklistedFeatureCount"]
+        [::core::mem::offset_of!(WGPUDawnWGSLBlocklist, blocklistedFeatureCount) - 16usize];
+    ["Offset of field: WGPUDawnWGSLBlocklist::blocklistedFeatures"]
+        [::core::mem::offset_of!(WGPUDawnWGSLBlocklist, blocklistedFeatures) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDawnWireWGSLControl {
+    pub chain: WGPUChainedStruct,
+    pub enableExperimental: WGPUBool,
+    pub enableUnsafe: WGPUBool,
+    pub enableTesting: WGPUBool,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDawnWireWGSLControl"]
+        [::core::mem::size_of::<WGPUDawnWireWGSLControl>() - 32usize];
+    ["Alignment of WGPUDawnWireWGSLControl"]
+        [::core::mem::align_of::<WGPUDawnWireWGSLControl>() - 8usize];
+    ["Offset of field: WGPUDawnWireWGSLControl::chain"]
+        [::core::mem::offset_of!(WGPUDawnWireWGSLControl, chain) - 0usize];
+    ["Offset of field: WGPUDawnWireWGSLControl::enableExperimental"]
+        [::core::mem::offset_of!(WGPUDawnWireWGSLControl, enableExperimental) - 16usize];
+    ["Offset of field: WGPUDawnWireWGSLControl::enableUnsafe"]
+        [::core::mem::offset_of!(WGPUDawnWireWGSLControl, enableUnsafe) - 20usize];
+    ["Offset of field: WGPUDawnWireWGSLControl::enableTesting"]
+        [::core::mem::offset_of!(WGPUDawnWireWGSLControl, enableTesting) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUEmscriptenSurfaceSourceCanvasHTMLSelector {
+    pub chain: WGPUChainedStruct,
+    pub selector: WGPUStringView,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUEmscriptenSurfaceSourceCanvasHTMLSelector"]
+        [::core::mem::size_of::<WGPUEmscriptenSurfaceSourceCanvasHTMLSelector>() - 32usize];
+    ["Alignment of WGPUEmscriptenSurfaceSourceCanvasHTMLSelector"]
+        [::core::mem::align_of::<WGPUEmscriptenSurfaceSourceCanvasHTMLSelector>() - 8usize];
+    ["Offset of field: WGPUEmscriptenSurfaceSourceCanvasHTMLSelector::chain"]
+        [::core::mem::offset_of!(WGPUEmscriptenSurfaceSourceCanvasHTMLSelector, chain) - 0usize];
+    ["Offset of field: WGPUEmscriptenSurfaceSourceCanvasHTMLSelector::selector"][::core::mem::offset_of!(
+        WGPUEmscriptenSurfaceSourceCanvasHTMLSelector,
+        selector
+    ) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUExtent2D {
+    pub width: u32,
+    pub height: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUExtent2D"][::core::mem::size_of::<WGPUExtent2D>() - 8usize];
+    ["Alignment of WGPUExtent2D"][::core::mem::align_of::<WGPUExtent2D>() - 4usize];
+    ["Offset of field: WGPUExtent2D::width"][::core::mem::offset_of!(WGPUExtent2D, width) - 0usize];
+    ["Offset of field: WGPUExtent2D::height"]
+        [::core::mem::offset_of!(WGPUExtent2D, height) - 4usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUExtent3D {
+    pub width: u32,
+    pub height: u32,
+    pub depthOrArrayLayers: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUExtent3D"][::core::mem::size_of::<WGPUExtent3D>() - 12usize];
+    ["Alignment of WGPUExtent3D"][::core::mem::align_of::<WGPUExtent3D>() - 4usize];
+    ["Offset of field: WGPUExtent3D::width"][::core::mem::offset_of!(WGPUExtent3D, width) - 0usize];
+    ["Offset of field: WGPUExtent3D::height"]
+        [::core::mem::offset_of!(WGPUExtent3D, height) - 4usize];
+    ["Offset of field: WGPUExtent3D::depthOrArrayLayers"]
+        [::core::mem::offset_of!(WGPUExtent3D, depthOrArrayLayers) - 8usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUExternalTextureBindingEntry {
+    pub chain: WGPUChainedStruct,
+    pub externalTexture: WGPUExternalTexture,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUExternalTextureBindingEntry"]
+        [::core::mem::size_of::<WGPUExternalTextureBindingEntry>() - 24usize];
+    ["Alignment of WGPUExternalTextureBindingEntry"]
+        [::core::mem::align_of::<WGPUExternalTextureBindingEntry>() - 8usize];
+    ["Offset of field: WGPUExternalTextureBindingEntry::chain"]
+        [::core::mem::offset_of!(WGPUExternalTextureBindingEntry, chain) - 0usize];
+    ["Offset of field: WGPUExternalTextureBindingEntry::externalTexture"]
+        [::core::mem::offset_of!(WGPUExternalTextureBindingEntry, externalTexture) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUExternalTextureBindingLayout {
+    pub chain: WGPUChainedStruct,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUExternalTextureBindingLayout"]
+        [::core::mem::size_of::<WGPUExternalTextureBindingLayout>() - 16usize];
+    ["Alignment of WGPUExternalTextureBindingLayout"]
+        [::core::mem::align_of::<WGPUExternalTextureBindingLayout>() - 8usize];
+    ["Offset of field: WGPUExternalTextureBindingLayout::chain"]
+        [::core::mem::offset_of!(WGPUExternalTextureBindingLayout, chain) - 0usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUFuture {
+    pub id: u64,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUFuture"][::core::mem::size_of::<WGPUFuture>() - 8usize];
+    ["Alignment of WGPUFuture"][::core::mem::align_of::<WGPUFuture>() - 8usize];
+    ["Offset of field: WGPUFuture::id"][::core::mem::offset_of!(WGPUFuture, id) - 0usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUInstanceLimits {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub timedWaitAnyMaxCount: usize,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUInstanceLimits"][::core::mem::size_of::<WGPUInstanceLimits>() - 16usize];
+    ["Alignment of WGPUInstanceLimits"][::core::mem::align_of::<WGPUInstanceLimits>() - 8usize];
+    ["Offset of field: WGPUInstanceLimits::nextInChain"]
+        [::core::mem::offset_of!(WGPUInstanceLimits, nextInChain) - 0usize];
+    ["Offset of field: WGPUInstanceLimits::timedWaitAnyMaxCount"]
+        [::core::mem::offset_of!(WGPUInstanceLimits, timedWaitAnyMaxCount) - 8usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUINTERNAL_HAVE_EMDAWNWEBGPU_HEADER {
+    pub unused: WGPUBool,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUINTERNAL_HAVE_EMDAWNWEBGPU_HEADER"]
+        [::core::mem::size_of::<WGPUINTERNAL_HAVE_EMDAWNWEBGPU_HEADER>() - 4usize];
+    ["Alignment of WGPUINTERNAL_HAVE_EMDAWNWEBGPU_HEADER"]
+        [::core::mem::align_of::<WGPUINTERNAL_HAVE_EMDAWNWEBGPU_HEADER>() - 4usize];
+    ["Offset of field: WGPUINTERNAL_HAVE_EMDAWNWEBGPU_HEADER::unused"]
+        [::core::mem::offset_of!(WGPUINTERNAL_HAVE_EMDAWNWEBGPU_HEADER, unused) - 0usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUMemoryHeapInfo {
+    pub properties: WGPUHeapProperty,
+    pub size: u64,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUMemoryHeapInfo"][::core::mem::size_of::<WGPUMemoryHeapInfo>() - 16usize];
+    ["Alignment of WGPUMemoryHeapInfo"][::core::mem::align_of::<WGPUMemoryHeapInfo>() - 8usize];
+    ["Offset of field: WGPUMemoryHeapInfo::properties"]
+        [::core::mem::offset_of!(WGPUMemoryHeapInfo, properties) - 0usize];
+    ["Offset of field: WGPUMemoryHeapInfo::size"]
+        [::core::mem::offset_of!(WGPUMemoryHeapInfo, size) - 8usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUMultisampleState {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub count: u32,
+    pub mask: u32,
+    pub alphaToCoverageEnabled: WGPUBool,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUMultisampleState"][::core::mem::size_of::<WGPUMultisampleState>() - 24usize];
+    ["Alignment of WGPUMultisampleState"][::core::mem::align_of::<WGPUMultisampleState>() - 8usize];
+    ["Offset of field: WGPUMultisampleState::nextInChain"]
+        [::core::mem::offset_of!(WGPUMultisampleState, nextInChain) - 0usize];
+    ["Offset of field: WGPUMultisampleState::count"]
+        [::core::mem::offset_of!(WGPUMultisampleState, count) - 8usize];
+    ["Offset of field: WGPUMultisampleState::mask"]
+        [::core::mem::offset_of!(WGPUMultisampleState, mask) - 12usize];
+    ["Offset of field: WGPUMultisampleState::alphaToCoverageEnabled"]
+        [::core::mem::offset_of!(WGPUMultisampleState, alphaToCoverageEnabled) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUOrigin2D {
+    pub x: u32,
+    pub y: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUOrigin2D"][::core::mem::size_of::<WGPUOrigin2D>() - 8usize];
+    ["Alignment of WGPUOrigin2D"][::core::mem::align_of::<WGPUOrigin2D>() - 4usize];
+    ["Offset of field: WGPUOrigin2D::x"][::core::mem::offset_of!(WGPUOrigin2D, x) - 0usize];
+    ["Offset of field: WGPUOrigin2D::y"][::core::mem::offset_of!(WGPUOrigin2D, y) - 4usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUOrigin3D {
+    pub x: u32,
+    pub y: u32,
+    pub z: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUOrigin3D"][::core::mem::size_of::<WGPUOrigin3D>() - 12usize];
+    ["Alignment of WGPUOrigin3D"][::core::mem::align_of::<WGPUOrigin3D>() - 4usize];
+    ["Offset of field: WGPUOrigin3D::x"][::core::mem::offset_of!(WGPUOrigin3D, x) - 0usize];
+    ["Offset of field: WGPUOrigin3D::y"][::core::mem::offset_of!(WGPUOrigin3D, y) - 4usize];
+    ["Offset of field: WGPUOrigin3D::z"][::core::mem::offset_of!(WGPUOrigin3D, z) - 8usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUPassTimestampWrites {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub querySet: WGPUQuerySet,
+    pub beginningOfPassWriteIndex: u32,
+    pub endOfPassWriteIndex: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUPassTimestampWrites"]
+        [::core::mem::size_of::<WGPUPassTimestampWrites>() - 24usize];
+    ["Alignment of WGPUPassTimestampWrites"]
+        [::core::mem::align_of::<WGPUPassTimestampWrites>() - 8usize];
+    ["Offset of field: WGPUPassTimestampWrites::nextInChain"]
+        [::core::mem::offset_of!(WGPUPassTimestampWrites, nextInChain) - 0usize];
+    ["Offset of field: WGPUPassTimestampWrites::querySet"]
+        [::core::mem::offset_of!(WGPUPassTimestampWrites, querySet) - 8usize];
+    ["Offset of field: WGPUPassTimestampWrites::beginningOfPassWriteIndex"]
+        [::core::mem::offset_of!(WGPUPassTimestampWrites, beginningOfPassWriteIndex) - 16usize];
+    ["Offset of field: WGPUPassTimestampWrites::endOfPassWriteIndex"]
+        [::core::mem::offset_of!(WGPUPassTimestampWrites, endOfPassWriteIndex) - 20usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUPipelineLayoutResourceTable {
+    pub chain: WGPUChainedStruct,
+    pub usesResourceTable: WGPUBool,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUPipelineLayoutResourceTable"]
+        [::core::mem::size_of::<WGPUPipelineLayoutResourceTable>() - 24usize];
+    ["Alignment of WGPUPipelineLayoutResourceTable"]
+        [::core::mem::align_of::<WGPUPipelineLayoutResourceTable>() - 8usize];
+    ["Offset of field: WGPUPipelineLayoutResourceTable::chain"]
+        [::core::mem::offset_of!(WGPUPipelineLayoutResourceTable, chain) - 0usize];
+    ["Offset of field: WGPUPipelineLayoutResourceTable::usesResourceTable"]
+        [::core::mem::offset_of!(WGPUPipelineLayoutResourceTable, usesResourceTable) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUPipelineLayoutStorageAttachment {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub offset: u64,
+    pub format: WGPUTextureFormat,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUPipelineLayoutStorageAttachment"]
+        [::core::mem::size_of::<WGPUPipelineLayoutStorageAttachment>() - 24usize];
+    ["Alignment of WGPUPipelineLayoutStorageAttachment"]
+        [::core::mem::align_of::<WGPUPipelineLayoutStorageAttachment>() - 8usize];
+    ["Offset of field: WGPUPipelineLayoutStorageAttachment::nextInChain"]
+        [::core::mem::offset_of!(WGPUPipelineLayoutStorageAttachment, nextInChain) - 0usize];
+    ["Offset of field: WGPUPipelineLayoutStorageAttachment::offset"]
+        [::core::mem::offset_of!(WGPUPipelineLayoutStorageAttachment, offset) - 8usize];
+    ["Offset of field: WGPUPipelineLayoutStorageAttachment::format"]
+        [::core::mem::offset_of!(WGPUPipelineLayoutStorageAttachment, format) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUPrimitiveState {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub topology: WGPUPrimitiveTopology,
+    pub stripIndexFormat: WGPUIndexFormat,
+    pub frontFace: WGPUFrontFace,
+    pub cullMode: WGPUCullMode,
+    pub unclippedDepth: WGPUBool,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUPrimitiveState"][::core::mem::size_of::<WGPUPrimitiveState>() - 32usize];
+    ["Alignment of WGPUPrimitiveState"][::core::mem::align_of::<WGPUPrimitiveState>() - 8usize];
+    ["Offset of field: WGPUPrimitiveState::nextInChain"]
+        [::core::mem::offset_of!(WGPUPrimitiveState, nextInChain) - 0usize];
+    ["Offset of field: WGPUPrimitiveState::topology"]
+        [::core::mem::offset_of!(WGPUPrimitiveState, topology) - 8usize];
+    ["Offset of field: WGPUPrimitiveState::stripIndexFormat"]
+        [::core::mem::offset_of!(WGPUPrimitiveState, stripIndexFormat) - 12usize];
+    ["Offset of field: WGPUPrimitiveState::frontFace"]
+        [::core::mem::offset_of!(WGPUPrimitiveState, frontFace) - 16usize];
+    ["Offset of field: WGPUPrimitiveState::cullMode"]
+        [::core::mem::offset_of!(WGPUPrimitiveState, cullMode) - 20usize];
+    ["Offset of field: WGPUPrimitiveState::unclippedDepth"]
+        [::core::mem::offset_of!(WGPUPrimitiveState, unclippedDepth) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUQuerySetDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub label: WGPUStringView,
+    pub type_: WGPUQueryType,
+    pub count: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUQuerySetDescriptor"][::core::mem::size_of::<WGPUQuerySetDescriptor>() - 32usize];
+    ["Alignment of WGPUQuerySetDescriptor"]
+        [::core::mem::align_of::<WGPUQuerySetDescriptor>() - 8usize];
+    ["Offset of field: WGPUQuerySetDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPUQuerySetDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPUQuerySetDescriptor::label"]
+        [::core::mem::offset_of!(WGPUQuerySetDescriptor, label) - 8usize];
+    ["Offset of field: WGPUQuerySetDescriptor::type_"]
+        [::core::mem::offset_of!(WGPUQuerySetDescriptor, type_) - 24usize];
+    ["Offset of field: WGPUQuerySetDescriptor::count"]
+        [::core::mem::offset_of!(WGPUQuerySetDescriptor, count) - 28usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUQueueDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub label: WGPUStringView,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUQueueDescriptor"][::core::mem::size_of::<WGPUQueueDescriptor>() - 24usize];
+    ["Alignment of WGPUQueueDescriptor"][::core::mem::align_of::<WGPUQueueDescriptor>() - 8usize];
+    ["Offset of field: WGPUQueueDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPUQueueDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPUQueueDescriptor::label"]
+        [::core::mem::offset_of!(WGPUQueueDescriptor, label) - 8usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPURenderBundleDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub label: WGPUStringView,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPURenderBundleDescriptor"]
+        [::core::mem::size_of::<WGPURenderBundleDescriptor>() - 24usize];
+    ["Alignment of WGPURenderBundleDescriptor"]
+        [::core::mem::align_of::<WGPURenderBundleDescriptor>() - 8usize];
+    ["Offset of field: WGPURenderBundleDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPURenderBundleDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPURenderBundleDescriptor::label"]
+        [::core::mem::offset_of!(WGPURenderBundleDescriptor, label) - 8usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPURenderBundleEncoderResourceTable {
+    pub chain: WGPUChainedStruct,
+    pub usesResourceTable: WGPUBool,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPURenderBundleEncoderResourceTable"]
+        [::core::mem::size_of::<WGPURenderBundleEncoderResourceTable>() - 24usize];
+    ["Alignment of WGPURenderBundleEncoderResourceTable"]
+        [::core::mem::align_of::<WGPURenderBundleEncoderResourceTable>() - 8usize];
+    ["Offset of field: WGPURenderBundleEncoderResourceTable::chain"]
+        [::core::mem::offset_of!(WGPURenderBundleEncoderResourceTable, chain) - 0usize];
+    ["Offset of field: WGPURenderBundleEncoderResourceTable::usesResourceTable"][::core::mem::offset_of!(
+        WGPURenderBundleEncoderResourceTable,
+        usesResourceTable
+    ) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPURenderPassDepthStencilAttachment {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub view: WGPUTextureView,
+    pub depthLoadOp: WGPULoadOp,
+    pub depthStoreOp: WGPUStoreOp,
+    pub depthClearValue: f32,
+    pub depthReadOnly: WGPUBool,
+    pub stencilLoadOp: WGPULoadOp,
+    pub stencilStoreOp: WGPUStoreOp,
+    pub stencilClearValue: u32,
+    pub stencilReadOnly: WGPUBool,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPURenderPassDepthStencilAttachment"]
+        [::core::mem::size_of::<WGPURenderPassDepthStencilAttachment>() - 48usize];
+    ["Alignment of WGPURenderPassDepthStencilAttachment"]
+        [::core::mem::align_of::<WGPURenderPassDepthStencilAttachment>() - 8usize];
+    ["Offset of field: WGPURenderPassDepthStencilAttachment::nextInChain"]
+        [::core::mem::offset_of!(WGPURenderPassDepthStencilAttachment, nextInChain) - 0usize];
+    ["Offset of field: WGPURenderPassDepthStencilAttachment::view"]
+        [::core::mem::offset_of!(WGPURenderPassDepthStencilAttachment, view) - 8usize];
+    ["Offset of field: WGPURenderPassDepthStencilAttachment::depthLoadOp"]
+        [::core::mem::offset_of!(WGPURenderPassDepthStencilAttachment, depthLoadOp) - 16usize];
+    ["Offset of field: WGPURenderPassDepthStencilAttachment::depthStoreOp"]
+        [::core::mem::offset_of!(WGPURenderPassDepthStencilAttachment, depthStoreOp) - 20usize];
+    ["Offset of field: WGPURenderPassDepthStencilAttachment::depthClearValue"]
+        [::core::mem::offset_of!(WGPURenderPassDepthStencilAttachment, depthClearValue) - 24usize];
+    ["Offset of field: WGPURenderPassDepthStencilAttachment::depthReadOnly"]
+        [::core::mem::offset_of!(WGPURenderPassDepthStencilAttachment, depthReadOnly) - 28usize];
+    ["Offset of field: WGPURenderPassDepthStencilAttachment::stencilLoadOp"]
+        [::core::mem::offset_of!(WGPURenderPassDepthStencilAttachment, stencilLoadOp) - 32usize];
+    ["Offset of field: WGPURenderPassDepthStencilAttachment::stencilStoreOp"]
+        [::core::mem::offset_of!(WGPURenderPassDepthStencilAttachment, stencilStoreOp) - 36usize];
+    ["Offset of field: WGPURenderPassDepthStencilAttachment::stencilClearValue"][::core::mem::offset_of!(
+        WGPURenderPassDepthStencilAttachment,
+        stencilClearValue
+    ) - 40usize];
+    ["Offset of field: WGPURenderPassDepthStencilAttachment::stencilReadOnly"]
+        [::core::mem::offset_of!(WGPURenderPassDepthStencilAttachment, stencilReadOnly) - 44usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPURenderPassDescriptorResolveRect {
+    pub chain: WGPUChainedStruct,
+    pub colorOffsetX: u32,
+    pub colorOffsetY: u32,
+    pub resolveOffsetX: u32,
+    pub resolveOffsetY: u32,
+    pub width: u32,
+    pub height: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPURenderPassDescriptorResolveRect"]
+        [::core::mem::size_of::<WGPURenderPassDescriptorResolveRect>() - 40usize];
+    ["Alignment of WGPURenderPassDescriptorResolveRect"]
+        [::core::mem::align_of::<WGPURenderPassDescriptorResolveRect>() - 8usize];
+    ["Offset of field: WGPURenderPassDescriptorResolveRect::chain"]
+        [::core::mem::offset_of!(WGPURenderPassDescriptorResolveRect, chain) - 0usize];
+    ["Offset of field: WGPURenderPassDescriptorResolveRect::colorOffsetX"]
+        [::core::mem::offset_of!(WGPURenderPassDescriptorResolveRect, colorOffsetX) - 16usize];
+    ["Offset of field: WGPURenderPassDescriptorResolveRect::colorOffsetY"]
+        [::core::mem::offset_of!(WGPURenderPassDescriptorResolveRect, colorOffsetY) - 20usize];
+    ["Offset of field: WGPURenderPassDescriptorResolveRect::resolveOffsetX"]
+        [::core::mem::offset_of!(WGPURenderPassDescriptorResolveRect, resolveOffsetX) - 24usize];
+    ["Offset of field: WGPURenderPassDescriptorResolveRect::resolveOffsetY"]
+        [::core::mem::offset_of!(WGPURenderPassDescriptorResolveRect, resolveOffsetY) - 28usize];
+    ["Offset of field: WGPURenderPassDescriptorResolveRect::width"]
+        [::core::mem::offset_of!(WGPURenderPassDescriptorResolveRect, width) - 32usize];
+    ["Offset of field: WGPURenderPassDescriptorResolveRect::height"]
+        [::core::mem::offset_of!(WGPURenderPassDescriptorResolveRect, height) - 36usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPURenderPassMaxDrawCount {
+    pub chain: WGPUChainedStruct,
+    pub maxDrawCount: u64,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPURenderPassMaxDrawCount"]
+        [::core::mem::size_of::<WGPURenderPassMaxDrawCount>() - 24usize];
+    ["Alignment of WGPURenderPassMaxDrawCount"]
+        [::core::mem::align_of::<WGPURenderPassMaxDrawCount>() - 8usize];
+    ["Offset of field: WGPURenderPassMaxDrawCount::chain"]
+        [::core::mem::offset_of!(WGPURenderPassMaxDrawCount, chain) - 0usize];
+    ["Offset of field: WGPURenderPassMaxDrawCount::maxDrawCount"]
+        [::core::mem::offset_of!(WGPURenderPassMaxDrawCount, maxDrawCount) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPURequestAdapterWebGPUBackendOptions {
+    pub chain: WGPUChainedStruct,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPURequestAdapterWebGPUBackendOptions"]
+        [::core::mem::size_of::<WGPURequestAdapterWebGPUBackendOptions>() - 16usize];
+    ["Alignment of WGPURequestAdapterWebGPUBackendOptions"]
+        [::core::mem::align_of::<WGPURequestAdapterWebGPUBackendOptions>() - 8usize];
+    ["Offset of field: WGPURequestAdapterWebGPUBackendOptions::chain"]
+        [::core::mem::offset_of!(WGPURequestAdapterWebGPUBackendOptions, chain) - 0usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPURequestAdapterWebXROptions {
+    pub chain: WGPUChainedStruct,
+    pub xrCompatible: WGPUBool,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPURequestAdapterWebXROptions"]
+        [::core::mem::size_of::<WGPURequestAdapterWebXROptions>() - 24usize];
+    ["Alignment of WGPURequestAdapterWebXROptions"]
+        [::core::mem::align_of::<WGPURequestAdapterWebXROptions>() - 8usize];
+    ["Offset of field: WGPURequestAdapterWebXROptions::chain"]
+        [::core::mem::offset_of!(WGPURequestAdapterWebXROptions, chain) - 0usize];
+    ["Offset of field: WGPURequestAdapterWebXROptions::xrCompatible"]
+        [::core::mem::offset_of!(WGPURequestAdapterWebXROptions, xrCompatible) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUResourceTableDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub label: WGPUStringView,
+    pub size: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUResourceTableDescriptor"]
+        [::core::mem::size_of::<WGPUResourceTableDescriptor>() - 32usize];
+    ["Alignment of WGPUResourceTableDescriptor"]
+        [::core::mem::align_of::<WGPUResourceTableDescriptor>() - 8usize];
+    ["Offset of field: WGPUResourceTableDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPUResourceTableDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPUResourceTableDescriptor::label"]
+        [::core::mem::offset_of!(WGPUResourceTableDescriptor, label) - 8usize];
+    ["Offset of field: WGPUResourceTableDescriptor::size"]
+        [::core::mem::offset_of!(WGPUResourceTableDescriptor, size) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSamplerBindingLayout {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub type_: WGPUSamplerBindingType,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSamplerBindingLayout"]
+        [::core::mem::size_of::<WGPUSamplerBindingLayout>() - 16usize];
+    ["Alignment of WGPUSamplerBindingLayout"]
+        [::core::mem::align_of::<WGPUSamplerBindingLayout>() - 8usize];
+    ["Offset of field: WGPUSamplerBindingLayout::nextInChain"]
+        [::core::mem::offset_of!(WGPUSamplerBindingLayout, nextInChain) - 0usize];
+    ["Offset of field: WGPUSamplerBindingLayout::type_"]
+        [::core::mem::offset_of!(WGPUSamplerBindingLayout, type_) - 8usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUShaderModuleCompilationOptions {
+    pub chain: WGPUChainedStruct,
+    pub strictMath: WGPUBool,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUShaderModuleCompilationOptions"]
+        [::core::mem::size_of::<WGPUShaderModuleCompilationOptions>() - 24usize];
+    ["Alignment of WGPUShaderModuleCompilationOptions"]
+        [::core::mem::align_of::<WGPUShaderModuleCompilationOptions>() - 8usize];
+    ["Offset of field: WGPUShaderModuleCompilationOptions::chain"]
+        [::core::mem::offset_of!(WGPUShaderModuleCompilationOptions, chain) - 0usize];
+    ["Offset of field: WGPUShaderModuleCompilationOptions::strictMath"]
+        [::core::mem::offset_of!(WGPUShaderModuleCompilationOptions, strictMath) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUShaderSourceSPIRV {
+    pub chain: WGPUChainedStruct,
+    pub codeSize: u32,
+    pub code: *const u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUShaderSourceSPIRV"][::core::mem::size_of::<WGPUShaderSourceSPIRV>() - 32usize];
+    ["Alignment of WGPUShaderSourceSPIRV"]
+        [::core::mem::align_of::<WGPUShaderSourceSPIRV>() - 8usize];
+    ["Offset of field: WGPUShaderSourceSPIRV::chain"]
+        [::core::mem::offset_of!(WGPUShaderSourceSPIRV, chain) - 0usize];
+    ["Offset of field: WGPUShaderSourceSPIRV::codeSize"]
+        [::core::mem::offset_of!(WGPUShaderSourceSPIRV, codeSize) - 16usize];
+    ["Offset of field: WGPUShaderSourceSPIRV::code"]
+        [::core::mem::offset_of!(WGPUShaderSourceSPIRV, code) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUShaderSourceWGSL {
+    pub chain: WGPUChainedStruct,
+    pub code: WGPUStringView,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUShaderSourceWGSL"][::core::mem::size_of::<WGPUShaderSourceWGSL>() - 32usize];
+    ["Alignment of WGPUShaderSourceWGSL"][::core::mem::align_of::<WGPUShaderSourceWGSL>() - 8usize];
+    ["Offset of field: WGPUShaderSourceWGSL::chain"]
+        [::core::mem::offset_of!(WGPUShaderSourceWGSL, chain) - 0usize];
+    ["Offset of field: WGPUShaderSourceWGSL::code"]
+        [::core::mem::offset_of!(WGPUShaderSourceWGSL, code) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedBufferMemoryBeginAccessDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub initialized: WGPUBool,
+    pub fenceCount: usize,
+    pub fences: *const WGPUSharedFence,
+    pub signaledValueCount: usize,
+    pub signaledValues: *const u64,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedBufferMemoryBeginAccessDescriptor"]
+        [::core::mem::size_of::<WGPUSharedBufferMemoryBeginAccessDescriptor>() - 48usize];
+    ["Alignment of WGPUSharedBufferMemoryBeginAccessDescriptor"]
+        [::core::mem::align_of::<WGPUSharedBufferMemoryBeginAccessDescriptor>() - 8usize];
+    ["Offset of field: WGPUSharedBufferMemoryBeginAccessDescriptor::nextInChain"][::core::mem::offset_of!(
+        WGPUSharedBufferMemoryBeginAccessDescriptor,
+        nextInChain
+    ) - 0usize];
+    ["Offset of field: WGPUSharedBufferMemoryBeginAccessDescriptor::initialized"][::core::mem::offset_of!(
+        WGPUSharedBufferMemoryBeginAccessDescriptor,
+        initialized
+    ) - 8usize];
+    ["Offset of field: WGPUSharedBufferMemoryBeginAccessDescriptor::fenceCount"][::core::mem::offset_of!(
+        WGPUSharedBufferMemoryBeginAccessDescriptor,
+        fenceCount
+    ) - 16usize];
+    ["Offset of field: WGPUSharedBufferMemoryBeginAccessDescriptor::fences"]
+        [::core::mem::offset_of!(WGPUSharedBufferMemoryBeginAccessDescriptor, fences) - 24usize];
+    ["Offset of field: WGPUSharedBufferMemoryBeginAccessDescriptor::signaledValueCount"][::core::mem::offset_of!(
+        WGPUSharedBufferMemoryBeginAccessDescriptor,
+        signaledValueCount
+    )
+        - 32usize];
+    ["Offset of field: WGPUSharedBufferMemoryBeginAccessDescriptor::signaledValues"][::core::mem::offset_of!(
+        WGPUSharedBufferMemoryBeginAccessDescriptor,
+        signaledValues
+    ) - 40usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedBufferMemoryEndAccessState {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub initialized: WGPUBool,
+    pub fenceCount: usize,
+    pub fences: *const WGPUSharedFence,
+    pub signaledValueCount: usize,
+    pub signaledValues: *const u64,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedBufferMemoryEndAccessState"]
+        [::core::mem::size_of::<WGPUSharedBufferMemoryEndAccessState>() - 48usize];
+    ["Alignment of WGPUSharedBufferMemoryEndAccessState"]
+        [::core::mem::align_of::<WGPUSharedBufferMemoryEndAccessState>() - 8usize];
+    ["Offset of field: WGPUSharedBufferMemoryEndAccessState::nextInChain"]
+        [::core::mem::offset_of!(WGPUSharedBufferMemoryEndAccessState, nextInChain) - 0usize];
+    ["Offset of field: WGPUSharedBufferMemoryEndAccessState::initialized"]
+        [::core::mem::offset_of!(WGPUSharedBufferMemoryEndAccessState, initialized) - 8usize];
+    ["Offset of field: WGPUSharedBufferMemoryEndAccessState::fenceCount"]
+        [::core::mem::offset_of!(WGPUSharedBufferMemoryEndAccessState, fenceCount) - 16usize];
+    ["Offset of field: WGPUSharedBufferMemoryEndAccessState::fences"]
+        [::core::mem::offset_of!(WGPUSharedBufferMemoryEndAccessState, fences) - 24usize];
+    ["Offset of field: WGPUSharedBufferMemoryEndAccessState::signaledValueCount"][::core::mem::offset_of!(
+        WGPUSharedBufferMemoryEndAccessState,
+        signaledValueCount
+    ) - 32usize];
+    ["Offset of field: WGPUSharedBufferMemoryEndAccessState::signaledValues"]
+        [::core::mem::offset_of!(WGPUSharedBufferMemoryEndAccessState, signaledValues) - 40usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedBufferMemoryFromWindowsHandleDescriptor {
+    pub chain: WGPUChainedStruct,
+    pub handle: *mut ::core::ffi::c_void,
+    pub size: u64,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedBufferMemoryFromWindowsHandleDescriptor"]
+        [::core::mem::size_of::<WGPUSharedBufferMemoryFromWindowsHandleDescriptor>() - 32usize];
+    ["Alignment of WGPUSharedBufferMemoryFromWindowsHandleDescriptor"]
+        [::core::mem::align_of::<WGPUSharedBufferMemoryFromWindowsHandleDescriptor>() - 8usize];
+    ["Offset of field: WGPUSharedBufferMemoryFromWindowsHandleDescriptor::chain"][::core::mem::offset_of!(
+        WGPUSharedBufferMemoryFromWindowsHandleDescriptor,
+        chain
+    ) - 0usize];
+    ["Offset of field: WGPUSharedBufferMemoryFromWindowsHandleDescriptor::handle"][::core::mem::offset_of!(
+        WGPUSharedBufferMemoryFromWindowsHandleDescriptor,
+        handle
+    ) - 16usize];
+    ["Offset of field: WGPUSharedBufferMemoryFromWindowsHandleDescriptor::size"][::core::mem::offset_of!(
+        WGPUSharedBufferMemoryFromWindowsHandleDescriptor,
+        size
+    ) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedBufferMemoryHostPointerDescriptor {
+    pub chain: WGPUChainedStruct,
+    pub pointer: *mut ::core::ffi::c_void,
+    pub size: u64,
+    pub disposeCallbackInfo: WGPUDisposeCallbackInfo,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedBufferMemoryHostPointerDescriptor"]
+        [::core::mem::size_of::<WGPUSharedBufferMemoryHostPointerDescriptor>() - 72usize];
+    ["Alignment of WGPUSharedBufferMemoryHostPointerDescriptor"]
+        [::core::mem::align_of::<WGPUSharedBufferMemoryHostPointerDescriptor>() - 8usize];
+    ["Offset of field: WGPUSharedBufferMemoryHostPointerDescriptor::chain"]
+        [::core::mem::offset_of!(WGPUSharedBufferMemoryHostPointerDescriptor, chain) - 0usize];
+    ["Offset of field: WGPUSharedBufferMemoryHostPointerDescriptor::pointer"]
+        [::core::mem::offset_of!(WGPUSharedBufferMemoryHostPointerDescriptor, pointer) - 16usize];
+    ["Offset of field: WGPUSharedBufferMemoryHostPointerDescriptor::size"]
+        [::core::mem::offset_of!(WGPUSharedBufferMemoryHostPointerDescriptor, size) - 24usize];
+    ["Offset of field: WGPUSharedBufferMemoryHostPointerDescriptor::disposeCallbackInfo"][::core::mem::offset_of!(
+        WGPUSharedBufferMemoryHostPointerDescriptor,
+        disposeCallbackInfo
+    )
+        - 32usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedBufferMemoryProperties {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub usage: WGPUBufferUsage,
+    pub size: u64,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedBufferMemoryProperties"]
+        [::core::mem::size_of::<WGPUSharedBufferMemoryProperties>() - 24usize];
+    ["Alignment of WGPUSharedBufferMemoryProperties"]
+        [::core::mem::align_of::<WGPUSharedBufferMemoryProperties>() - 8usize];
+    ["Offset of field: WGPUSharedBufferMemoryProperties::nextInChain"]
+        [::core::mem::offset_of!(WGPUSharedBufferMemoryProperties, nextInChain) - 0usize];
+    ["Offset of field: WGPUSharedBufferMemoryProperties::usage"]
+        [::core::mem::offset_of!(WGPUSharedBufferMemoryProperties, usage) - 8usize];
+    ["Offset of field: WGPUSharedBufferMemoryProperties::size"]
+        [::core::mem::offset_of!(WGPUSharedBufferMemoryProperties, size) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedFenceDXGISharedHandleDescriptor {
+    pub chain: WGPUChainedStruct,
+    pub handle: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedFenceDXGISharedHandleDescriptor"]
+        [::core::mem::size_of::<WGPUSharedFenceDXGISharedHandleDescriptor>() - 24usize];
+    ["Alignment of WGPUSharedFenceDXGISharedHandleDescriptor"]
+        [::core::mem::align_of::<WGPUSharedFenceDXGISharedHandleDescriptor>() - 8usize];
+    ["Offset of field: WGPUSharedFenceDXGISharedHandleDescriptor::chain"]
+        [::core::mem::offset_of!(WGPUSharedFenceDXGISharedHandleDescriptor, chain) - 0usize];
+    ["Offset of field: WGPUSharedFenceDXGISharedHandleDescriptor::handle"]
+        [::core::mem::offset_of!(WGPUSharedFenceDXGISharedHandleDescriptor, handle) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedFenceDXGISharedHandleExportInfo {
+    pub chain: WGPUChainedStruct,
+    pub handle: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedFenceDXGISharedHandleExportInfo"]
+        [::core::mem::size_of::<WGPUSharedFenceDXGISharedHandleExportInfo>() - 24usize];
+    ["Alignment of WGPUSharedFenceDXGISharedHandleExportInfo"]
+        [::core::mem::align_of::<WGPUSharedFenceDXGISharedHandleExportInfo>() - 8usize];
+    ["Offset of field: WGPUSharedFenceDXGISharedHandleExportInfo::chain"]
+        [::core::mem::offset_of!(WGPUSharedFenceDXGISharedHandleExportInfo, chain) - 0usize];
+    ["Offset of field: WGPUSharedFenceDXGISharedHandleExportInfo::handle"]
+        [::core::mem::offset_of!(WGPUSharedFenceDXGISharedHandleExportInfo, handle) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedFenceEGLSyncDescriptor {
+    pub chain: WGPUChainedStruct,
+    pub sync: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedFenceEGLSyncDescriptor"]
+        [::core::mem::size_of::<WGPUSharedFenceEGLSyncDescriptor>() - 24usize];
+    ["Alignment of WGPUSharedFenceEGLSyncDescriptor"]
+        [::core::mem::align_of::<WGPUSharedFenceEGLSyncDescriptor>() - 8usize];
+    ["Offset of field: WGPUSharedFenceEGLSyncDescriptor::chain"]
+        [::core::mem::offset_of!(WGPUSharedFenceEGLSyncDescriptor, chain) - 0usize];
+    ["Offset of field: WGPUSharedFenceEGLSyncDescriptor::sync"]
+        [::core::mem::offset_of!(WGPUSharedFenceEGLSyncDescriptor, sync) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedFenceEGLSyncExportInfo {
+    pub chain: WGPUChainedStruct,
+    pub sync: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedFenceEGLSyncExportInfo"]
+        [::core::mem::size_of::<WGPUSharedFenceEGLSyncExportInfo>() - 24usize];
+    ["Alignment of WGPUSharedFenceEGLSyncExportInfo"]
+        [::core::mem::align_of::<WGPUSharedFenceEGLSyncExportInfo>() - 8usize];
+    ["Offset of field: WGPUSharedFenceEGLSyncExportInfo::chain"]
+        [::core::mem::offset_of!(WGPUSharedFenceEGLSyncExportInfo, chain) - 0usize];
+    ["Offset of field: WGPUSharedFenceEGLSyncExportInfo::sync"]
+        [::core::mem::offset_of!(WGPUSharedFenceEGLSyncExportInfo, sync) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedFenceMTLSharedEventDescriptor {
+    pub chain: WGPUChainedStruct,
+    pub sharedEvent: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedFenceMTLSharedEventDescriptor"]
+        [::core::mem::size_of::<WGPUSharedFenceMTLSharedEventDescriptor>() - 24usize];
+    ["Alignment of WGPUSharedFenceMTLSharedEventDescriptor"]
+        [::core::mem::align_of::<WGPUSharedFenceMTLSharedEventDescriptor>() - 8usize];
+    ["Offset of field: WGPUSharedFenceMTLSharedEventDescriptor::chain"]
+        [::core::mem::offset_of!(WGPUSharedFenceMTLSharedEventDescriptor, chain) - 0usize];
+    ["Offset of field: WGPUSharedFenceMTLSharedEventDescriptor::sharedEvent"]
+        [::core::mem::offset_of!(WGPUSharedFenceMTLSharedEventDescriptor, sharedEvent) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedFenceMTLSharedEventExportInfo {
+    pub chain: WGPUChainedStruct,
+    pub sharedEvent: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedFenceMTLSharedEventExportInfo"]
+        [::core::mem::size_of::<WGPUSharedFenceMTLSharedEventExportInfo>() - 24usize];
+    ["Alignment of WGPUSharedFenceMTLSharedEventExportInfo"]
+        [::core::mem::align_of::<WGPUSharedFenceMTLSharedEventExportInfo>() - 8usize];
+    ["Offset of field: WGPUSharedFenceMTLSharedEventExportInfo::chain"]
+        [::core::mem::offset_of!(WGPUSharedFenceMTLSharedEventExportInfo, chain) - 0usize];
+    ["Offset of field: WGPUSharedFenceMTLSharedEventExportInfo::sharedEvent"]
+        [::core::mem::offset_of!(WGPUSharedFenceMTLSharedEventExportInfo, sharedEvent) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedFenceSyncFDDescriptor {
+    pub chain: WGPUChainedStruct,
+    pub handle: ::core::ffi::c_int,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedFenceSyncFDDescriptor"]
+        [::core::mem::size_of::<WGPUSharedFenceSyncFDDescriptor>() - 24usize];
+    ["Alignment of WGPUSharedFenceSyncFDDescriptor"]
+        [::core::mem::align_of::<WGPUSharedFenceSyncFDDescriptor>() - 8usize];
+    ["Offset of field: WGPUSharedFenceSyncFDDescriptor::chain"]
+        [::core::mem::offset_of!(WGPUSharedFenceSyncFDDescriptor, chain) - 0usize];
+    ["Offset of field: WGPUSharedFenceSyncFDDescriptor::handle"]
+        [::core::mem::offset_of!(WGPUSharedFenceSyncFDDescriptor, handle) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedFenceSyncFDExportInfo {
+    pub chain: WGPUChainedStruct,
+    pub handle: ::core::ffi::c_int,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedFenceSyncFDExportInfo"]
+        [::core::mem::size_of::<WGPUSharedFenceSyncFDExportInfo>() - 24usize];
+    ["Alignment of WGPUSharedFenceSyncFDExportInfo"]
+        [::core::mem::align_of::<WGPUSharedFenceSyncFDExportInfo>() - 8usize];
+    ["Offset of field: WGPUSharedFenceSyncFDExportInfo::chain"]
+        [::core::mem::offset_of!(WGPUSharedFenceSyncFDExportInfo, chain) - 0usize];
+    ["Offset of field: WGPUSharedFenceSyncFDExportInfo::handle"]
+        [::core::mem::offset_of!(WGPUSharedFenceSyncFDExportInfo, handle) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedFenceVkSemaphoreOpaqueFDDescriptor {
+    pub chain: WGPUChainedStruct,
+    pub handle: ::core::ffi::c_int,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedFenceVkSemaphoreOpaqueFDDescriptor"]
+        [::core::mem::size_of::<WGPUSharedFenceVkSemaphoreOpaqueFDDescriptor>() - 24usize];
+    ["Alignment of WGPUSharedFenceVkSemaphoreOpaqueFDDescriptor"]
+        [::core::mem::align_of::<WGPUSharedFenceVkSemaphoreOpaqueFDDescriptor>() - 8usize];
+    ["Offset of field: WGPUSharedFenceVkSemaphoreOpaqueFDDescriptor::chain"]
+        [::core::mem::offset_of!(WGPUSharedFenceVkSemaphoreOpaqueFDDescriptor, chain) - 0usize];
+    ["Offset of field: WGPUSharedFenceVkSemaphoreOpaqueFDDescriptor::handle"]
+        [::core::mem::offset_of!(WGPUSharedFenceVkSemaphoreOpaqueFDDescriptor, handle) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedFenceVkSemaphoreOpaqueFDExportInfo {
+    pub chain: WGPUChainedStruct,
+    pub handle: ::core::ffi::c_int,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedFenceVkSemaphoreOpaqueFDExportInfo"]
+        [::core::mem::size_of::<WGPUSharedFenceVkSemaphoreOpaqueFDExportInfo>() - 24usize];
+    ["Alignment of WGPUSharedFenceVkSemaphoreOpaqueFDExportInfo"]
+        [::core::mem::align_of::<WGPUSharedFenceVkSemaphoreOpaqueFDExportInfo>() - 8usize];
+    ["Offset of field: WGPUSharedFenceVkSemaphoreOpaqueFDExportInfo::chain"]
+        [::core::mem::offset_of!(WGPUSharedFenceVkSemaphoreOpaqueFDExportInfo, chain) - 0usize];
+    ["Offset of field: WGPUSharedFenceVkSemaphoreOpaqueFDExportInfo::handle"]
+        [::core::mem::offset_of!(WGPUSharedFenceVkSemaphoreOpaqueFDExportInfo, handle) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedFenceVkSemaphoreZirconHandleDescriptor {
+    pub chain: WGPUChainedStruct,
+    pub handle: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedFenceVkSemaphoreZirconHandleDescriptor"]
+        [::core::mem::size_of::<WGPUSharedFenceVkSemaphoreZirconHandleDescriptor>() - 24usize];
+    ["Alignment of WGPUSharedFenceVkSemaphoreZirconHandleDescriptor"]
+        [::core::mem::align_of::<WGPUSharedFenceVkSemaphoreZirconHandleDescriptor>() - 8usize];
+    ["Offset of field: WGPUSharedFenceVkSemaphoreZirconHandleDescriptor::chain"]
+        [::core::mem::offset_of!(WGPUSharedFenceVkSemaphoreZirconHandleDescriptor, chain) - 0usize];
+    ["Offset of field: WGPUSharedFenceVkSemaphoreZirconHandleDescriptor::handle"][::core::mem::offset_of!(
+        WGPUSharedFenceVkSemaphoreZirconHandleDescriptor,
+        handle
+    ) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedFenceVkSemaphoreZirconHandleExportInfo {
+    pub chain: WGPUChainedStruct,
+    pub handle: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedFenceVkSemaphoreZirconHandleExportInfo"]
+        [::core::mem::size_of::<WGPUSharedFenceVkSemaphoreZirconHandleExportInfo>() - 24usize];
+    ["Alignment of WGPUSharedFenceVkSemaphoreZirconHandleExportInfo"]
+        [::core::mem::align_of::<WGPUSharedFenceVkSemaphoreZirconHandleExportInfo>() - 8usize];
+    ["Offset of field: WGPUSharedFenceVkSemaphoreZirconHandleExportInfo::chain"]
+        [::core::mem::offset_of!(WGPUSharedFenceVkSemaphoreZirconHandleExportInfo, chain) - 0usize];
+    ["Offset of field: WGPUSharedFenceVkSemaphoreZirconHandleExportInfo::handle"][::core::mem::offset_of!(
+        WGPUSharedFenceVkSemaphoreZirconHandleExportInfo,
+        handle
+    ) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedTextureMemoryAHardwareBufferDescriptor {
+    pub chain: WGPUChainedStruct,
+    pub handle: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedTextureMemoryAHardwareBufferDescriptor"]
+        [::core::mem::size_of::<WGPUSharedTextureMemoryAHardwareBufferDescriptor>() - 24usize];
+    ["Alignment of WGPUSharedTextureMemoryAHardwareBufferDescriptor"]
+        [::core::mem::align_of::<WGPUSharedTextureMemoryAHardwareBufferDescriptor>() - 8usize];
+    ["Offset of field: WGPUSharedTextureMemoryAHardwareBufferDescriptor::chain"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryAHardwareBufferDescriptor, chain) - 0usize];
+    ["Offset of field: WGPUSharedTextureMemoryAHardwareBufferDescriptor::handle"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryAHardwareBufferDescriptor,
+        handle
+    ) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedTextureMemoryD3D11BeginState {
+    pub chain: WGPUChainedStruct,
+    pub requiresEndAccessFence: WGPUBool,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedTextureMemoryD3D11BeginState"]
+        [::core::mem::size_of::<WGPUSharedTextureMemoryD3D11BeginState>() - 24usize];
+    ["Alignment of WGPUSharedTextureMemoryD3D11BeginState"]
+        [::core::mem::align_of::<WGPUSharedTextureMemoryD3D11BeginState>() - 8usize];
+    ["Offset of field: WGPUSharedTextureMemoryD3D11BeginState::chain"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryD3D11BeginState, chain) - 0usize];
+    ["Offset of field: WGPUSharedTextureMemoryD3D11BeginState::requiresEndAccessFence"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryD3D11BeginState,
+        requiresEndAccessFence
+    )
+        - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedTextureMemoryD3DSwapchainBeginState {
+    pub chain: WGPUChainedStruct,
+    pub isSwapchain: WGPUBool,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedTextureMemoryD3DSwapchainBeginState"]
+        [::core::mem::size_of::<WGPUSharedTextureMemoryD3DSwapchainBeginState>() - 24usize];
+    ["Alignment of WGPUSharedTextureMemoryD3DSwapchainBeginState"]
+        [::core::mem::align_of::<WGPUSharedTextureMemoryD3DSwapchainBeginState>() - 8usize];
+    ["Offset of field: WGPUSharedTextureMemoryD3DSwapchainBeginState::chain"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryD3DSwapchainBeginState, chain) - 0usize];
+    ["Offset of field: WGPUSharedTextureMemoryD3DSwapchainBeginState::isSwapchain"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryD3DSwapchainBeginState,
+        isSwapchain
+    ) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedTextureMemoryDmaBufPlane {
+    pub fd: ::core::ffi::c_int,
+    pub offset: u64,
+    pub stride: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedTextureMemoryDmaBufPlane"]
+        [::core::mem::size_of::<WGPUSharedTextureMemoryDmaBufPlane>() - 24usize];
+    ["Alignment of WGPUSharedTextureMemoryDmaBufPlane"]
+        [::core::mem::align_of::<WGPUSharedTextureMemoryDmaBufPlane>() - 8usize];
+    ["Offset of field: WGPUSharedTextureMemoryDmaBufPlane::fd"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryDmaBufPlane, fd) - 0usize];
+    ["Offset of field: WGPUSharedTextureMemoryDmaBufPlane::offset"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryDmaBufPlane, offset) - 8usize];
+    ["Offset of field: WGPUSharedTextureMemoryDmaBufPlane::stride"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryDmaBufPlane, stride) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedTextureMemoryDXGISharedHandleDescriptor {
+    pub chain: WGPUChainedStruct,
+    pub handle: *mut ::core::ffi::c_void,
+    pub useKeyedMutex: WGPUBool,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedTextureMemoryDXGISharedHandleDescriptor"]
+        [::core::mem::size_of::<WGPUSharedTextureMemoryDXGISharedHandleDescriptor>() - 32usize];
+    ["Alignment of WGPUSharedTextureMemoryDXGISharedHandleDescriptor"]
+        [::core::mem::align_of::<WGPUSharedTextureMemoryDXGISharedHandleDescriptor>() - 8usize];
+    ["Offset of field: WGPUSharedTextureMemoryDXGISharedHandleDescriptor::chain"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryDXGISharedHandleDescriptor,
+        chain
+    ) - 0usize];
+    ["Offset of field: WGPUSharedTextureMemoryDXGISharedHandleDescriptor::handle"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryDXGISharedHandleDescriptor,
+        handle
+    ) - 16usize];
+    ["Offset of field: WGPUSharedTextureMemoryDXGISharedHandleDescriptor::useKeyedMutex"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryDXGISharedHandleDescriptor,
+        useKeyedMutex
+    )
+        - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedTextureMemoryEGLImageDescriptor {
+    pub chain: WGPUChainedStruct,
+    pub image: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedTextureMemoryEGLImageDescriptor"]
+        [::core::mem::size_of::<WGPUSharedTextureMemoryEGLImageDescriptor>() - 24usize];
+    ["Alignment of WGPUSharedTextureMemoryEGLImageDescriptor"]
+        [::core::mem::align_of::<WGPUSharedTextureMemoryEGLImageDescriptor>() - 8usize];
+    ["Offset of field: WGPUSharedTextureMemoryEGLImageDescriptor::chain"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryEGLImageDescriptor, chain) - 0usize];
+    ["Offset of field: WGPUSharedTextureMemoryEGLImageDescriptor::image"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryEGLImageDescriptor, image) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedTextureMemoryIOSurfaceDescriptor {
+    pub chain: WGPUChainedStruct,
+    pub ioSurface: *mut ::core::ffi::c_void,
+    pub allowStorageBinding: WGPUBool,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedTextureMemoryIOSurfaceDescriptor"]
+        [::core::mem::size_of::<WGPUSharedTextureMemoryIOSurfaceDescriptor>() - 32usize];
+    ["Alignment of WGPUSharedTextureMemoryIOSurfaceDescriptor"]
+        [::core::mem::align_of::<WGPUSharedTextureMemoryIOSurfaceDescriptor>() - 8usize];
+    ["Offset of field: WGPUSharedTextureMemoryIOSurfaceDescriptor::chain"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryIOSurfaceDescriptor, chain) - 0usize];
+    ["Offset of field: WGPUSharedTextureMemoryIOSurfaceDescriptor::ioSurface"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryIOSurfaceDescriptor, ioSurface) - 16usize];
+    ["Offset of field: WGPUSharedTextureMemoryIOSurfaceDescriptor::allowStorageBinding"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryIOSurfaceDescriptor,
+        allowStorageBinding
+    )
+        - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedTextureMemoryOpaqueFDDescriptor {
+    pub chain: WGPUChainedStruct,
+    pub vkImageCreateInfo: *const ::core::ffi::c_void,
+    pub memoryFD: ::core::ffi::c_int,
+    pub memoryTypeIndex: u32,
+    pub allocationSize: u64,
+    pub dedicatedAllocation: WGPUBool,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedTextureMemoryOpaqueFDDescriptor"]
+        [::core::mem::size_of::<WGPUSharedTextureMemoryOpaqueFDDescriptor>() - 48usize];
+    ["Alignment of WGPUSharedTextureMemoryOpaqueFDDescriptor"]
+        [::core::mem::align_of::<WGPUSharedTextureMemoryOpaqueFDDescriptor>() - 8usize];
+    ["Offset of field: WGPUSharedTextureMemoryOpaqueFDDescriptor::chain"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryOpaqueFDDescriptor, chain) - 0usize];
+    ["Offset of field: WGPUSharedTextureMemoryOpaqueFDDescriptor::vkImageCreateInfo"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryOpaqueFDDescriptor,
+        vkImageCreateInfo
+    ) - 16usize];
+    ["Offset of field: WGPUSharedTextureMemoryOpaqueFDDescriptor::memoryFD"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryOpaqueFDDescriptor, memoryFD) - 24usize];
+    ["Offset of field: WGPUSharedTextureMemoryOpaqueFDDescriptor::memoryTypeIndex"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryOpaqueFDDescriptor,
+        memoryTypeIndex
+    ) - 28usize];
+    ["Offset of field: WGPUSharedTextureMemoryOpaqueFDDescriptor::allocationSize"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryOpaqueFDDescriptor,
+        allocationSize
+    ) - 32usize];
+    ["Offset of field: WGPUSharedTextureMemoryOpaqueFDDescriptor::dedicatedAllocation"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryOpaqueFDDescriptor,
+        dedicatedAllocation
+    )
+        - 40usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedTextureMemoryVkDedicatedAllocationDescriptor {
+    pub chain: WGPUChainedStruct,
+    pub dedicatedAllocation: WGPUBool,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedTextureMemoryVkDedicatedAllocationDescriptor"][::core::mem::size_of::<
+        WGPUSharedTextureMemoryVkDedicatedAllocationDescriptor,
+    >() - 24usize];
+    ["Alignment of WGPUSharedTextureMemoryVkDedicatedAllocationDescriptor"][::core::mem::align_of::<
+        WGPUSharedTextureMemoryVkDedicatedAllocationDescriptor,
+    >() - 8usize];
+    ["Offset of field: WGPUSharedTextureMemoryVkDedicatedAllocationDescriptor::chain"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryVkDedicatedAllocationDescriptor,
+        chain
+    ) - 0usize];
+    [
+        "Offset of field: WGPUSharedTextureMemoryVkDedicatedAllocationDescriptor::dedicatedAllocation",
+    ][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryVkDedicatedAllocationDescriptor,
+        dedicatedAllocation
+    ) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedTextureMemoryVkImageLayoutBeginState {
+    pub chain: WGPUChainedStruct,
+    pub oldLayout: i32,
+    pub newLayout: i32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedTextureMemoryVkImageLayoutBeginState"]
+        [::core::mem::size_of::<WGPUSharedTextureMemoryVkImageLayoutBeginState>() - 24usize];
+    ["Alignment of WGPUSharedTextureMemoryVkImageLayoutBeginState"]
+        [::core::mem::align_of::<WGPUSharedTextureMemoryVkImageLayoutBeginState>() - 8usize];
+    ["Offset of field: WGPUSharedTextureMemoryVkImageLayoutBeginState::chain"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryVkImageLayoutBeginState, chain) - 0usize];
+    ["Offset of field: WGPUSharedTextureMemoryVkImageLayoutBeginState::oldLayout"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryVkImageLayoutBeginState,
+        oldLayout
+    ) - 16usize];
+    ["Offset of field: WGPUSharedTextureMemoryVkImageLayoutBeginState::newLayout"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryVkImageLayoutBeginState,
+        newLayout
+    ) - 20usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedTextureMemoryVkImageLayoutEndState {
+    pub chain: WGPUChainedStruct,
+    pub oldLayout: i32,
+    pub newLayout: i32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedTextureMemoryVkImageLayoutEndState"]
+        [::core::mem::size_of::<WGPUSharedTextureMemoryVkImageLayoutEndState>() - 24usize];
+    ["Alignment of WGPUSharedTextureMemoryVkImageLayoutEndState"]
+        [::core::mem::align_of::<WGPUSharedTextureMemoryVkImageLayoutEndState>() - 8usize];
+    ["Offset of field: WGPUSharedTextureMemoryVkImageLayoutEndState::chain"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryVkImageLayoutEndState, chain) - 0usize];
+    ["Offset of field: WGPUSharedTextureMemoryVkImageLayoutEndState::oldLayout"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryVkImageLayoutEndState,
+        oldLayout
+    ) - 16usize];
+    ["Offset of field: WGPUSharedTextureMemoryVkImageLayoutEndState::newLayout"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryVkImageLayoutEndState,
+        newLayout
+    ) - 20usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedTextureMemoryZirconHandleDescriptor {
+    pub chain: WGPUChainedStruct,
+    pub memoryFD: u32,
+    pub allocationSize: u64,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedTextureMemoryZirconHandleDescriptor"]
+        [::core::mem::size_of::<WGPUSharedTextureMemoryZirconHandleDescriptor>() - 32usize];
+    ["Alignment of WGPUSharedTextureMemoryZirconHandleDescriptor"]
+        [::core::mem::align_of::<WGPUSharedTextureMemoryZirconHandleDescriptor>() - 8usize];
+    ["Offset of field: WGPUSharedTextureMemoryZirconHandleDescriptor::chain"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryZirconHandleDescriptor, chain) - 0usize];
+    ["Offset of field: WGPUSharedTextureMemoryZirconHandleDescriptor::memoryFD"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryZirconHandleDescriptor,
+        memoryFD
+    ) - 16usize];
+    ["Offset of field: WGPUSharedTextureMemoryZirconHandleDescriptor::allocationSize"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryZirconHandleDescriptor,
+        allocationSize
+    ) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUStaticSamplerBindingLayout {
+    pub chain: WGPUChainedStruct,
+    pub sampler: WGPUSampler,
+    pub sampledTextureBinding: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUStaticSamplerBindingLayout"]
+        [::core::mem::size_of::<WGPUStaticSamplerBindingLayout>() - 32usize];
+    ["Alignment of WGPUStaticSamplerBindingLayout"]
+        [::core::mem::align_of::<WGPUStaticSamplerBindingLayout>() - 8usize];
+    ["Offset of field: WGPUStaticSamplerBindingLayout::chain"]
+        [::core::mem::offset_of!(WGPUStaticSamplerBindingLayout, chain) - 0usize];
+    ["Offset of field: WGPUStaticSamplerBindingLayout::sampler"]
+        [::core::mem::offset_of!(WGPUStaticSamplerBindingLayout, sampler) - 16usize];
+    ["Offset of field: WGPUStaticSamplerBindingLayout::sampledTextureBinding"]
+        [::core::mem::offset_of!(WGPUStaticSamplerBindingLayout, sampledTextureBinding) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUStencilFaceState {
+    pub compare: WGPUCompareFunction,
+    pub failOp: WGPUStencilOperation,
+    pub depthFailOp: WGPUStencilOperation,
+    pub passOp: WGPUStencilOperation,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUStencilFaceState"][::core::mem::size_of::<WGPUStencilFaceState>() - 16usize];
+    ["Alignment of WGPUStencilFaceState"][::core::mem::align_of::<WGPUStencilFaceState>() - 4usize];
+    ["Offset of field: WGPUStencilFaceState::compare"]
+        [::core::mem::offset_of!(WGPUStencilFaceState, compare) - 0usize];
+    ["Offset of field: WGPUStencilFaceState::failOp"]
+        [::core::mem::offset_of!(WGPUStencilFaceState, failOp) - 4usize];
+    ["Offset of field: WGPUStencilFaceState::depthFailOp"]
+        [::core::mem::offset_of!(WGPUStencilFaceState, depthFailOp) - 8usize];
+    ["Offset of field: WGPUStencilFaceState::passOp"]
+        [::core::mem::offset_of!(WGPUStencilFaceState, passOp) - 12usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUStorageTextureBindingLayout {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub access: WGPUStorageTextureAccess,
+    pub format: WGPUTextureFormat,
+    pub viewDimension: WGPUTextureViewDimension,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUStorageTextureBindingLayout"]
+        [::core::mem::size_of::<WGPUStorageTextureBindingLayout>() - 24usize];
+    ["Alignment of WGPUStorageTextureBindingLayout"]
+        [::core::mem::align_of::<WGPUStorageTextureBindingLayout>() - 8usize];
+    ["Offset of field: WGPUStorageTextureBindingLayout::nextInChain"]
+        [::core::mem::offset_of!(WGPUStorageTextureBindingLayout, nextInChain) - 0usize];
+    ["Offset of field: WGPUStorageTextureBindingLayout::access"]
+        [::core::mem::offset_of!(WGPUStorageTextureBindingLayout, access) - 8usize];
+    ["Offset of field: WGPUStorageTextureBindingLayout::format"]
+        [::core::mem::offset_of!(WGPUStorageTextureBindingLayout, format) - 12usize];
+    ["Offset of field: WGPUStorageTextureBindingLayout::viewDimension"]
+        [::core::mem::offset_of!(WGPUStorageTextureBindingLayout, viewDimension) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSubgroupMatrixConfig {
+    pub componentType: WGPUSubgroupMatrixComponentType,
+    pub resultComponentType: WGPUSubgroupMatrixComponentType,
+    pub M: u32,
+    pub N: u32,
+    pub K: u32,
+    pub minSubgroupSize: u32,
+    pub maxSubgroupSize: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSubgroupMatrixConfig"]
+        [::core::mem::size_of::<WGPUSubgroupMatrixConfig>() - 28usize];
+    ["Alignment of WGPUSubgroupMatrixConfig"]
+        [::core::mem::align_of::<WGPUSubgroupMatrixConfig>() - 4usize];
+    ["Offset of field: WGPUSubgroupMatrixConfig::componentType"]
+        [::core::mem::offset_of!(WGPUSubgroupMatrixConfig, componentType) - 0usize];
+    ["Offset of field: WGPUSubgroupMatrixConfig::resultComponentType"]
+        [::core::mem::offset_of!(WGPUSubgroupMatrixConfig, resultComponentType) - 4usize];
+    ["Offset of field: WGPUSubgroupMatrixConfig::M"]
+        [::core::mem::offset_of!(WGPUSubgroupMatrixConfig, M) - 8usize];
+    ["Offset of field: WGPUSubgroupMatrixConfig::N"]
+        [::core::mem::offset_of!(WGPUSubgroupMatrixConfig, N) - 12usize];
+    ["Offset of field: WGPUSubgroupMatrixConfig::K"]
+        [::core::mem::offset_of!(WGPUSubgroupMatrixConfig, K) - 16usize];
+    ["Offset of field: WGPUSubgroupMatrixConfig::minSubgroupSize"]
+        [::core::mem::offset_of!(WGPUSubgroupMatrixConfig, minSubgroupSize) - 20usize];
+    ["Offset of field: WGPUSubgroupMatrixConfig::maxSubgroupSize"]
+        [::core::mem::offset_of!(WGPUSubgroupMatrixConfig, maxSubgroupSize) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSupportedFeatures {
+    pub featureCount: usize,
+    pub features: *const WGPUFeatureName,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSupportedFeatures"][::core::mem::size_of::<WGPUSupportedFeatures>() - 16usize];
+    ["Alignment of WGPUSupportedFeatures"]
+        [::core::mem::align_of::<WGPUSupportedFeatures>() - 8usize];
+    ["Offset of field: WGPUSupportedFeatures::featureCount"]
+        [::core::mem::offset_of!(WGPUSupportedFeatures, featureCount) - 0usize];
+    ["Offset of field: WGPUSupportedFeatures::features"]
+        [::core::mem::offset_of!(WGPUSupportedFeatures, features) - 8usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSupportedInstanceFeatures {
+    pub featureCount: usize,
+    pub features: *const WGPUInstanceFeatureName,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSupportedInstanceFeatures"]
+        [::core::mem::size_of::<WGPUSupportedInstanceFeatures>() - 16usize];
+    ["Alignment of WGPUSupportedInstanceFeatures"]
+        [::core::mem::align_of::<WGPUSupportedInstanceFeatures>() - 8usize];
+    ["Offset of field: WGPUSupportedInstanceFeatures::featureCount"]
+        [::core::mem::offset_of!(WGPUSupportedInstanceFeatures, featureCount) - 0usize];
+    ["Offset of field: WGPUSupportedInstanceFeatures::features"]
+        [::core::mem::offset_of!(WGPUSupportedInstanceFeatures, features) - 8usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSupportedWGSLLanguageFeatures {
+    pub featureCount: usize,
+    pub features: *const WGPUWGSLLanguageFeatureName,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSupportedWGSLLanguageFeatures"]
+        [::core::mem::size_of::<WGPUSupportedWGSLLanguageFeatures>() - 16usize];
+    ["Alignment of WGPUSupportedWGSLLanguageFeatures"]
+        [::core::mem::align_of::<WGPUSupportedWGSLLanguageFeatures>() - 8usize];
+    ["Offset of field: WGPUSupportedWGSLLanguageFeatures::featureCount"]
+        [::core::mem::offset_of!(WGPUSupportedWGSLLanguageFeatures, featureCount) - 0usize];
+    ["Offset of field: WGPUSupportedWGSLLanguageFeatures::features"]
+        [::core::mem::offset_of!(WGPUSupportedWGSLLanguageFeatures, features) - 8usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSurfaceCapabilities {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub usages: WGPUTextureUsage,
+    pub formatCount: usize,
+    pub formats: *const WGPUTextureFormat,
+    pub presentModeCount: usize,
+    pub presentModes: *const WGPUPresentMode,
+    pub alphaModeCount: usize,
+    pub alphaModes: *const WGPUCompositeAlphaMode,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSurfaceCapabilities"]
+        [::core::mem::size_of::<WGPUSurfaceCapabilities>() - 64usize];
+    ["Alignment of WGPUSurfaceCapabilities"]
+        [::core::mem::align_of::<WGPUSurfaceCapabilities>() - 8usize];
+    ["Offset of field: WGPUSurfaceCapabilities::nextInChain"]
+        [::core::mem::offset_of!(WGPUSurfaceCapabilities, nextInChain) - 0usize];
+    ["Offset of field: WGPUSurfaceCapabilities::usages"]
+        [::core::mem::offset_of!(WGPUSurfaceCapabilities, usages) - 8usize];
+    ["Offset of field: WGPUSurfaceCapabilities::formatCount"]
+        [::core::mem::offset_of!(WGPUSurfaceCapabilities, formatCount) - 16usize];
+    ["Offset of field: WGPUSurfaceCapabilities::formats"]
+        [::core::mem::offset_of!(WGPUSurfaceCapabilities, formats) - 24usize];
+    ["Offset of field: WGPUSurfaceCapabilities::presentModeCount"]
+        [::core::mem::offset_of!(WGPUSurfaceCapabilities, presentModeCount) - 32usize];
+    ["Offset of field: WGPUSurfaceCapabilities::presentModes"]
+        [::core::mem::offset_of!(WGPUSurfaceCapabilities, presentModes) - 40usize];
+    ["Offset of field: WGPUSurfaceCapabilities::alphaModeCount"]
+        [::core::mem::offset_of!(WGPUSurfaceCapabilities, alphaModeCount) - 48usize];
+    ["Offset of field: WGPUSurfaceCapabilities::alphaModes"]
+        [::core::mem::offset_of!(WGPUSurfaceCapabilities, alphaModes) - 56usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSurfaceColorManagement {
+    pub chain: WGPUChainedStruct,
+    pub colorSpace: WGPUPredefinedColorSpace,
+    pub toneMappingMode: WGPUToneMappingMode,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSurfaceColorManagement"]
+        [::core::mem::size_of::<WGPUSurfaceColorManagement>() - 24usize];
+    ["Alignment of WGPUSurfaceColorManagement"]
+        [::core::mem::align_of::<WGPUSurfaceColorManagement>() - 8usize];
+    ["Offset of field: WGPUSurfaceColorManagement::chain"]
+        [::core::mem::offset_of!(WGPUSurfaceColorManagement, chain) - 0usize];
+    ["Offset of field: WGPUSurfaceColorManagement::colorSpace"]
+        [::core::mem::offset_of!(WGPUSurfaceColorManagement, colorSpace) - 16usize];
+    ["Offset of field: WGPUSurfaceColorManagement::toneMappingMode"]
+        [::core::mem::offset_of!(WGPUSurfaceColorManagement, toneMappingMode) - 20usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSurfaceConfiguration {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub device: WGPUDevice,
+    pub format: WGPUTextureFormat,
+    pub usage: WGPUTextureUsage,
+    pub width: u32,
+    pub height: u32,
+    pub viewFormatCount: usize,
+    pub viewFormats: *const WGPUTextureFormat,
+    pub alphaMode: WGPUCompositeAlphaMode,
+    pub presentMode: WGPUPresentMode,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSurfaceConfiguration"]
+        [::core::mem::size_of::<WGPUSurfaceConfiguration>() - 64usize];
+    ["Alignment of WGPUSurfaceConfiguration"]
+        [::core::mem::align_of::<WGPUSurfaceConfiguration>() - 8usize];
+    ["Offset of field: WGPUSurfaceConfiguration::nextInChain"]
+        [::core::mem::offset_of!(WGPUSurfaceConfiguration, nextInChain) - 0usize];
+    ["Offset of field: WGPUSurfaceConfiguration::device"]
+        [::core::mem::offset_of!(WGPUSurfaceConfiguration, device) - 8usize];
+    ["Offset of field: WGPUSurfaceConfiguration::format"]
+        [::core::mem::offset_of!(WGPUSurfaceConfiguration, format) - 16usize];
+    ["Offset of field: WGPUSurfaceConfiguration::usage"]
+        [::core::mem::offset_of!(WGPUSurfaceConfiguration, usage) - 24usize];
+    ["Offset of field: WGPUSurfaceConfiguration::width"]
+        [::core::mem::offset_of!(WGPUSurfaceConfiguration, width) - 32usize];
+    ["Offset of field: WGPUSurfaceConfiguration::height"]
+        [::core::mem::offset_of!(WGPUSurfaceConfiguration, height) - 36usize];
+    ["Offset of field: WGPUSurfaceConfiguration::viewFormatCount"]
+        [::core::mem::offset_of!(WGPUSurfaceConfiguration, viewFormatCount) - 40usize];
+    ["Offset of field: WGPUSurfaceConfiguration::viewFormats"]
+        [::core::mem::offset_of!(WGPUSurfaceConfiguration, viewFormats) - 48usize];
+    ["Offset of field: WGPUSurfaceConfiguration::alphaMode"]
+        [::core::mem::offset_of!(WGPUSurfaceConfiguration, alphaMode) - 56usize];
+    ["Offset of field: WGPUSurfaceConfiguration::presentMode"]
+        [::core::mem::offset_of!(WGPUSurfaceConfiguration, presentMode) - 60usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSurfaceDescriptorFromWindowsCoreWindow {
+    pub chain: WGPUChainedStruct,
+    pub coreWindow: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSurfaceDescriptorFromWindowsCoreWindow"]
+        [::core::mem::size_of::<WGPUSurfaceDescriptorFromWindowsCoreWindow>() - 24usize];
+    ["Alignment of WGPUSurfaceDescriptorFromWindowsCoreWindow"]
+        [::core::mem::align_of::<WGPUSurfaceDescriptorFromWindowsCoreWindow>() - 8usize];
+    ["Offset of field: WGPUSurfaceDescriptorFromWindowsCoreWindow::chain"]
+        [::core::mem::offset_of!(WGPUSurfaceDescriptorFromWindowsCoreWindow, chain) - 0usize];
+    ["Offset of field: WGPUSurfaceDescriptorFromWindowsCoreWindow::coreWindow"]
+        [::core::mem::offset_of!(WGPUSurfaceDescriptorFromWindowsCoreWindow, coreWindow) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSurfaceDescriptorFromWindowsUWPSwapChainPanel {
+    pub chain: WGPUChainedStruct,
+    pub swapChainPanel: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSurfaceDescriptorFromWindowsUWPSwapChainPanel"]
+        [::core::mem::size_of::<WGPUSurfaceDescriptorFromWindowsUWPSwapChainPanel>() - 24usize];
+    ["Alignment of WGPUSurfaceDescriptorFromWindowsUWPSwapChainPanel"]
+        [::core::mem::align_of::<WGPUSurfaceDescriptorFromWindowsUWPSwapChainPanel>() - 8usize];
+    ["Offset of field: WGPUSurfaceDescriptorFromWindowsUWPSwapChainPanel::chain"][::core::mem::offset_of!(
+        WGPUSurfaceDescriptorFromWindowsUWPSwapChainPanel,
+        chain
+    ) - 0usize];
+    ["Offset of field: WGPUSurfaceDescriptorFromWindowsUWPSwapChainPanel::swapChainPanel"][::core::mem::offset_of!(
+        WGPUSurfaceDescriptorFromWindowsUWPSwapChainPanel,
+        swapChainPanel
+    )
+        - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSurfaceDescriptorFromWindowsWinUISwapChainPanel {
+    pub chain: WGPUChainedStruct,
+    pub swapChainPanel: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSurfaceDescriptorFromWindowsWinUISwapChainPanel"]
+        [::core::mem::size_of::<WGPUSurfaceDescriptorFromWindowsWinUISwapChainPanel>() - 24usize];
+    ["Alignment of WGPUSurfaceDescriptorFromWindowsWinUISwapChainPanel"]
+        [::core::mem::align_of::<WGPUSurfaceDescriptorFromWindowsWinUISwapChainPanel>() - 8usize];
+    ["Offset of field: WGPUSurfaceDescriptorFromWindowsWinUISwapChainPanel::chain"][::core::mem::offset_of!(
+        WGPUSurfaceDescriptorFromWindowsWinUISwapChainPanel,
+        chain
+    ) - 0usize];
+    ["Offset of field: WGPUSurfaceDescriptorFromWindowsWinUISwapChainPanel::swapChainPanel"][::core::mem::offset_of!(
+        WGPUSurfaceDescriptorFromWindowsWinUISwapChainPanel,
+        swapChainPanel
+    )
+        - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSurfaceSourceAndroidNativeWindow {
+    pub chain: WGPUChainedStruct,
+    pub window: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSurfaceSourceAndroidNativeWindow"]
+        [::core::mem::size_of::<WGPUSurfaceSourceAndroidNativeWindow>() - 24usize];
+    ["Alignment of WGPUSurfaceSourceAndroidNativeWindow"]
+        [::core::mem::align_of::<WGPUSurfaceSourceAndroidNativeWindow>() - 8usize];
+    ["Offset of field: WGPUSurfaceSourceAndroidNativeWindow::chain"]
+        [::core::mem::offset_of!(WGPUSurfaceSourceAndroidNativeWindow, chain) - 0usize];
+    ["Offset of field: WGPUSurfaceSourceAndroidNativeWindow::window"]
+        [::core::mem::offset_of!(WGPUSurfaceSourceAndroidNativeWindow, window) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSurfaceSourceMetalLayer {
+    pub chain: WGPUChainedStruct,
+    pub layer: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSurfaceSourceMetalLayer"]
+        [::core::mem::size_of::<WGPUSurfaceSourceMetalLayer>() - 24usize];
+    ["Alignment of WGPUSurfaceSourceMetalLayer"]
+        [::core::mem::align_of::<WGPUSurfaceSourceMetalLayer>() - 8usize];
+    ["Offset of field: WGPUSurfaceSourceMetalLayer::chain"]
+        [::core::mem::offset_of!(WGPUSurfaceSourceMetalLayer, chain) - 0usize];
+    ["Offset of field: WGPUSurfaceSourceMetalLayer::layer"]
+        [::core::mem::offset_of!(WGPUSurfaceSourceMetalLayer, layer) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSurfaceSourceWaylandSurface {
+    pub chain: WGPUChainedStruct,
+    pub display: *mut ::core::ffi::c_void,
+    pub surface: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSurfaceSourceWaylandSurface"]
+        [::core::mem::size_of::<WGPUSurfaceSourceWaylandSurface>() - 32usize];
+    ["Alignment of WGPUSurfaceSourceWaylandSurface"]
+        [::core::mem::align_of::<WGPUSurfaceSourceWaylandSurface>() - 8usize];
+    ["Offset of field: WGPUSurfaceSourceWaylandSurface::chain"]
+        [::core::mem::offset_of!(WGPUSurfaceSourceWaylandSurface, chain) - 0usize];
+    ["Offset of field: WGPUSurfaceSourceWaylandSurface::display"]
+        [::core::mem::offset_of!(WGPUSurfaceSourceWaylandSurface, display) - 16usize];
+    ["Offset of field: WGPUSurfaceSourceWaylandSurface::surface"]
+        [::core::mem::offset_of!(WGPUSurfaceSourceWaylandSurface, surface) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSurfaceSourceWindowsHWND {
+    pub chain: WGPUChainedStruct,
+    pub hinstance: *mut ::core::ffi::c_void,
+    pub hwnd: *mut ::core::ffi::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSurfaceSourceWindowsHWND"]
+        [::core::mem::size_of::<WGPUSurfaceSourceWindowsHWND>() - 32usize];
+    ["Alignment of WGPUSurfaceSourceWindowsHWND"]
+        [::core::mem::align_of::<WGPUSurfaceSourceWindowsHWND>() - 8usize];
+    ["Offset of field: WGPUSurfaceSourceWindowsHWND::chain"]
+        [::core::mem::offset_of!(WGPUSurfaceSourceWindowsHWND, chain) - 0usize];
+    ["Offset of field: WGPUSurfaceSourceWindowsHWND::hinstance"]
+        [::core::mem::offset_of!(WGPUSurfaceSourceWindowsHWND, hinstance) - 16usize];
+    ["Offset of field: WGPUSurfaceSourceWindowsHWND::hwnd"]
+        [::core::mem::offset_of!(WGPUSurfaceSourceWindowsHWND, hwnd) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSurfaceSourceXCBWindow {
+    pub chain: WGPUChainedStruct,
+    pub connection: *mut ::core::ffi::c_void,
+    pub window: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSurfaceSourceXCBWindow"]
+        [::core::mem::size_of::<WGPUSurfaceSourceXCBWindow>() - 32usize];
+    ["Alignment of WGPUSurfaceSourceXCBWindow"]
+        [::core::mem::align_of::<WGPUSurfaceSourceXCBWindow>() - 8usize];
+    ["Offset of field: WGPUSurfaceSourceXCBWindow::chain"]
+        [::core::mem::offset_of!(WGPUSurfaceSourceXCBWindow, chain) - 0usize];
+    ["Offset of field: WGPUSurfaceSourceXCBWindow::connection"]
+        [::core::mem::offset_of!(WGPUSurfaceSourceXCBWindow, connection) - 16usize];
+    ["Offset of field: WGPUSurfaceSourceXCBWindow::window"]
+        [::core::mem::offset_of!(WGPUSurfaceSourceXCBWindow, window) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSurfaceSourceXlibWindow {
+    pub chain: WGPUChainedStruct,
+    pub display: *mut ::core::ffi::c_void,
+    pub window: u64,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSurfaceSourceXlibWindow"]
+        [::core::mem::size_of::<WGPUSurfaceSourceXlibWindow>() - 32usize];
+    ["Alignment of WGPUSurfaceSourceXlibWindow"]
+        [::core::mem::align_of::<WGPUSurfaceSourceXlibWindow>() - 8usize];
+    ["Offset of field: WGPUSurfaceSourceXlibWindow::chain"]
+        [::core::mem::offset_of!(WGPUSurfaceSourceXlibWindow, chain) - 0usize];
+    ["Offset of field: WGPUSurfaceSourceXlibWindow::display"]
+        [::core::mem::offset_of!(WGPUSurfaceSourceXlibWindow, display) - 16usize];
+    ["Offset of field: WGPUSurfaceSourceXlibWindow::window"]
+        [::core::mem::offset_of!(WGPUSurfaceSourceXlibWindow, window) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSurfaceTexture {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub texture: WGPUTexture,
+    pub status: WGPUSurfaceGetCurrentTextureStatus,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSurfaceTexture"][::core::mem::size_of::<WGPUSurfaceTexture>() - 24usize];
+    ["Alignment of WGPUSurfaceTexture"][::core::mem::align_of::<WGPUSurfaceTexture>() - 8usize];
+    ["Offset of field: WGPUSurfaceTexture::nextInChain"]
+        [::core::mem::offset_of!(WGPUSurfaceTexture, nextInChain) - 0usize];
+    ["Offset of field: WGPUSurfaceTexture::texture"]
+        [::core::mem::offset_of!(WGPUSurfaceTexture, texture) - 8usize];
+    ["Offset of field: WGPUSurfaceTexture::status"]
+        [::core::mem::offset_of!(WGPUSurfaceTexture, status) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUTexelBufferBindingEntry {
+    pub chain: WGPUChainedStruct,
+    pub texelBufferView: WGPUTexelBufferView,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUTexelBufferBindingEntry"]
+        [::core::mem::size_of::<WGPUTexelBufferBindingEntry>() - 24usize];
+    ["Alignment of WGPUTexelBufferBindingEntry"]
+        [::core::mem::align_of::<WGPUTexelBufferBindingEntry>() - 8usize];
+    ["Offset of field: WGPUTexelBufferBindingEntry::chain"]
+        [::core::mem::offset_of!(WGPUTexelBufferBindingEntry, chain) - 0usize];
+    ["Offset of field: WGPUTexelBufferBindingEntry::texelBufferView"]
+        [::core::mem::offset_of!(WGPUTexelBufferBindingEntry, texelBufferView) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUTexelBufferBindingLayout {
+    pub chain: WGPUChainedStruct,
+    pub access: WGPUTexelBufferAccess,
+    pub format: WGPUTextureFormat,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUTexelBufferBindingLayout"]
+        [::core::mem::size_of::<WGPUTexelBufferBindingLayout>() - 24usize];
+    ["Alignment of WGPUTexelBufferBindingLayout"]
+        [::core::mem::align_of::<WGPUTexelBufferBindingLayout>() - 8usize];
+    ["Offset of field: WGPUTexelBufferBindingLayout::chain"]
+        [::core::mem::offset_of!(WGPUTexelBufferBindingLayout, chain) - 0usize];
+    ["Offset of field: WGPUTexelBufferBindingLayout::access"]
+        [::core::mem::offset_of!(WGPUTexelBufferBindingLayout, access) - 16usize];
+    ["Offset of field: WGPUTexelBufferBindingLayout::format"]
+        [::core::mem::offset_of!(WGPUTexelBufferBindingLayout, format) - 20usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUTexelBufferViewDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub label: WGPUStringView,
+    pub format: WGPUTextureFormat,
+    pub offset: u64,
+    pub size: u64,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUTexelBufferViewDescriptor"]
+        [::core::mem::size_of::<WGPUTexelBufferViewDescriptor>() - 48usize];
+    ["Alignment of WGPUTexelBufferViewDescriptor"]
+        [::core::mem::align_of::<WGPUTexelBufferViewDescriptor>() - 8usize];
+    ["Offset of field: WGPUTexelBufferViewDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPUTexelBufferViewDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPUTexelBufferViewDescriptor::label"]
+        [::core::mem::offset_of!(WGPUTexelBufferViewDescriptor, label) - 8usize];
+    ["Offset of field: WGPUTexelBufferViewDescriptor::format"]
+        [::core::mem::offset_of!(WGPUTexelBufferViewDescriptor, format) - 24usize];
+    ["Offset of field: WGPUTexelBufferViewDescriptor::offset"]
+        [::core::mem::offset_of!(WGPUTexelBufferViewDescriptor, offset) - 32usize];
+    ["Offset of field: WGPUTexelBufferViewDescriptor::size"]
+        [::core::mem::offset_of!(WGPUTexelBufferViewDescriptor, size) - 40usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUTexelCopyBufferLayout {
+    pub offset: u64,
+    pub bytesPerRow: u32,
+    pub rowsPerImage: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUTexelCopyBufferLayout"]
+        [::core::mem::size_of::<WGPUTexelCopyBufferLayout>() - 16usize];
+    ["Alignment of WGPUTexelCopyBufferLayout"]
+        [::core::mem::align_of::<WGPUTexelCopyBufferLayout>() - 8usize];
+    ["Offset of field: WGPUTexelCopyBufferLayout::offset"]
+        [::core::mem::offset_of!(WGPUTexelCopyBufferLayout, offset) - 0usize];
+    ["Offset of field: WGPUTexelCopyBufferLayout::bytesPerRow"]
+        [::core::mem::offset_of!(WGPUTexelCopyBufferLayout, bytesPerRow) - 8usize];
+    ["Offset of field: WGPUTexelCopyBufferLayout::rowsPerImage"]
+        [::core::mem::offset_of!(WGPUTexelCopyBufferLayout, rowsPerImage) - 12usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUTextureBindingLayout {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub sampleType: WGPUTextureSampleType,
+    pub viewDimension: WGPUTextureViewDimension,
+    pub multisampled: WGPUBool,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUTextureBindingLayout"]
+        [::core::mem::size_of::<WGPUTextureBindingLayout>() - 24usize];
+    ["Alignment of WGPUTextureBindingLayout"]
+        [::core::mem::align_of::<WGPUTextureBindingLayout>() - 8usize];
+    ["Offset of field: WGPUTextureBindingLayout::nextInChain"]
+        [::core::mem::offset_of!(WGPUTextureBindingLayout, nextInChain) - 0usize];
+    ["Offset of field: WGPUTextureBindingLayout::sampleType"]
+        [::core::mem::offset_of!(WGPUTextureBindingLayout, sampleType) - 8usize];
+    ["Offset of field: WGPUTextureBindingLayout::viewDimension"]
+        [::core::mem::offset_of!(WGPUTextureBindingLayout, viewDimension) - 12usize];
+    ["Offset of field: WGPUTextureBindingLayout::multisampled"]
+        [::core::mem::offset_of!(WGPUTextureBindingLayout, multisampled) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUTextureBindingViewDimension {
+    pub chain: WGPUChainedStruct,
+    pub textureBindingViewDimension: WGPUTextureViewDimension,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUTextureBindingViewDimension"]
+        [::core::mem::size_of::<WGPUTextureBindingViewDimension>() - 24usize];
+    ["Alignment of WGPUTextureBindingViewDimension"]
+        [::core::mem::align_of::<WGPUTextureBindingViewDimension>() - 8usize];
+    ["Offset of field: WGPUTextureBindingViewDimension::chain"]
+        [::core::mem::offset_of!(WGPUTextureBindingViewDimension, chain) - 0usize];
+    ["Offset of field: WGPUTextureBindingViewDimension::textureBindingViewDimension"][::core::mem::offset_of!(
+        WGPUTextureBindingViewDimension,
+        textureBindingViewDimension
+    ) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUTextureComponentSwizzle {
+    pub r: WGPUComponentSwizzle,
+    pub g: WGPUComponentSwizzle,
+    pub b: WGPUComponentSwizzle,
+    pub a: WGPUComponentSwizzle,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUTextureComponentSwizzle"]
+        [::core::mem::size_of::<WGPUTextureComponentSwizzle>() - 16usize];
+    ["Alignment of WGPUTextureComponentSwizzle"]
+        [::core::mem::align_of::<WGPUTextureComponentSwizzle>() - 4usize];
+    ["Offset of field: WGPUTextureComponentSwizzle::r"]
+        [::core::mem::offset_of!(WGPUTextureComponentSwizzle, r) - 0usize];
+    ["Offset of field: WGPUTextureComponentSwizzle::g"]
+        [::core::mem::offset_of!(WGPUTextureComponentSwizzle, g) - 4usize];
+    ["Offset of field: WGPUTextureComponentSwizzle::b"]
+        [::core::mem::offset_of!(WGPUTextureComponentSwizzle, b) - 8usize];
+    ["Offset of field: WGPUTextureComponentSwizzle::a"]
+        [::core::mem::offset_of!(WGPUTextureComponentSwizzle, a) - 12usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUVertexAttribute {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub format: WGPUVertexFormat,
+    pub offset: u64,
+    pub shaderLocation: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUVertexAttribute"][::core::mem::size_of::<WGPUVertexAttribute>() - 32usize];
+    ["Alignment of WGPUVertexAttribute"][::core::mem::align_of::<WGPUVertexAttribute>() - 8usize];
+    ["Offset of field: WGPUVertexAttribute::nextInChain"]
+        [::core::mem::offset_of!(WGPUVertexAttribute, nextInChain) - 0usize];
+    ["Offset of field: WGPUVertexAttribute::format"]
+        [::core::mem::offset_of!(WGPUVertexAttribute, format) - 8usize];
+    ["Offset of field: WGPUVertexAttribute::offset"]
+        [::core::mem::offset_of!(WGPUVertexAttribute, offset) - 16usize];
+    ["Offset of field: WGPUVertexAttribute::shaderLocation"]
+        [::core::mem::offset_of!(WGPUVertexAttribute, shaderLocation) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUYCbCrVkDescriptor {
+    pub chain: WGPUChainedStruct,
+    pub vkFormat: u32,
+    pub vkYCbCrModel: u32,
+    pub vkYCbCrRange: u32,
+    pub vkComponentSwizzleRed: u32,
+    pub vkComponentSwizzleGreen: u32,
+    pub vkComponentSwizzleBlue: u32,
+    pub vkComponentSwizzleAlpha: u32,
+    pub vkXChromaOffset: u32,
+    pub vkYChromaOffset: u32,
+    pub vkChromaFilter: WGPUFilterMode,
+    pub forceExplicitReconstruction: WGPUBool,
+    pub externalFormat: u64,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUYCbCrVkDescriptor"][::core::mem::size_of::<WGPUYCbCrVkDescriptor>() - 72usize];
+    ["Alignment of WGPUYCbCrVkDescriptor"]
+        [::core::mem::align_of::<WGPUYCbCrVkDescriptor>() - 8usize];
+    ["Offset of field: WGPUYCbCrVkDescriptor::chain"]
+        [::core::mem::offset_of!(WGPUYCbCrVkDescriptor, chain) - 0usize];
+    ["Offset of field: WGPUYCbCrVkDescriptor::vkFormat"]
+        [::core::mem::offset_of!(WGPUYCbCrVkDescriptor, vkFormat) - 16usize];
+    ["Offset of field: WGPUYCbCrVkDescriptor::vkYCbCrModel"]
+        [::core::mem::offset_of!(WGPUYCbCrVkDescriptor, vkYCbCrModel) - 20usize];
+    ["Offset of field: WGPUYCbCrVkDescriptor::vkYCbCrRange"]
+        [::core::mem::offset_of!(WGPUYCbCrVkDescriptor, vkYCbCrRange) - 24usize];
+    ["Offset of field: WGPUYCbCrVkDescriptor::vkComponentSwizzleRed"]
+        [::core::mem::offset_of!(WGPUYCbCrVkDescriptor, vkComponentSwizzleRed) - 28usize];
+    ["Offset of field: WGPUYCbCrVkDescriptor::vkComponentSwizzleGreen"]
+        [::core::mem::offset_of!(WGPUYCbCrVkDescriptor, vkComponentSwizzleGreen) - 32usize];
+    ["Offset of field: WGPUYCbCrVkDescriptor::vkComponentSwizzleBlue"]
+        [::core::mem::offset_of!(WGPUYCbCrVkDescriptor, vkComponentSwizzleBlue) - 36usize];
+    ["Offset of field: WGPUYCbCrVkDescriptor::vkComponentSwizzleAlpha"]
+        [::core::mem::offset_of!(WGPUYCbCrVkDescriptor, vkComponentSwizzleAlpha) - 40usize];
+    ["Offset of field: WGPUYCbCrVkDescriptor::vkXChromaOffset"]
+        [::core::mem::offset_of!(WGPUYCbCrVkDescriptor, vkXChromaOffset) - 44usize];
+    ["Offset of field: WGPUYCbCrVkDescriptor::vkYChromaOffset"]
+        [::core::mem::offset_of!(WGPUYCbCrVkDescriptor, vkYChromaOffset) - 48usize];
+    ["Offset of field: WGPUYCbCrVkDescriptor::vkChromaFilter"]
+        [::core::mem::offset_of!(WGPUYCbCrVkDescriptor, vkChromaFilter) - 52usize];
+    ["Offset of field: WGPUYCbCrVkDescriptor::forceExplicitReconstruction"]
+        [::core::mem::offset_of!(WGPUYCbCrVkDescriptor, forceExplicitReconstruction) - 56usize];
+    ["Offset of field: WGPUYCbCrVkDescriptor::externalFormat"]
+        [::core::mem::offset_of!(WGPUYCbCrVkDescriptor, externalFormat) - 64usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUAdapterPropertiesMemoryHeaps {
+    pub chain: WGPUChainedStruct,
+    pub heapCount: usize,
+    pub heapInfo: *const WGPUMemoryHeapInfo,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUAdapterPropertiesMemoryHeaps"]
+        [::core::mem::size_of::<WGPUAdapterPropertiesMemoryHeaps>() - 32usize];
+    ["Alignment of WGPUAdapterPropertiesMemoryHeaps"]
+        [::core::mem::align_of::<WGPUAdapterPropertiesMemoryHeaps>() - 8usize];
+    ["Offset of field: WGPUAdapterPropertiesMemoryHeaps::chain"]
+        [::core::mem::offset_of!(WGPUAdapterPropertiesMemoryHeaps, chain) - 0usize];
+    ["Offset of field: WGPUAdapterPropertiesMemoryHeaps::heapCount"]
+        [::core::mem::offset_of!(WGPUAdapterPropertiesMemoryHeaps, heapCount) - 16usize];
+    ["Offset of field: WGPUAdapterPropertiesMemoryHeaps::heapInfo"]
+        [::core::mem::offset_of!(WGPUAdapterPropertiesMemoryHeaps, heapInfo) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUAdapterPropertiesSubgroupMatrixConfigs {
+    pub chain: WGPUChainedStruct,
+    pub configCount: usize,
+    pub configs: *const WGPUSubgroupMatrixConfig,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUAdapterPropertiesSubgroupMatrixConfigs"]
+        [::core::mem::size_of::<WGPUAdapterPropertiesSubgroupMatrixConfigs>() - 32usize];
+    ["Alignment of WGPUAdapterPropertiesSubgroupMatrixConfigs"]
+        [::core::mem::align_of::<WGPUAdapterPropertiesSubgroupMatrixConfigs>() - 8usize];
+    ["Offset of field: WGPUAdapterPropertiesSubgroupMatrixConfigs::chain"]
+        [::core::mem::offset_of!(WGPUAdapterPropertiesSubgroupMatrixConfigs, chain) - 0usize];
+    ["Offset of field: WGPUAdapterPropertiesSubgroupMatrixConfigs::configCount"][::core::mem::offset_of!(
+        WGPUAdapterPropertiesSubgroupMatrixConfigs,
+        configCount
+    ) - 16usize];
+    ["Offset of field: WGPUAdapterPropertiesSubgroupMatrixConfigs::configs"]
+        [::core::mem::offset_of!(WGPUAdapterPropertiesSubgroupMatrixConfigs, configs) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUAHardwareBufferProperties {
+    pub yCbCrInfo: WGPUYCbCrVkDescriptor,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUAHardwareBufferProperties"]
+        [::core::mem::size_of::<WGPUAHardwareBufferProperties>() - 72usize];
+    ["Alignment of WGPUAHardwareBufferProperties"]
+        [::core::mem::align_of::<WGPUAHardwareBufferProperties>() - 8usize];
+    ["Offset of field: WGPUAHardwareBufferProperties::yCbCrInfo"]
+        [::core::mem::offset_of!(WGPUAHardwareBufferProperties, yCbCrInfo) - 0usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUBindGroupEntry {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub binding: u32,
+    pub buffer: WGPUBuffer,
+    pub offset: u64,
+    pub size: u64,
+    pub sampler: WGPUSampler,
+    pub textureView: WGPUTextureView,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUBindGroupEntry"][::core::mem::size_of::<WGPUBindGroupEntry>() - 56usize];
+    ["Alignment of WGPUBindGroupEntry"][::core::mem::align_of::<WGPUBindGroupEntry>() - 8usize];
+    ["Offset of field: WGPUBindGroupEntry::nextInChain"]
+        [::core::mem::offset_of!(WGPUBindGroupEntry, nextInChain) - 0usize];
+    ["Offset of field: WGPUBindGroupEntry::binding"]
+        [::core::mem::offset_of!(WGPUBindGroupEntry, binding) - 8usize];
+    ["Offset of field: WGPUBindGroupEntry::buffer"]
+        [::core::mem::offset_of!(WGPUBindGroupEntry, buffer) - 16usize];
+    ["Offset of field: WGPUBindGroupEntry::offset"]
+        [::core::mem::offset_of!(WGPUBindGroupEntry, offset) - 24usize];
+    ["Offset of field: WGPUBindGroupEntry::size"]
+        [::core::mem::offset_of!(WGPUBindGroupEntry, size) - 32usize];
+    ["Offset of field: WGPUBindGroupEntry::sampler"]
+        [::core::mem::offset_of!(WGPUBindGroupEntry, sampler) - 40usize];
+    ["Offset of field: WGPUBindGroupEntry::textureView"]
+        [::core::mem::offset_of!(WGPUBindGroupEntry, textureView) - 48usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUBindGroupLayoutEntry {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub binding: u32,
+    pub visibility: WGPUShaderStage,
+    pub bindingArraySize: u32,
+    pub buffer: WGPUBufferBindingLayout,
+    pub sampler: WGPUSamplerBindingLayout,
+    pub texture: WGPUTextureBindingLayout,
+    pub storageTexture: WGPUStorageTextureBindingLayout,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUBindGroupLayoutEntry"]
+        [::core::mem::size_of::<WGPUBindGroupLayoutEntry>() - 120usize];
+    ["Alignment of WGPUBindGroupLayoutEntry"]
+        [::core::mem::align_of::<WGPUBindGroupLayoutEntry>() - 8usize];
+    ["Offset of field: WGPUBindGroupLayoutEntry::nextInChain"]
+        [::core::mem::offset_of!(WGPUBindGroupLayoutEntry, nextInChain) - 0usize];
+    ["Offset of field: WGPUBindGroupLayoutEntry::binding"]
+        [::core::mem::offset_of!(WGPUBindGroupLayoutEntry, binding) - 8usize];
+    ["Offset of field: WGPUBindGroupLayoutEntry::visibility"]
+        [::core::mem::offset_of!(WGPUBindGroupLayoutEntry, visibility) - 16usize];
+    ["Offset of field: WGPUBindGroupLayoutEntry::bindingArraySize"]
+        [::core::mem::offset_of!(WGPUBindGroupLayoutEntry, bindingArraySize) - 24usize];
+    ["Offset of field: WGPUBindGroupLayoutEntry::buffer"]
+        [::core::mem::offset_of!(WGPUBindGroupLayoutEntry, buffer) - 32usize];
+    ["Offset of field: WGPUBindGroupLayoutEntry::sampler"]
+        [::core::mem::offset_of!(WGPUBindGroupLayoutEntry, sampler) - 56usize];
+    ["Offset of field: WGPUBindGroupLayoutEntry::texture"]
+        [::core::mem::offset_of!(WGPUBindGroupLayoutEntry, texture) - 72usize];
+    ["Offset of field: WGPUBindGroupLayoutEntry::storageTexture"]
+        [::core::mem::offset_of!(WGPUBindGroupLayoutEntry, storageTexture) - 96usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUBlendState {
+    pub color: WGPUBlendComponent,
+    pub alpha: WGPUBlendComponent,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUBlendState"][::core::mem::size_of::<WGPUBlendState>() - 24usize];
+    ["Alignment of WGPUBlendState"][::core::mem::align_of::<WGPUBlendState>() - 4usize];
+    ["Offset of field: WGPUBlendState::color"]
+        [::core::mem::offset_of!(WGPUBlendState, color) - 0usize];
+    ["Offset of field: WGPUBlendState::alpha"]
+        [::core::mem::offset_of!(WGPUBlendState, alpha) - 12usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUBufferDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub label: WGPUStringView,
+    pub usage: WGPUBufferUsage,
+    pub size: u64,
+    pub mappedAtCreation: WGPUBool,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUBufferDescriptor"][::core::mem::size_of::<WGPUBufferDescriptor>() - 48usize];
+    ["Alignment of WGPUBufferDescriptor"][::core::mem::align_of::<WGPUBufferDescriptor>() - 8usize];
+    ["Offset of field: WGPUBufferDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPUBufferDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPUBufferDescriptor::label"]
+        [::core::mem::offset_of!(WGPUBufferDescriptor, label) - 8usize];
+    ["Offset of field: WGPUBufferDescriptor::usage"]
+        [::core::mem::offset_of!(WGPUBufferDescriptor, usage) - 24usize];
+    ["Offset of field: WGPUBufferDescriptor::size"]
+        [::core::mem::offset_of!(WGPUBufferDescriptor, size) - 32usize];
+    ["Offset of field: WGPUBufferDescriptor::mappedAtCreation"]
+        [::core::mem::offset_of!(WGPUBufferDescriptor, mappedAtCreation) - 40usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUCommandEncoderDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub label: WGPUStringView,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUCommandEncoderDescriptor"]
+        [::core::mem::size_of::<WGPUCommandEncoderDescriptor>() - 24usize];
+    ["Alignment of WGPUCommandEncoderDescriptor"]
+        [::core::mem::align_of::<WGPUCommandEncoderDescriptor>() - 8usize];
+    ["Offset of field: WGPUCommandEncoderDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPUCommandEncoderDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPUCommandEncoderDescriptor::label"]
+        [::core::mem::offset_of!(WGPUCommandEncoderDescriptor, label) - 8usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUCompilationMessage {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub message: WGPUStringView,
+    pub type_: WGPUCompilationMessageType,
+    pub lineNum: u64,
+    pub linePos: u64,
+    pub offset: u64,
+    pub length: u64,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUCompilationMessage"][::core::mem::size_of::<WGPUCompilationMessage>() - 64usize];
+    ["Alignment of WGPUCompilationMessage"]
+        [::core::mem::align_of::<WGPUCompilationMessage>() - 8usize];
+    ["Offset of field: WGPUCompilationMessage::nextInChain"]
+        [::core::mem::offset_of!(WGPUCompilationMessage, nextInChain) - 0usize];
+    ["Offset of field: WGPUCompilationMessage::message"]
+        [::core::mem::offset_of!(WGPUCompilationMessage, message) - 8usize];
+    ["Offset of field: WGPUCompilationMessage::type_"]
+        [::core::mem::offset_of!(WGPUCompilationMessage, type_) - 24usize];
+    ["Offset of field: WGPUCompilationMessage::lineNum"]
+        [::core::mem::offset_of!(WGPUCompilationMessage, lineNum) - 32usize];
+    ["Offset of field: WGPUCompilationMessage::linePos"]
+        [::core::mem::offset_of!(WGPUCompilationMessage, linePos) - 40usize];
+    ["Offset of field: WGPUCompilationMessage::offset"]
+        [::core::mem::offset_of!(WGPUCompilationMessage, offset) - 48usize];
+    ["Offset of field: WGPUCompilationMessage::length"]
+        [::core::mem::offset_of!(WGPUCompilationMessage, length) - 56usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUComputePassDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub label: WGPUStringView,
+    pub timestampWrites: *const WGPUPassTimestampWrites,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUComputePassDescriptor"]
+        [::core::mem::size_of::<WGPUComputePassDescriptor>() - 32usize];
+    ["Alignment of WGPUComputePassDescriptor"]
+        [::core::mem::align_of::<WGPUComputePassDescriptor>() - 8usize];
+    ["Offset of field: WGPUComputePassDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPUComputePassDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPUComputePassDescriptor::label"]
+        [::core::mem::offset_of!(WGPUComputePassDescriptor, label) - 8usize];
+    ["Offset of field: WGPUComputePassDescriptor::timestampWrites"]
+        [::core::mem::offset_of!(WGPUComputePassDescriptor, timestampWrites) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUComputeState {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub module: WGPUShaderModule,
+    pub entryPoint: WGPUStringView,
+    pub constantCount: usize,
+    pub constants: *const WGPUConstantEntry,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUComputeState"][::core::mem::size_of::<WGPUComputeState>() - 48usize];
+    ["Alignment of WGPUComputeState"][::core::mem::align_of::<WGPUComputeState>() - 8usize];
+    ["Offset of field: WGPUComputeState::nextInChain"]
+        [::core::mem::offset_of!(WGPUComputeState, nextInChain) - 0usize];
+    ["Offset of field: WGPUComputeState::module"]
+        [::core::mem::offset_of!(WGPUComputeState, module) - 8usize];
+    ["Offset of field: WGPUComputeState::entryPoint"]
+        [::core::mem::offset_of!(WGPUComputeState, entryPoint) - 16usize];
+    ["Offset of field: WGPUComputeState::constantCount"]
+        [::core::mem::offset_of!(WGPUComputeState, constantCount) - 32usize];
+    ["Offset of field: WGPUComputeState::constants"]
+        [::core::mem::offset_of!(WGPUComputeState, constants) - 40usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDawnDrmFormatCapabilities {
+    pub chain: WGPUChainedStruct,
+    pub propertiesCount: usize,
+    pub properties: *const WGPUDawnDrmFormatProperties,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDawnDrmFormatCapabilities"]
+        [::core::mem::size_of::<WGPUDawnDrmFormatCapabilities>() - 32usize];
+    ["Alignment of WGPUDawnDrmFormatCapabilities"]
+        [::core::mem::align_of::<WGPUDawnDrmFormatCapabilities>() - 8usize];
+    ["Offset of field: WGPUDawnDrmFormatCapabilities::chain"]
+        [::core::mem::offset_of!(WGPUDawnDrmFormatCapabilities, chain) - 0usize];
+    ["Offset of field: WGPUDawnDrmFormatCapabilities::propertiesCount"]
+        [::core::mem::offset_of!(WGPUDawnDrmFormatCapabilities, propertiesCount) - 16usize];
+    ["Offset of field: WGPUDawnDrmFormatCapabilities::properties"]
+        [::core::mem::offset_of!(WGPUDawnDrmFormatCapabilities, properties) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDepthStencilState {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub format: WGPUTextureFormat,
+    pub depthWriteEnabled: WGPUOptionalBool,
+    pub depthCompare: WGPUCompareFunction,
+    pub stencilFront: WGPUStencilFaceState,
+    pub stencilBack: WGPUStencilFaceState,
+    pub stencilReadMask: u32,
+    pub stencilWriteMask: u32,
+    pub depthBias: i32,
+    pub depthBiasSlopeScale: f32,
+    pub depthBiasClamp: f32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDepthStencilState"][::core::mem::size_of::<WGPUDepthStencilState>() - 72usize];
+    ["Alignment of WGPUDepthStencilState"]
+        [::core::mem::align_of::<WGPUDepthStencilState>() - 8usize];
+    ["Offset of field: WGPUDepthStencilState::nextInChain"]
+        [::core::mem::offset_of!(WGPUDepthStencilState, nextInChain) - 0usize];
+    ["Offset of field: WGPUDepthStencilState::format"]
+        [::core::mem::offset_of!(WGPUDepthStencilState, format) - 8usize];
+    ["Offset of field: WGPUDepthStencilState::depthWriteEnabled"]
+        [::core::mem::offset_of!(WGPUDepthStencilState, depthWriteEnabled) - 12usize];
+    ["Offset of field: WGPUDepthStencilState::depthCompare"]
+        [::core::mem::offset_of!(WGPUDepthStencilState, depthCompare) - 16usize];
+    ["Offset of field: WGPUDepthStencilState::stencilFront"]
+        [::core::mem::offset_of!(WGPUDepthStencilState, stencilFront) - 20usize];
+    ["Offset of field: WGPUDepthStencilState::stencilBack"]
+        [::core::mem::offset_of!(WGPUDepthStencilState, stencilBack) - 36usize];
+    ["Offset of field: WGPUDepthStencilState::stencilReadMask"]
+        [::core::mem::offset_of!(WGPUDepthStencilState, stencilReadMask) - 52usize];
+    ["Offset of field: WGPUDepthStencilState::stencilWriteMask"]
+        [::core::mem::offset_of!(WGPUDepthStencilState, stencilWriteMask) - 56usize];
+    ["Offset of field: WGPUDepthStencilState::depthBias"]
+        [::core::mem::offset_of!(WGPUDepthStencilState, depthBias) - 60usize];
+    ["Offset of field: WGPUDepthStencilState::depthBiasSlopeScale"]
+        [::core::mem::offset_of!(WGPUDepthStencilState, depthBiasSlopeScale) - 64usize];
+    ["Offset of field: WGPUDepthStencilState::depthBiasClamp"]
+        [::core::mem::offset_of!(WGPUDepthStencilState, depthBiasClamp) - 68usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUExternalTextureDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub label: WGPUStringView,
+    pub plane0: WGPUTextureView,
+    pub plane1: WGPUTextureView,
+    pub cropOrigin: WGPUOrigin2D,
+    pub cropSize: WGPUExtent2D,
+    pub apparentSize: WGPUExtent2D,
+    pub doYuvToRgbConversionOnly: WGPUBool,
+    pub yuvToRgbConversionMatrix: *const f32,
+    pub srcTransferFunctionParameters: *const f32,
+    pub dstTransferFunctionParameters: *const f32,
+    pub gamutConversionMatrix: *const f32,
+    pub mirrored: WGPUBool,
+    pub rotation: WGPUExternalTextureRotation,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUExternalTextureDescriptor"]
+        [::core::mem::size_of::<WGPUExternalTextureDescriptor>() - 112usize];
+    ["Alignment of WGPUExternalTextureDescriptor"]
+        [::core::mem::align_of::<WGPUExternalTextureDescriptor>() - 8usize];
+    ["Offset of field: WGPUExternalTextureDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPUExternalTextureDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPUExternalTextureDescriptor::label"]
+        [::core::mem::offset_of!(WGPUExternalTextureDescriptor, label) - 8usize];
+    ["Offset of field: WGPUExternalTextureDescriptor::plane0"]
+        [::core::mem::offset_of!(WGPUExternalTextureDescriptor, plane0) - 24usize];
+    ["Offset of field: WGPUExternalTextureDescriptor::plane1"]
+        [::core::mem::offset_of!(WGPUExternalTextureDescriptor, plane1) - 32usize];
+    ["Offset of field: WGPUExternalTextureDescriptor::cropOrigin"]
+        [::core::mem::offset_of!(WGPUExternalTextureDescriptor, cropOrigin) - 40usize];
+    ["Offset of field: WGPUExternalTextureDescriptor::cropSize"]
+        [::core::mem::offset_of!(WGPUExternalTextureDescriptor, cropSize) - 48usize];
+    ["Offset of field: WGPUExternalTextureDescriptor::apparentSize"]
+        [::core::mem::offset_of!(WGPUExternalTextureDescriptor, apparentSize) - 56usize];
+    ["Offset of field: WGPUExternalTextureDescriptor::doYuvToRgbConversionOnly"][::core::mem::offset_of!(
+        WGPUExternalTextureDescriptor,
+        doYuvToRgbConversionOnly
+    ) - 64usize];
+    ["Offset of field: WGPUExternalTextureDescriptor::yuvToRgbConversionMatrix"][::core::mem::offset_of!(
+        WGPUExternalTextureDescriptor,
+        yuvToRgbConversionMatrix
+    ) - 72usize];
+    ["Offset of field: WGPUExternalTextureDescriptor::srcTransferFunctionParameters"][::core::mem::offset_of!(
+        WGPUExternalTextureDescriptor,
+        srcTransferFunctionParameters
+    ) - 80usize];
+    ["Offset of field: WGPUExternalTextureDescriptor::dstTransferFunctionParameters"][::core::mem::offset_of!(
+        WGPUExternalTextureDescriptor,
+        dstTransferFunctionParameters
+    ) - 88usize];
+    ["Offset of field: WGPUExternalTextureDescriptor::gamutConversionMatrix"]
+        [::core::mem::offset_of!(WGPUExternalTextureDescriptor, gamutConversionMatrix) - 96usize];
+    ["Offset of field: WGPUExternalTextureDescriptor::mirrored"]
+        [::core::mem::offset_of!(WGPUExternalTextureDescriptor, mirrored) - 104usize];
+    ["Offset of field: WGPUExternalTextureDescriptor::rotation"]
+        [::core::mem::offset_of!(WGPUExternalTextureDescriptor, rotation) - 108usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUFutureWaitInfo {
+    pub future: WGPUFuture,
+    pub completed: WGPUBool,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUFutureWaitInfo"][::core::mem::size_of::<WGPUFutureWaitInfo>() - 16usize];
+    ["Alignment of WGPUFutureWaitInfo"][::core::mem::align_of::<WGPUFutureWaitInfo>() - 8usize];
+    ["Offset of field: WGPUFutureWaitInfo::future"]
+        [::core::mem::offset_of!(WGPUFutureWaitInfo, future) - 0usize];
+    ["Offset of field: WGPUFutureWaitInfo::completed"]
+        [::core::mem::offset_of!(WGPUFutureWaitInfo, completed) - 8usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUImageCopyExternalTexture {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub externalTexture: WGPUExternalTexture,
+    pub origin: WGPUOrigin3D,
+    pub naturalSize: WGPUExtent2D,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUImageCopyExternalTexture"]
+        [::core::mem::size_of::<WGPUImageCopyExternalTexture>() - 40usize];
+    ["Alignment of WGPUImageCopyExternalTexture"]
+        [::core::mem::align_of::<WGPUImageCopyExternalTexture>() - 8usize];
+    ["Offset of field: WGPUImageCopyExternalTexture::nextInChain"]
+        [::core::mem::offset_of!(WGPUImageCopyExternalTexture, nextInChain) - 0usize];
+    ["Offset of field: WGPUImageCopyExternalTexture::externalTexture"]
+        [::core::mem::offset_of!(WGPUImageCopyExternalTexture, externalTexture) - 8usize];
+    ["Offset of field: WGPUImageCopyExternalTexture::origin"]
+        [::core::mem::offset_of!(WGPUImageCopyExternalTexture, origin) - 16usize];
+    ["Offset of field: WGPUImageCopyExternalTexture::naturalSize"]
+        [::core::mem::offset_of!(WGPUImageCopyExternalTexture, naturalSize) - 28usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUInstanceDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub requiredFeatureCount: usize,
+    pub requiredFeatures: *const WGPUInstanceFeatureName,
+    pub requiredLimits: *const WGPUInstanceLimits,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUInstanceDescriptor"][::core::mem::size_of::<WGPUInstanceDescriptor>() - 32usize];
+    ["Alignment of WGPUInstanceDescriptor"]
+        [::core::mem::align_of::<WGPUInstanceDescriptor>() - 8usize];
+    ["Offset of field: WGPUInstanceDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPUInstanceDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPUInstanceDescriptor::requiredFeatureCount"]
+        [::core::mem::offset_of!(WGPUInstanceDescriptor, requiredFeatureCount) - 8usize];
+    ["Offset of field: WGPUInstanceDescriptor::requiredFeatures"]
+        [::core::mem::offset_of!(WGPUInstanceDescriptor, requiredFeatures) - 16usize];
+    ["Offset of field: WGPUInstanceDescriptor::requiredLimits"]
+        [::core::mem::offset_of!(WGPUInstanceDescriptor, requiredLimits) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPULimits {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub maxTextureDimension1D: u32,
+    pub maxTextureDimension2D: u32,
+    pub maxTextureDimension3D: u32,
+    pub maxTextureArrayLayers: u32,
+    pub maxBindGroups: u32,
+    pub maxBindGroupsPlusVertexBuffers: u32,
+    pub maxBindingsPerBindGroup: u32,
+    pub maxDynamicUniformBuffersPerPipelineLayout: u32,
+    pub maxDynamicStorageBuffersPerPipelineLayout: u32,
+    pub maxSampledTexturesPerShaderStage: u32,
+    pub maxSamplersPerShaderStage: u32,
+    pub maxStorageBuffersPerShaderStage: u32,
+    pub maxStorageTexturesPerShaderStage: u32,
+    pub maxUniformBuffersPerShaderStage: u32,
+    pub maxUniformBufferBindingSize: u64,
+    pub maxStorageBufferBindingSize: u64,
+    pub minUniformBufferOffsetAlignment: u32,
+    pub minStorageBufferOffsetAlignment: u32,
+    pub maxVertexBuffers: u32,
+    pub maxBufferSize: u64,
+    pub maxVertexAttributes: u32,
+    pub maxVertexBufferArrayStride: u32,
+    pub maxInterStageShaderVariables: u32,
+    pub maxColorAttachments: u32,
+    pub maxColorAttachmentBytesPerSample: u32,
+    pub maxComputeWorkgroupStorageSize: u32,
+    pub maxComputeInvocationsPerWorkgroup: u32,
+    pub maxComputeWorkgroupSizeX: u32,
+    pub maxComputeWorkgroupSizeY: u32,
+    pub maxComputeWorkgroupSizeZ: u32,
+    pub maxComputeWorkgroupsPerDimension: u32,
+    pub maxImmediateSize: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPULimits"][::core::mem::size_of::<WGPULimits>() - 152usize];
+    ["Alignment of WGPULimits"][::core::mem::align_of::<WGPULimits>() - 8usize];
+    ["Offset of field: WGPULimits::nextInChain"]
+        [::core::mem::offset_of!(WGPULimits, nextInChain) - 0usize];
+    ["Offset of field: WGPULimits::maxTextureDimension1D"]
+        [::core::mem::offset_of!(WGPULimits, maxTextureDimension1D) - 8usize];
+    ["Offset of field: WGPULimits::maxTextureDimension2D"]
+        [::core::mem::offset_of!(WGPULimits, maxTextureDimension2D) - 12usize];
+    ["Offset of field: WGPULimits::maxTextureDimension3D"]
+        [::core::mem::offset_of!(WGPULimits, maxTextureDimension3D) - 16usize];
+    ["Offset of field: WGPULimits::maxTextureArrayLayers"]
+        [::core::mem::offset_of!(WGPULimits, maxTextureArrayLayers) - 20usize];
+    ["Offset of field: WGPULimits::maxBindGroups"]
+        [::core::mem::offset_of!(WGPULimits, maxBindGroups) - 24usize];
+    ["Offset of field: WGPULimits::maxBindGroupsPlusVertexBuffers"]
+        [::core::mem::offset_of!(WGPULimits, maxBindGroupsPlusVertexBuffers) - 28usize];
+    ["Offset of field: WGPULimits::maxBindingsPerBindGroup"]
+        [::core::mem::offset_of!(WGPULimits, maxBindingsPerBindGroup) - 32usize];
+    ["Offset of field: WGPULimits::maxDynamicUniformBuffersPerPipelineLayout"]
+        [::core::mem::offset_of!(WGPULimits, maxDynamicUniformBuffersPerPipelineLayout) - 36usize];
+    ["Offset of field: WGPULimits::maxDynamicStorageBuffersPerPipelineLayout"]
+        [::core::mem::offset_of!(WGPULimits, maxDynamicStorageBuffersPerPipelineLayout) - 40usize];
+    ["Offset of field: WGPULimits::maxSampledTexturesPerShaderStage"]
+        [::core::mem::offset_of!(WGPULimits, maxSampledTexturesPerShaderStage) - 44usize];
+    ["Offset of field: WGPULimits::maxSamplersPerShaderStage"]
+        [::core::mem::offset_of!(WGPULimits, maxSamplersPerShaderStage) - 48usize];
+    ["Offset of field: WGPULimits::maxStorageBuffersPerShaderStage"]
+        [::core::mem::offset_of!(WGPULimits, maxStorageBuffersPerShaderStage) - 52usize];
+    ["Offset of field: WGPULimits::maxStorageTexturesPerShaderStage"]
+        [::core::mem::offset_of!(WGPULimits, maxStorageTexturesPerShaderStage) - 56usize];
+    ["Offset of field: WGPULimits::maxUniformBuffersPerShaderStage"]
+        [::core::mem::offset_of!(WGPULimits, maxUniformBuffersPerShaderStage) - 60usize];
+    ["Offset of field: WGPULimits::maxUniformBufferBindingSize"]
+        [::core::mem::offset_of!(WGPULimits, maxUniformBufferBindingSize) - 64usize];
+    ["Offset of field: WGPULimits::maxStorageBufferBindingSize"]
+        [::core::mem::offset_of!(WGPULimits, maxStorageBufferBindingSize) - 72usize];
+    ["Offset of field: WGPULimits::minUniformBufferOffsetAlignment"]
+        [::core::mem::offset_of!(WGPULimits, minUniformBufferOffsetAlignment) - 80usize];
+    ["Offset of field: WGPULimits::minStorageBufferOffsetAlignment"]
+        [::core::mem::offset_of!(WGPULimits, minStorageBufferOffsetAlignment) - 84usize];
+    ["Offset of field: WGPULimits::maxVertexBuffers"]
+        [::core::mem::offset_of!(WGPULimits, maxVertexBuffers) - 88usize];
+    ["Offset of field: WGPULimits::maxBufferSize"]
+        [::core::mem::offset_of!(WGPULimits, maxBufferSize) - 96usize];
+    ["Offset of field: WGPULimits::maxVertexAttributes"]
+        [::core::mem::offset_of!(WGPULimits, maxVertexAttributes) - 104usize];
+    ["Offset of field: WGPULimits::maxVertexBufferArrayStride"]
+        [::core::mem::offset_of!(WGPULimits, maxVertexBufferArrayStride) - 108usize];
+    ["Offset of field: WGPULimits::maxInterStageShaderVariables"]
+        [::core::mem::offset_of!(WGPULimits, maxInterStageShaderVariables) - 112usize];
+    ["Offset of field: WGPULimits::maxColorAttachments"]
+        [::core::mem::offset_of!(WGPULimits, maxColorAttachments) - 116usize];
+    ["Offset of field: WGPULimits::maxColorAttachmentBytesPerSample"]
+        [::core::mem::offset_of!(WGPULimits, maxColorAttachmentBytesPerSample) - 120usize];
+    ["Offset of field: WGPULimits::maxComputeWorkgroupStorageSize"]
+        [::core::mem::offset_of!(WGPULimits, maxComputeWorkgroupStorageSize) - 124usize];
+    ["Offset of field: WGPULimits::maxComputeInvocationsPerWorkgroup"]
+        [::core::mem::offset_of!(WGPULimits, maxComputeInvocationsPerWorkgroup) - 128usize];
+    ["Offset of field: WGPULimits::maxComputeWorkgroupSizeX"]
+        [::core::mem::offset_of!(WGPULimits, maxComputeWorkgroupSizeX) - 132usize];
+    ["Offset of field: WGPULimits::maxComputeWorkgroupSizeY"]
+        [::core::mem::offset_of!(WGPULimits, maxComputeWorkgroupSizeY) - 136usize];
+    ["Offset of field: WGPULimits::maxComputeWorkgroupSizeZ"]
+        [::core::mem::offset_of!(WGPULimits, maxComputeWorkgroupSizeZ) - 140usize];
+    ["Offset of field: WGPULimits::maxComputeWorkgroupsPerDimension"]
+        [::core::mem::offset_of!(WGPULimits, maxComputeWorkgroupsPerDimension) - 144usize];
+    ["Offset of field: WGPULimits::maxImmediateSize"]
+        [::core::mem::offset_of!(WGPULimits, maxImmediateSize) - 148usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUPipelineLayoutPixelLocalStorage {
+    pub chain: WGPUChainedStruct,
+    pub totalPixelLocalStorageSize: u64,
+    pub storageAttachmentCount: usize,
+    pub storageAttachments: *const WGPUPipelineLayoutStorageAttachment,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUPipelineLayoutPixelLocalStorage"]
+        [::core::mem::size_of::<WGPUPipelineLayoutPixelLocalStorage>() - 40usize];
+    ["Alignment of WGPUPipelineLayoutPixelLocalStorage"]
+        [::core::mem::align_of::<WGPUPipelineLayoutPixelLocalStorage>() - 8usize];
+    ["Offset of field: WGPUPipelineLayoutPixelLocalStorage::chain"]
+        [::core::mem::offset_of!(WGPUPipelineLayoutPixelLocalStorage, chain) - 0usize];
+    ["Offset of field: WGPUPipelineLayoutPixelLocalStorage::totalPixelLocalStorageSize"][::core::mem::offset_of!(
+        WGPUPipelineLayoutPixelLocalStorage,
+        totalPixelLocalStorageSize
+    )
+        - 16usize];
+    ["Offset of field: WGPUPipelineLayoutPixelLocalStorage::storageAttachmentCount"][::core::mem::offset_of!(
+        WGPUPipelineLayoutPixelLocalStorage,
+        storageAttachmentCount
+    ) - 24usize];
+    ["Offset of field: WGPUPipelineLayoutPixelLocalStorage::storageAttachments"][::core::mem::offset_of!(
+        WGPUPipelineLayoutPixelLocalStorage,
+        storageAttachments
+    ) - 32usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPURenderBundleEncoderDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub label: WGPUStringView,
+    pub colorFormatCount: usize,
+    pub colorFormats: *const WGPUTextureFormat,
+    pub depthStencilFormat: WGPUTextureFormat,
+    pub sampleCount: u32,
+    pub depthReadOnly: WGPUBool,
+    pub stencilReadOnly: WGPUBool,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPURenderBundleEncoderDescriptor"]
+        [::core::mem::size_of::<WGPURenderBundleEncoderDescriptor>() - 56usize];
+    ["Alignment of WGPURenderBundleEncoderDescriptor"]
+        [::core::mem::align_of::<WGPURenderBundleEncoderDescriptor>() - 8usize];
+    ["Offset of field: WGPURenderBundleEncoderDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPURenderBundleEncoderDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPURenderBundleEncoderDescriptor::label"]
+        [::core::mem::offset_of!(WGPURenderBundleEncoderDescriptor, label) - 8usize];
+    ["Offset of field: WGPURenderBundleEncoderDescriptor::colorFormatCount"]
+        [::core::mem::offset_of!(WGPURenderBundleEncoderDescriptor, colorFormatCount) - 24usize];
+    ["Offset of field: WGPURenderBundleEncoderDescriptor::colorFormats"]
+        [::core::mem::offset_of!(WGPURenderBundleEncoderDescriptor, colorFormats) - 32usize];
+    ["Offset of field: WGPURenderBundleEncoderDescriptor::depthStencilFormat"]
+        [::core::mem::offset_of!(WGPURenderBundleEncoderDescriptor, depthStencilFormat) - 40usize];
+    ["Offset of field: WGPURenderBundleEncoderDescriptor::sampleCount"]
+        [::core::mem::offset_of!(WGPURenderBundleEncoderDescriptor, sampleCount) - 44usize];
+    ["Offset of field: WGPURenderBundleEncoderDescriptor::depthReadOnly"]
+        [::core::mem::offset_of!(WGPURenderBundleEncoderDescriptor, depthReadOnly) - 48usize];
+    ["Offset of field: WGPURenderBundleEncoderDescriptor::stencilReadOnly"]
+        [::core::mem::offset_of!(WGPURenderBundleEncoderDescriptor, stencilReadOnly) - 52usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPURenderPassColorAttachment {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub view: WGPUTextureView,
+    pub depthSlice: u32,
+    pub resolveTarget: WGPUTextureView,
+    pub loadOp: WGPULoadOp,
+    pub storeOp: WGPUStoreOp,
+    pub clearValue: WGPUColor,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPURenderPassColorAttachment"]
+        [::core::mem::size_of::<WGPURenderPassColorAttachment>() - 72usize];
+    ["Alignment of WGPURenderPassColorAttachment"]
+        [::core::mem::align_of::<WGPURenderPassColorAttachment>() - 8usize];
+    ["Offset of field: WGPURenderPassColorAttachment::nextInChain"]
+        [::core::mem::offset_of!(WGPURenderPassColorAttachment, nextInChain) - 0usize];
+    ["Offset of field: WGPURenderPassColorAttachment::view"]
+        [::core::mem::offset_of!(WGPURenderPassColorAttachment, view) - 8usize];
+    ["Offset of field: WGPURenderPassColorAttachment::depthSlice"]
+        [::core::mem::offset_of!(WGPURenderPassColorAttachment, depthSlice) - 16usize];
+    ["Offset of field: WGPURenderPassColorAttachment::resolveTarget"]
+        [::core::mem::offset_of!(WGPURenderPassColorAttachment, resolveTarget) - 24usize];
+    ["Offset of field: WGPURenderPassColorAttachment::loadOp"]
+        [::core::mem::offset_of!(WGPURenderPassColorAttachment, loadOp) - 32usize];
+    ["Offset of field: WGPURenderPassColorAttachment::storeOp"]
+        [::core::mem::offset_of!(WGPURenderPassColorAttachment, storeOp) - 36usize];
+    ["Offset of field: WGPURenderPassColorAttachment::clearValue"]
+        [::core::mem::offset_of!(WGPURenderPassColorAttachment, clearValue) - 40usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPURenderPassRenderAreaRect {
+    pub chain: WGPUChainedStruct,
+    pub origin: WGPUOrigin2D,
+    pub size: WGPUExtent2D,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPURenderPassRenderAreaRect"]
+        [::core::mem::size_of::<WGPURenderPassRenderAreaRect>() - 32usize];
+    ["Alignment of WGPURenderPassRenderAreaRect"]
+        [::core::mem::align_of::<WGPURenderPassRenderAreaRect>() - 8usize];
+    ["Offset of field: WGPURenderPassRenderAreaRect::chain"]
+        [::core::mem::offset_of!(WGPURenderPassRenderAreaRect, chain) - 0usize];
+    ["Offset of field: WGPURenderPassRenderAreaRect::origin"]
+        [::core::mem::offset_of!(WGPURenderPassRenderAreaRect, origin) - 16usize];
+    ["Offset of field: WGPURenderPassRenderAreaRect::size"]
+        [::core::mem::offset_of!(WGPURenderPassRenderAreaRect, size) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPURenderPassStorageAttachment {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub offset: u64,
+    pub storage: WGPUTextureView,
+    pub loadOp: WGPULoadOp,
+    pub storeOp: WGPUStoreOp,
+    pub clearValue: WGPUColor,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPURenderPassStorageAttachment"]
+        [::core::mem::size_of::<WGPURenderPassStorageAttachment>() - 64usize];
+    ["Alignment of WGPURenderPassStorageAttachment"]
+        [::core::mem::align_of::<WGPURenderPassStorageAttachment>() - 8usize];
+    ["Offset of field: WGPURenderPassStorageAttachment::nextInChain"]
+        [::core::mem::offset_of!(WGPURenderPassStorageAttachment, nextInChain) - 0usize];
+    ["Offset of field: WGPURenderPassStorageAttachment::offset"]
+        [::core::mem::offset_of!(WGPURenderPassStorageAttachment, offset) - 8usize];
+    ["Offset of field: WGPURenderPassStorageAttachment::storage"]
+        [::core::mem::offset_of!(WGPURenderPassStorageAttachment, storage) - 16usize];
+    ["Offset of field: WGPURenderPassStorageAttachment::loadOp"]
+        [::core::mem::offset_of!(WGPURenderPassStorageAttachment, loadOp) - 24usize];
+    ["Offset of field: WGPURenderPassStorageAttachment::storeOp"]
+        [::core::mem::offset_of!(WGPURenderPassStorageAttachment, storeOp) - 28usize];
+    ["Offset of field: WGPURenderPassStorageAttachment::clearValue"]
+        [::core::mem::offset_of!(WGPURenderPassStorageAttachment, clearValue) - 32usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPURequestAdapterOptions {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub featureLevel: WGPUFeatureLevel,
+    pub powerPreference: WGPUPowerPreference,
+    pub forceFallbackAdapter: WGPUBool,
+    pub backendType: WGPUBackendType,
+    pub compatibleSurface: WGPUSurface,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPURequestAdapterOptions"]
+        [::core::mem::size_of::<WGPURequestAdapterOptions>() - 32usize];
+    ["Alignment of WGPURequestAdapterOptions"]
+        [::core::mem::align_of::<WGPURequestAdapterOptions>() - 8usize];
+    ["Offset of field: WGPURequestAdapterOptions::nextInChain"]
+        [::core::mem::offset_of!(WGPURequestAdapterOptions, nextInChain) - 0usize];
+    ["Offset of field: WGPURequestAdapterOptions::featureLevel"]
+        [::core::mem::offset_of!(WGPURequestAdapterOptions, featureLevel) - 8usize];
+    ["Offset of field: WGPURequestAdapterOptions::powerPreference"]
+        [::core::mem::offset_of!(WGPURequestAdapterOptions, powerPreference) - 12usize];
+    ["Offset of field: WGPURequestAdapterOptions::forceFallbackAdapter"]
+        [::core::mem::offset_of!(WGPURequestAdapterOptions, forceFallbackAdapter) - 16usize];
+    ["Offset of field: WGPURequestAdapterOptions::backendType"]
+        [::core::mem::offset_of!(WGPURequestAdapterOptions, backendType) - 20usize];
+    ["Offset of field: WGPURequestAdapterOptions::compatibleSurface"]
+        [::core::mem::offset_of!(WGPURequestAdapterOptions, compatibleSurface) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSamplerDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub label: WGPUStringView,
+    pub addressModeU: WGPUAddressMode,
+    pub addressModeV: WGPUAddressMode,
+    pub addressModeW: WGPUAddressMode,
+    pub magFilter: WGPUFilterMode,
+    pub minFilter: WGPUFilterMode,
+    pub mipmapFilter: WGPUMipmapFilterMode,
+    pub lodMinClamp: f32,
+    pub lodMaxClamp: f32,
+    pub compare: WGPUCompareFunction,
+    pub maxAnisotropy: u16,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSamplerDescriptor"][::core::mem::size_of::<WGPUSamplerDescriptor>() - 64usize];
+    ["Alignment of WGPUSamplerDescriptor"]
+        [::core::mem::align_of::<WGPUSamplerDescriptor>() - 8usize];
+    ["Offset of field: WGPUSamplerDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPUSamplerDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPUSamplerDescriptor::label"]
+        [::core::mem::offset_of!(WGPUSamplerDescriptor, label) - 8usize];
+    ["Offset of field: WGPUSamplerDescriptor::addressModeU"]
+        [::core::mem::offset_of!(WGPUSamplerDescriptor, addressModeU) - 24usize];
+    ["Offset of field: WGPUSamplerDescriptor::addressModeV"]
+        [::core::mem::offset_of!(WGPUSamplerDescriptor, addressModeV) - 28usize];
+    ["Offset of field: WGPUSamplerDescriptor::addressModeW"]
+        [::core::mem::offset_of!(WGPUSamplerDescriptor, addressModeW) - 32usize];
+    ["Offset of field: WGPUSamplerDescriptor::magFilter"]
+        [::core::mem::offset_of!(WGPUSamplerDescriptor, magFilter) - 36usize];
+    ["Offset of field: WGPUSamplerDescriptor::minFilter"]
+        [::core::mem::offset_of!(WGPUSamplerDescriptor, minFilter) - 40usize];
+    ["Offset of field: WGPUSamplerDescriptor::mipmapFilter"]
+        [::core::mem::offset_of!(WGPUSamplerDescriptor, mipmapFilter) - 44usize];
+    ["Offset of field: WGPUSamplerDescriptor::lodMinClamp"]
+        [::core::mem::offset_of!(WGPUSamplerDescriptor, lodMinClamp) - 48usize];
+    ["Offset of field: WGPUSamplerDescriptor::lodMaxClamp"]
+        [::core::mem::offset_of!(WGPUSamplerDescriptor, lodMaxClamp) - 52usize];
+    ["Offset of field: WGPUSamplerDescriptor::compare"]
+        [::core::mem::offset_of!(WGPUSamplerDescriptor, compare) - 56usize];
+    ["Offset of field: WGPUSamplerDescriptor::maxAnisotropy"]
+        [::core::mem::offset_of!(WGPUSamplerDescriptor, maxAnisotropy) - 60usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUShaderModuleDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub label: WGPUStringView,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUShaderModuleDescriptor"]
+        [::core::mem::size_of::<WGPUShaderModuleDescriptor>() - 24usize];
+    ["Alignment of WGPUShaderModuleDescriptor"]
+        [::core::mem::align_of::<WGPUShaderModuleDescriptor>() - 8usize];
+    ["Offset of field: WGPUShaderModuleDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPUShaderModuleDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPUShaderModuleDescriptor::label"]
+        [::core::mem::offset_of!(WGPUShaderModuleDescriptor, label) - 8usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedBufferMemoryDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub label: WGPUStringView,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedBufferMemoryDescriptor"]
+        [::core::mem::size_of::<WGPUSharedBufferMemoryDescriptor>() - 24usize];
+    ["Alignment of WGPUSharedBufferMemoryDescriptor"]
+        [::core::mem::align_of::<WGPUSharedBufferMemoryDescriptor>() - 8usize];
+    ["Offset of field: WGPUSharedBufferMemoryDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPUSharedBufferMemoryDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPUSharedBufferMemoryDescriptor::label"]
+        [::core::mem::offset_of!(WGPUSharedBufferMemoryDescriptor, label) - 8usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedFenceDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub label: WGPUStringView,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedFenceDescriptor"]
+        [::core::mem::size_of::<WGPUSharedFenceDescriptor>() - 24usize];
+    ["Alignment of WGPUSharedFenceDescriptor"]
+        [::core::mem::align_of::<WGPUSharedFenceDescriptor>() - 8usize];
+    ["Offset of field: WGPUSharedFenceDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPUSharedFenceDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPUSharedFenceDescriptor::label"]
+        [::core::mem::offset_of!(WGPUSharedFenceDescriptor, label) - 8usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedFenceExportInfo {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub type_: WGPUSharedFenceType,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedFenceExportInfo"]
+        [::core::mem::size_of::<WGPUSharedFenceExportInfo>() - 16usize];
+    ["Alignment of WGPUSharedFenceExportInfo"]
+        [::core::mem::align_of::<WGPUSharedFenceExportInfo>() - 8usize];
+    ["Offset of field: WGPUSharedFenceExportInfo::nextInChain"]
+        [::core::mem::offset_of!(WGPUSharedFenceExportInfo, nextInChain) - 0usize];
+    ["Offset of field: WGPUSharedFenceExportInfo::type_"]
+        [::core::mem::offset_of!(WGPUSharedFenceExportInfo, type_) - 8usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedTextureMemoryAHardwareBufferProperties {
+    pub chain: WGPUChainedStruct,
+    pub yCbCrInfo: WGPUYCbCrVkDescriptor,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedTextureMemoryAHardwareBufferProperties"]
+        [::core::mem::size_of::<WGPUSharedTextureMemoryAHardwareBufferProperties>() - 88usize];
+    ["Alignment of WGPUSharedTextureMemoryAHardwareBufferProperties"]
+        [::core::mem::align_of::<WGPUSharedTextureMemoryAHardwareBufferProperties>() - 8usize];
+    ["Offset of field: WGPUSharedTextureMemoryAHardwareBufferProperties::chain"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryAHardwareBufferProperties, chain) - 0usize];
+    ["Offset of field: WGPUSharedTextureMemoryAHardwareBufferProperties::yCbCrInfo"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryAHardwareBufferProperties,
+        yCbCrInfo
+    ) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedTextureMemoryBeginAccessDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub concurrentRead: WGPUBool,
+    pub initialized: WGPUBool,
+    pub fenceCount: usize,
+    pub fences: *const WGPUSharedFence,
+    pub signaledValueCount: usize,
+    pub signaledValues: *const u64,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedTextureMemoryBeginAccessDescriptor"]
+        [::core::mem::size_of::<WGPUSharedTextureMemoryBeginAccessDescriptor>() - 48usize];
+    ["Alignment of WGPUSharedTextureMemoryBeginAccessDescriptor"]
+        [::core::mem::align_of::<WGPUSharedTextureMemoryBeginAccessDescriptor>() - 8usize];
+    ["Offset of field: WGPUSharedTextureMemoryBeginAccessDescriptor::nextInChain"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryBeginAccessDescriptor,
+        nextInChain
+    ) - 0usize];
+    ["Offset of field: WGPUSharedTextureMemoryBeginAccessDescriptor::concurrentRead"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryBeginAccessDescriptor,
+        concurrentRead
+    ) - 8usize];
+    ["Offset of field: WGPUSharedTextureMemoryBeginAccessDescriptor::initialized"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryBeginAccessDescriptor,
+        initialized
+    ) - 12usize];
+    ["Offset of field: WGPUSharedTextureMemoryBeginAccessDescriptor::fenceCount"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryBeginAccessDescriptor,
+        fenceCount
+    ) - 16usize];
+    ["Offset of field: WGPUSharedTextureMemoryBeginAccessDescriptor::fences"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryBeginAccessDescriptor, fences) - 24usize];
+    ["Offset of field: WGPUSharedTextureMemoryBeginAccessDescriptor::signaledValueCount"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryBeginAccessDescriptor,
+        signaledValueCount
+    )
+        - 32usize];
+    ["Offset of field: WGPUSharedTextureMemoryBeginAccessDescriptor::signaledValues"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryBeginAccessDescriptor,
+        signaledValues
+    ) - 40usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedTextureMemoryDmaBufDescriptor {
+    pub chain: WGPUChainedStruct,
+    pub size: WGPUExtent3D,
+    pub drmFormat: u32,
+    pub drmModifier: u64,
+    pub planeCount: usize,
+    pub planes: *const WGPUSharedTextureMemoryDmaBufPlane,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedTextureMemoryDmaBufDescriptor"]
+        [::core::mem::size_of::<WGPUSharedTextureMemoryDmaBufDescriptor>() - 56usize];
+    ["Alignment of WGPUSharedTextureMemoryDmaBufDescriptor"]
+        [::core::mem::align_of::<WGPUSharedTextureMemoryDmaBufDescriptor>() - 8usize];
+    ["Offset of field: WGPUSharedTextureMemoryDmaBufDescriptor::chain"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryDmaBufDescriptor, chain) - 0usize];
+    ["Offset of field: WGPUSharedTextureMemoryDmaBufDescriptor::size"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryDmaBufDescriptor, size) - 16usize];
+    ["Offset of field: WGPUSharedTextureMemoryDmaBufDescriptor::drmFormat"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryDmaBufDescriptor, drmFormat) - 28usize];
+    ["Offset of field: WGPUSharedTextureMemoryDmaBufDescriptor::drmModifier"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryDmaBufDescriptor, drmModifier) - 32usize];
+    ["Offset of field: WGPUSharedTextureMemoryDmaBufDescriptor::planeCount"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryDmaBufDescriptor, planeCount) - 40usize];
+    ["Offset of field: WGPUSharedTextureMemoryDmaBufDescriptor::planes"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryDmaBufDescriptor, planes) - 48usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedTextureMemoryMetalEndAccessState {
+    pub chain: WGPUChainedStruct,
+    pub commandsScheduledFuture: WGPUFuture,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedTextureMemoryMetalEndAccessState"]
+        [::core::mem::size_of::<WGPUSharedTextureMemoryMetalEndAccessState>() - 24usize];
+    ["Alignment of WGPUSharedTextureMemoryMetalEndAccessState"]
+        [::core::mem::align_of::<WGPUSharedTextureMemoryMetalEndAccessState>() - 8usize];
+    ["Offset of field: WGPUSharedTextureMemoryMetalEndAccessState::chain"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryMetalEndAccessState, chain) - 0usize];
+    ["Offset of field: WGPUSharedTextureMemoryMetalEndAccessState::commandsScheduledFuture"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryMetalEndAccessState,
+        commandsScheduledFuture
+    )
+        - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSurfaceDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub label: WGPUStringView,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSurfaceDescriptor"][::core::mem::size_of::<WGPUSurfaceDescriptor>() - 24usize];
+    ["Alignment of WGPUSurfaceDescriptor"]
+        [::core::mem::align_of::<WGPUSurfaceDescriptor>() - 8usize];
+    ["Offset of field: WGPUSurfaceDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPUSurfaceDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPUSurfaceDescriptor::label"]
+        [::core::mem::offset_of!(WGPUSurfaceDescriptor, label) - 8usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUTexelCopyBufferInfo {
+    pub layout: WGPUTexelCopyBufferLayout,
+    pub buffer: WGPUBuffer,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUTexelCopyBufferInfo"]
+        [::core::mem::size_of::<WGPUTexelCopyBufferInfo>() - 24usize];
+    ["Alignment of WGPUTexelCopyBufferInfo"]
+        [::core::mem::align_of::<WGPUTexelCopyBufferInfo>() - 8usize];
+    ["Offset of field: WGPUTexelCopyBufferInfo::layout"]
+        [::core::mem::offset_of!(WGPUTexelCopyBufferInfo, layout) - 0usize];
+    ["Offset of field: WGPUTexelCopyBufferInfo::buffer"]
+        [::core::mem::offset_of!(WGPUTexelCopyBufferInfo, buffer) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUTexelCopyTextureInfo {
+    pub texture: WGPUTexture,
+    pub mipLevel: u32,
+    pub origin: WGPUOrigin3D,
+    pub aspect: WGPUTextureAspect,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUTexelCopyTextureInfo"]
+        [::core::mem::size_of::<WGPUTexelCopyTextureInfo>() - 32usize];
+    ["Alignment of WGPUTexelCopyTextureInfo"]
+        [::core::mem::align_of::<WGPUTexelCopyTextureInfo>() - 8usize];
+    ["Offset of field: WGPUTexelCopyTextureInfo::texture"]
+        [::core::mem::offset_of!(WGPUTexelCopyTextureInfo, texture) - 0usize];
+    ["Offset of field: WGPUTexelCopyTextureInfo::mipLevel"]
+        [::core::mem::offset_of!(WGPUTexelCopyTextureInfo, mipLevel) - 8usize];
+    ["Offset of field: WGPUTexelCopyTextureInfo::origin"]
+        [::core::mem::offset_of!(WGPUTexelCopyTextureInfo, origin) - 12usize];
+    ["Offset of field: WGPUTexelCopyTextureInfo::aspect"]
+        [::core::mem::offset_of!(WGPUTexelCopyTextureInfo, aspect) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUTextureComponentSwizzleDescriptor {
+    pub chain: WGPUChainedStruct,
+    pub swizzle: WGPUTextureComponentSwizzle,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUTextureComponentSwizzleDescriptor"]
+        [::core::mem::size_of::<WGPUTextureComponentSwizzleDescriptor>() - 32usize];
+    ["Alignment of WGPUTextureComponentSwizzleDescriptor"]
+        [::core::mem::align_of::<WGPUTextureComponentSwizzleDescriptor>() - 8usize];
+    ["Offset of field: WGPUTextureComponentSwizzleDescriptor::chain"]
+        [::core::mem::offset_of!(WGPUTextureComponentSwizzleDescriptor, chain) - 0usize];
+    ["Offset of field: WGPUTextureComponentSwizzleDescriptor::swizzle"]
+        [::core::mem::offset_of!(WGPUTextureComponentSwizzleDescriptor, swizzle) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUTextureDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub label: WGPUStringView,
+    pub usage: WGPUTextureUsage,
+    pub dimension: WGPUTextureDimension,
+    pub size: WGPUExtent3D,
+    pub format: WGPUTextureFormat,
+    pub mipLevelCount: u32,
+    pub sampleCount: u32,
+    pub viewFormatCount: usize,
+    pub viewFormats: *const WGPUTextureFormat,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUTextureDescriptor"][::core::mem::size_of::<WGPUTextureDescriptor>() - 80usize];
+    ["Alignment of WGPUTextureDescriptor"]
+        [::core::mem::align_of::<WGPUTextureDescriptor>() - 8usize];
+    ["Offset of field: WGPUTextureDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPUTextureDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPUTextureDescriptor::label"]
+        [::core::mem::offset_of!(WGPUTextureDescriptor, label) - 8usize];
+    ["Offset of field: WGPUTextureDescriptor::usage"]
+        [::core::mem::offset_of!(WGPUTextureDescriptor, usage) - 24usize];
+    ["Offset of field: WGPUTextureDescriptor::dimension"]
+        [::core::mem::offset_of!(WGPUTextureDescriptor, dimension) - 32usize];
+    ["Offset of field: WGPUTextureDescriptor::size"]
+        [::core::mem::offset_of!(WGPUTextureDescriptor, size) - 36usize];
+    ["Offset of field: WGPUTextureDescriptor::format"]
+        [::core::mem::offset_of!(WGPUTextureDescriptor, format) - 48usize];
+    ["Offset of field: WGPUTextureDescriptor::mipLevelCount"]
+        [::core::mem::offset_of!(WGPUTextureDescriptor, mipLevelCount) - 52usize];
+    ["Offset of field: WGPUTextureDescriptor::sampleCount"]
+        [::core::mem::offset_of!(WGPUTextureDescriptor, sampleCount) - 56usize];
+    ["Offset of field: WGPUTextureDescriptor::viewFormatCount"]
+        [::core::mem::offset_of!(WGPUTextureDescriptor, viewFormatCount) - 64usize];
+    ["Offset of field: WGPUTextureDescriptor::viewFormats"]
+        [::core::mem::offset_of!(WGPUTextureDescriptor, viewFormats) - 72usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUVertexBufferLayout {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub stepMode: WGPUVertexStepMode,
+    pub arrayStride: u64,
+    pub attributeCount: usize,
+    pub attributes: *const WGPUVertexAttribute,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUVertexBufferLayout"][::core::mem::size_of::<WGPUVertexBufferLayout>() - 40usize];
+    ["Alignment of WGPUVertexBufferLayout"]
+        [::core::mem::align_of::<WGPUVertexBufferLayout>() - 8usize];
+    ["Offset of field: WGPUVertexBufferLayout::nextInChain"]
+        [::core::mem::offset_of!(WGPUVertexBufferLayout, nextInChain) - 0usize];
+    ["Offset of field: WGPUVertexBufferLayout::stepMode"]
+        [::core::mem::offset_of!(WGPUVertexBufferLayout, stepMode) - 8usize];
+    ["Offset of field: WGPUVertexBufferLayout::arrayStride"]
+        [::core::mem::offset_of!(WGPUVertexBufferLayout, arrayStride) - 16usize];
+    ["Offset of field: WGPUVertexBufferLayout::attributeCount"]
+        [::core::mem::offset_of!(WGPUVertexBufferLayout, attributeCount) - 24usize];
+    ["Offset of field: WGPUVertexBufferLayout::attributes"]
+        [::core::mem::offset_of!(WGPUVertexBufferLayout, attributes) - 32usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUAdapterInfo {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub vendor: WGPUStringView,
+    pub architecture: WGPUStringView,
+    pub device: WGPUStringView,
+    pub description: WGPUStringView,
+    pub backendType: WGPUBackendType,
+    pub adapterType: WGPUAdapterType,
+    pub vendorID: u32,
+    pub deviceID: u32,
+    pub subgroupMinSize: u32,
+    pub subgroupMaxSize: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUAdapterInfo"][::core::mem::size_of::<WGPUAdapterInfo>() - 96usize];
+    ["Alignment of WGPUAdapterInfo"][::core::mem::align_of::<WGPUAdapterInfo>() - 8usize];
+    ["Offset of field: WGPUAdapterInfo::nextInChain"]
+        [::core::mem::offset_of!(WGPUAdapterInfo, nextInChain) - 0usize];
+    ["Offset of field: WGPUAdapterInfo::vendor"]
+        [::core::mem::offset_of!(WGPUAdapterInfo, vendor) - 8usize];
+    ["Offset of field: WGPUAdapterInfo::architecture"]
+        [::core::mem::offset_of!(WGPUAdapterInfo, architecture) - 24usize];
+    ["Offset of field: WGPUAdapterInfo::device"]
+        [::core::mem::offset_of!(WGPUAdapterInfo, device) - 40usize];
+    ["Offset of field: WGPUAdapterInfo::description"]
+        [::core::mem::offset_of!(WGPUAdapterInfo, description) - 56usize];
+    ["Offset of field: WGPUAdapterInfo::backendType"]
+        [::core::mem::offset_of!(WGPUAdapterInfo, backendType) - 72usize];
+    ["Offset of field: WGPUAdapterInfo::adapterType"]
+        [::core::mem::offset_of!(WGPUAdapterInfo, adapterType) - 76usize];
+    ["Offset of field: WGPUAdapterInfo::vendorID"]
+        [::core::mem::offset_of!(WGPUAdapterInfo, vendorID) - 80usize];
+    ["Offset of field: WGPUAdapterInfo::deviceID"]
+        [::core::mem::offset_of!(WGPUAdapterInfo, deviceID) - 84usize];
+    ["Offset of field: WGPUAdapterInfo::subgroupMinSize"]
+        [::core::mem::offset_of!(WGPUAdapterInfo, subgroupMinSize) - 88usize];
+    ["Offset of field: WGPUAdapterInfo::subgroupMaxSize"]
+        [::core::mem::offset_of!(WGPUAdapterInfo, subgroupMaxSize) - 92usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUBindGroupDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub label: WGPUStringView,
+    pub layout: WGPUBindGroupLayout,
+    pub entryCount: usize,
+    pub entries: *const WGPUBindGroupEntry,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUBindGroupDescriptor"]
+        [::core::mem::size_of::<WGPUBindGroupDescriptor>() - 48usize];
+    ["Alignment of WGPUBindGroupDescriptor"]
+        [::core::mem::align_of::<WGPUBindGroupDescriptor>() - 8usize];
+    ["Offset of field: WGPUBindGroupDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPUBindGroupDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPUBindGroupDescriptor::label"]
+        [::core::mem::offset_of!(WGPUBindGroupDescriptor, label) - 8usize];
+    ["Offset of field: WGPUBindGroupDescriptor::layout"]
+        [::core::mem::offset_of!(WGPUBindGroupDescriptor, layout) - 24usize];
+    ["Offset of field: WGPUBindGroupDescriptor::entryCount"]
+        [::core::mem::offset_of!(WGPUBindGroupDescriptor, entryCount) - 32usize];
+    ["Offset of field: WGPUBindGroupDescriptor::entries"]
+        [::core::mem::offset_of!(WGPUBindGroupDescriptor, entries) - 40usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUBindGroupLayoutDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub label: WGPUStringView,
+    pub entryCount: usize,
+    pub entries: *const WGPUBindGroupLayoutEntry,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUBindGroupLayoutDescriptor"]
+        [::core::mem::size_of::<WGPUBindGroupLayoutDescriptor>() - 40usize];
+    ["Alignment of WGPUBindGroupLayoutDescriptor"]
+        [::core::mem::align_of::<WGPUBindGroupLayoutDescriptor>() - 8usize];
+    ["Offset of field: WGPUBindGroupLayoutDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPUBindGroupLayoutDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPUBindGroupLayoutDescriptor::label"]
+        [::core::mem::offset_of!(WGPUBindGroupLayoutDescriptor, label) - 8usize];
+    ["Offset of field: WGPUBindGroupLayoutDescriptor::entryCount"]
+        [::core::mem::offset_of!(WGPUBindGroupLayoutDescriptor, entryCount) - 24usize];
+    ["Offset of field: WGPUBindGroupLayoutDescriptor::entries"]
+        [::core::mem::offset_of!(WGPUBindGroupLayoutDescriptor, entries) - 32usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUColorTargetState {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub format: WGPUTextureFormat,
+    pub blend: *const WGPUBlendState,
+    pub writeMask: WGPUColorWriteMask,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUColorTargetState"][::core::mem::size_of::<WGPUColorTargetState>() - 32usize];
+    ["Alignment of WGPUColorTargetState"][::core::mem::align_of::<WGPUColorTargetState>() - 8usize];
+    ["Offset of field: WGPUColorTargetState::nextInChain"]
+        [::core::mem::offset_of!(WGPUColorTargetState, nextInChain) - 0usize];
+    ["Offset of field: WGPUColorTargetState::format"]
+        [::core::mem::offset_of!(WGPUColorTargetState, format) - 8usize];
+    ["Offset of field: WGPUColorTargetState::blend"]
+        [::core::mem::offset_of!(WGPUColorTargetState, blend) - 16usize];
+    ["Offset of field: WGPUColorTargetState::writeMask"]
+        [::core::mem::offset_of!(WGPUColorTargetState, writeMask) - 24usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUCompilationInfo {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub messageCount: usize,
+    pub messages: *const WGPUCompilationMessage,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUCompilationInfo"][::core::mem::size_of::<WGPUCompilationInfo>() - 24usize];
+    ["Alignment of WGPUCompilationInfo"][::core::mem::align_of::<WGPUCompilationInfo>() - 8usize];
+    ["Offset of field: WGPUCompilationInfo::nextInChain"]
+        [::core::mem::offset_of!(WGPUCompilationInfo, nextInChain) - 0usize];
+    ["Offset of field: WGPUCompilationInfo::messageCount"]
+        [::core::mem::offset_of!(WGPUCompilationInfo, messageCount) - 8usize];
+    ["Offset of field: WGPUCompilationInfo::messages"]
+        [::core::mem::offset_of!(WGPUCompilationInfo, messages) - 16usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUComputePipelineDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub label: WGPUStringView,
+    pub layout: WGPUPipelineLayout,
+    pub compute: WGPUComputeState,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUComputePipelineDescriptor"]
+        [::core::mem::size_of::<WGPUComputePipelineDescriptor>() - 80usize];
+    ["Alignment of WGPUComputePipelineDescriptor"]
+        [::core::mem::align_of::<WGPUComputePipelineDescriptor>() - 8usize];
+    ["Offset of field: WGPUComputePipelineDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPUComputePipelineDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPUComputePipelineDescriptor::label"]
+        [::core::mem::offset_of!(WGPUComputePipelineDescriptor, label) - 8usize];
+    ["Offset of field: WGPUComputePipelineDescriptor::layout"]
+        [::core::mem::offset_of!(WGPUComputePipelineDescriptor, layout) - 24usize];
+    ["Offset of field: WGPUComputePipelineDescriptor::compute"]
+        [::core::mem::offset_of!(WGPUComputePipelineDescriptor, compute) - 32usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDawnFormatCapabilities {
+    pub nextInChain: *mut WGPUChainedStruct,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDawnFormatCapabilities"]
+        [::core::mem::size_of::<WGPUDawnFormatCapabilities>() - 8usize];
+    ["Alignment of WGPUDawnFormatCapabilities"]
+        [::core::mem::align_of::<WGPUDawnFormatCapabilities>() - 8usize];
+    ["Offset of field: WGPUDawnFormatCapabilities::nextInChain"]
+        [::core::mem::offset_of!(WGPUDawnFormatCapabilities, nextInChain) - 0usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUDeviceDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub label: WGPUStringView,
+    pub requiredFeatureCount: usize,
+    pub requiredFeatures: *const WGPUFeatureName,
+    pub requiredLimits: *const WGPULimits,
+    pub defaultQueue: WGPUQueueDescriptor,
+    pub deviceLostCallbackInfo: WGPUDeviceLostCallbackInfo,
+    pub uncapturedErrorCallbackInfo: WGPUUncapturedErrorCallbackInfo,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUDeviceDescriptor"][::core::mem::size_of::<WGPUDeviceDescriptor>() - 144usize];
+    ["Alignment of WGPUDeviceDescriptor"][::core::mem::align_of::<WGPUDeviceDescriptor>() - 8usize];
+    ["Offset of field: WGPUDeviceDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPUDeviceDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPUDeviceDescriptor::label"]
+        [::core::mem::offset_of!(WGPUDeviceDescriptor, label) - 8usize];
+    ["Offset of field: WGPUDeviceDescriptor::requiredFeatureCount"]
+        [::core::mem::offset_of!(WGPUDeviceDescriptor, requiredFeatureCount) - 24usize];
+    ["Offset of field: WGPUDeviceDescriptor::requiredFeatures"]
+        [::core::mem::offset_of!(WGPUDeviceDescriptor, requiredFeatures) - 32usize];
+    ["Offset of field: WGPUDeviceDescriptor::requiredLimits"]
+        [::core::mem::offset_of!(WGPUDeviceDescriptor, requiredLimits) - 40usize];
+    ["Offset of field: WGPUDeviceDescriptor::defaultQueue"]
+        [::core::mem::offset_of!(WGPUDeviceDescriptor, defaultQueue) - 48usize];
+    ["Offset of field: WGPUDeviceDescriptor::deviceLostCallbackInfo"]
+        [::core::mem::offset_of!(WGPUDeviceDescriptor, deviceLostCallbackInfo) - 72usize];
+    ["Offset of field: WGPUDeviceDescriptor::uncapturedErrorCallbackInfo"]
+        [::core::mem::offset_of!(WGPUDeviceDescriptor, uncapturedErrorCallbackInfo) - 112usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUPipelineLayoutDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub label: WGPUStringView,
+    pub bindGroupLayoutCount: usize,
+    pub bindGroupLayouts: *const WGPUBindGroupLayout,
+    pub immediateSize: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUPipelineLayoutDescriptor"]
+        [::core::mem::size_of::<WGPUPipelineLayoutDescriptor>() - 48usize];
+    ["Alignment of WGPUPipelineLayoutDescriptor"]
+        [::core::mem::align_of::<WGPUPipelineLayoutDescriptor>() - 8usize];
+    ["Offset of field: WGPUPipelineLayoutDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPUPipelineLayoutDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPUPipelineLayoutDescriptor::label"]
+        [::core::mem::offset_of!(WGPUPipelineLayoutDescriptor, label) - 8usize];
+    ["Offset of field: WGPUPipelineLayoutDescriptor::bindGroupLayoutCount"]
+        [::core::mem::offset_of!(WGPUPipelineLayoutDescriptor, bindGroupLayoutCount) - 24usize];
+    ["Offset of field: WGPUPipelineLayoutDescriptor::bindGroupLayouts"]
+        [::core::mem::offset_of!(WGPUPipelineLayoutDescriptor, bindGroupLayouts) - 32usize];
+    ["Offset of field: WGPUPipelineLayoutDescriptor::immediateSize"]
+        [::core::mem::offset_of!(WGPUPipelineLayoutDescriptor, immediateSize) - 40usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPURenderPassPixelLocalStorage {
+    pub chain: WGPUChainedStruct,
+    pub totalPixelLocalStorageSize: u64,
+    pub storageAttachmentCount: usize,
+    pub storageAttachments: *const WGPURenderPassStorageAttachment,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPURenderPassPixelLocalStorage"]
+        [::core::mem::size_of::<WGPURenderPassPixelLocalStorage>() - 40usize];
+    ["Alignment of WGPURenderPassPixelLocalStorage"]
+        [::core::mem::align_of::<WGPURenderPassPixelLocalStorage>() - 8usize];
+    ["Offset of field: WGPURenderPassPixelLocalStorage::chain"]
+        [::core::mem::offset_of!(WGPURenderPassPixelLocalStorage, chain) - 0usize];
+    ["Offset of field: WGPURenderPassPixelLocalStorage::totalPixelLocalStorageSize"][::core::mem::offset_of!(
+        WGPURenderPassPixelLocalStorage,
+        totalPixelLocalStorageSize
+    ) - 16usize];
+    ["Offset of field: WGPURenderPassPixelLocalStorage::storageAttachmentCount"][::core::mem::offset_of!(
+        WGPURenderPassPixelLocalStorage,
+        storageAttachmentCount
+    ) - 24usize];
+    ["Offset of field: WGPURenderPassPixelLocalStorage::storageAttachments"]
+        [::core::mem::offset_of!(WGPURenderPassPixelLocalStorage, storageAttachments) - 32usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedTextureMemoryDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub label: WGPUStringView,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedTextureMemoryDescriptor"]
+        [::core::mem::size_of::<WGPUSharedTextureMemoryDescriptor>() - 24usize];
+    ["Alignment of WGPUSharedTextureMemoryDescriptor"]
+        [::core::mem::align_of::<WGPUSharedTextureMemoryDescriptor>() - 8usize];
+    ["Offset of field: WGPUSharedTextureMemoryDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPUSharedTextureMemoryDescriptor::label"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryDescriptor, label) - 8usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedTextureMemoryEndAccessState {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub initialized: WGPUBool,
+    pub fenceCount: usize,
+    pub fences: *const WGPUSharedFence,
+    pub signaledValueCount: usize,
+    pub signaledValues: *const u64,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedTextureMemoryEndAccessState"]
+        [::core::mem::size_of::<WGPUSharedTextureMemoryEndAccessState>() - 48usize];
+    ["Alignment of WGPUSharedTextureMemoryEndAccessState"]
+        [::core::mem::align_of::<WGPUSharedTextureMemoryEndAccessState>() - 8usize];
+    ["Offset of field: WGPUSharedTextureMemoryEndAccessState::nextInChain"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryEndAccessState, nextInChain) - 0usize];
+    ["Offset of field: WGPUSharedTextureMemoryEndAccessState::initialized"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryEndAccessState, initialized) - 8usize];
+    ["Offset of field: WGPUSharedTextureMemoryEndAccessState::fenceCount"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryEndAccessState, fenceCount) - 16usize];
+    ["Offset of field: WGPUSharedTextureMemoryEndAccessState::fences"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryEndAccessState, fences) - 24usize];
+    ["Offset of field: WGPUSharedTextureMemoryEndAccessState::signaledValueCount"][::core::mem::offset_of!(
+        WGPUSharedTextureMemoryEndAccessState,
+        signaledValueCount
+    ) - 32usize];
+    ["Offset of field: WGPUSharedTextureMemoryEndAccessState::signaledValues"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryEndAccessState, signaledValues) - 40usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUSharedTextureMemoryProperties {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub usage: WGPUTextureUsage,
+    pub size: WGPUExtent3D,
+    pub format: WGPUTextureFormat,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUSharedTextureMemoryProperties"]
+        [::core::mem::size_of::<WGPUSharedTextureMemoryProperties>() - 32usize];
+    ["Alignment of WGPUSharedTextureMemoryProperties"]
+        [::core::mem::align_of::<WGPUSharedTextureMemoryProperties>() - 8usize];
+    ["Offset of field: WGPUSharedTextureMemoryProperties::nextInChain"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryProperties, nextInChain) - 0usize];
+    ["Offset of field: WGPUSharedTextureMemoryProperties::usage"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryProperties, usage) - 8usize];
+    ["Offset of field: WGPUSharedTextureMemoryProperties::size"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryProperties, size) - 16usize];
+    ["Offset of field: WGPUSharedTextureMemoryProperties::format"]
+        [::core::mem::offset_of!(WGPUSharedTextureMemoryProperties, format) - 28usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUTextureViewDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub label: WGPUStringView,
+    pub format: WGPUTextureFormat,
+    pub dimension: WGPUTextureViewDimension,
+    pub baseMipLevel: u32,
+    pub mipLevelCount: u32,
+    pub baseArrayLayer: u32,
+    pub arrayLayerCount: u32,
+    pub aspect: WGPUTextureAspect,
+    pub usage: WGPUTextureUsage,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUTextureViewDescriptor"]
+        [::core::mem::size_of::<WGPUTextureViewDescriptor>() - 64usize];
+    ["Alignment of WGPUTextureViewDescriptor"]
+        [::core::mem::align_of::<WGPUTextureViewDescriptor>() - 8usize];
+    ["Offset of field: WGPUTextureViewDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPUTextureViewDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPUTextureViewDescriptor::label"]
+        [::core::mem::offset_of!(WGPUTextureViewDescriptor, label) - 8usize];
+    ["Offset of field: WGPUTextureViewDescriptor::format"]
+        [::core::mem::offset_of!(WGPUTextureViewDescriptor, format) - 24usize];
+    ["Offset of field: WGPUTextureViewDescriptor::dimension"]
+        [::core::mem::offset_of!(WGPUTextureViewDescriptor, dimension) - 28usize];
+    ["Offset of field: WGPUTextureViewDescriptor::baseMipLevel"]
+        [::core::mem::offset_of!(WGPUTextureViewDescriptor, baseMipLevel) - 32usize];
+    ["Offset of field: WGPUTextureViewDescriptor::mipLevelCount"]
+        [::core::mem::offset_of!(WGPUTextureViewDescriptor, mipLevelCount) - 36usize];
+    ["Offset of field: WGPUTextureViewDescriptor::baseArrayLayer"]
+        [::core::mem::offset_of!(WGPUTextureViewDescriptor, baseArrayLayer) - 40usize];
+    ["Offset of field: WGPUTextureViewDescriptor::arrayLayerCount"]
+        [::core::mem::offset_of!(WGPUTextureViewDescriptor, arrayLayerCount) - 44usize];
+    ["Offset of field: WGPUTextureViewDescriptor::aspect"]
+        [::core::mem::offset_of!(WGPUTextureViewDescriptor, aspect) - 48usize];
+    ["Offset of field: WGPUTextureViewDescriptor::usage"]
+        [::core::mem::offset_of!(WGPUTextureViewDescriptor, usage) - 56usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUVertexState {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub module: WGPUShaderModule,
+    pub entryPoint: WGPUStringView,
+    pub constantCount: usize,
+    pub constants: *const WGPUConstantEntry,
+    pub bufferCount: usize,
+    pub buffers: *const WGPUVertexBufferLayout,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUVertexState"][::core::mem::size_of::<WGPUVertexState>() - 64usize];
+    ["Alignment of WGPUVertexState"][::core::mem::align_of::<WGPUVertexState>() - 8usize];
+    ["Offset of field: WGPUVertexState::nextInChain"]
+        [::core::mem::offset_of!(WGPUVertexState, nextInChain) - 0usize];
+    ["Offset of field: WGPUVertexState::module"]
+        [::core::mem::offset_of!(WGPUVertexState, module) - 8usize];
+    ["Offset of field: WGPUVertexState::entryPoint"]
+        [::core::mem::offset_of!(WGPUVertexState, entryPoint) - 16usize];
+    ["Offset of field: WGPUVertexState::constantCount"]
+        [::core::mem::offset_of!(WGPUVertexState, constantCount) - 32usize];
+    ["Offset of field: WGPUVertexState::constants"]
+        [::core::mem::offset_of!(WGPUVertexState, constants) - 40usize];
+    ["Offset of field: WGPUVertexState::bufferCount"]
+        [::core::mem::offset_of!(WGPUVertexState, bufferCount) - 48usize];
+    ["Offset of field: WGPUVertexState::buffers"]
+        [::core::mem::offset_of!(WGPUVertexState, buffers) - 56usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPUFragmentState {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub module: WGPUShaderModule,
+    pub entryPoint: WGPUStringView,
+    pub constantCount: usize,
+    pub constants: *const WGPUConstantEntry,
+    pub targetCount: usize,
+    pub targets: *const WGPUColorTargetState,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPUFragmentState"][::core::mem::size_of::<WGPUFragmentState>() - 64usize];
+    ["Alignment of WGPUFragmentState"][::core::mem::align_of::<WGPUFragmentState>() - 8usize];
+    ["Offset of field: WGPUFragmentState::nextInChain"]
+        [::core::mem::offset_of!(WGPUFragmentState, nextInChain) - 0usize];
+    ["Offset of field: WGPUFragmentState::module"]
+        [::core::mem::offset_of!(WGPUFragmentState, module) - 8usize];
+    ["Offset of field: WGPUFragmentState::entryPoint"]
+        [::core::mem::offset_of!(WGPUFragmentState, entryPoint) - 16usize];
+    ["Offset of field: WGPUFragmentState::constantCount"]
+        [::core::mem::offset_of!(WGPUFragmentState, constantCount) - 32usize];
+    ["Offset of field: WGPUFragmentState::constants"]
+        [::core::mem::offset_of!(WGPUFragmentState, constants) - 40usize];
+    ["Offset of field: WGPUFragmentState::targetCount"]
+        [::core::mem::offset_of!(WGPUFragmentState, targetCount) - 48usize];
+    ["Offset of field: WGPUFragmentState::targets"]
+        [::core::mem::offset_of!(WGPUFragmentState, targets) - 56usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPURenderPassDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub label: WGPUStringView,
+    pub colorAttachmentCount: usize,
+    pub colorAttachments: *const WGPURenderPassColorAttachment,
+    pub depthStencilAttachment: *const WGPURenderPassDepthStencilAttachment,
+    pub occlusionQuerySet: WGPUQuerySet,
+    pub timestampWrites: *const WGPUPassTimestampWrites,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPURenderPassDescriptor"]
+        [::core::mem::size_of::<WGPURenderPassDescriptor>() - 64usize];
+    ["Alignment of WGPURenderPassDescriptor"]
+        [::core::mem::align_of::<WGPURenderPassDescriptor>() - 8usize];
+    ["Offset of field: WGPURenderPassDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPURenderPassDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPURenderPassDescriptor::label"]
+        [::core::mem::offset_of!(WGPURenderPassDescriptor, label) - 8usize];
+    ["Offset of field: WGPURenderPassDescriptor::colorAttachmentCount"]
+        [::core::mem::offset_of!(WGPURenderPassDescriptor, colorAttachmentCount) - 24usize];
+    ["Offset of field: WGPURenderPassDescriptor::colorAttachments"]
+        [::core::mem::offset_of!(WGPURenderPassDescriptor, colorAttachments) - 32usize];
+    ["Offset of field: WGPURenderPassDescriptor::depthStencilAttachment"]
+        [::core::mem::offset_of!(WGPURenderPassDescriptor, depthStencilAttachment) - 40usize];
+    ["Offset of field: WGPURenderPassDescriptor::occlusionQuerySet"]
+        [::core::mem::offset_of!(WGPURenderPassDescriptor, occlusionQuerySet) - 48usize];
+    ["Offset of field: WGPURenderPassDescriptor::timestampWrites"]
+        [::core::mem::offset_of!(WGPURenderPassDescriptor, timestampWrites) - 56usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct WGPURenderPipelineDescriptor {
+    pub nextInChain: *mut WGPUChainedStruct,
+    pub label: WGPUStringView,
+    pub layout: WGPUPipelineLayout,
+    pub vertex: WGPUVertexState,
+    pub primitive: WGPUPrimitiveState,
+    pub depthStencil: *const WGPUDepthStencilState,
+    pub multisample: WGPUMultisampleState,
+    pub fragment: *const WGPUFragmentState,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of WGPURenderPipelineDescriptor"]
+        [::core::mem::size_of::<WGPURenderPipelineDescriptor>() - 168usize];
+    ["Alignment of WGPURenderPipelineDescriptor"]
+        [::core::mem::align_of::<WGPURenderPipelineDescriptor>() - 8usize];
+    ["Offset of field: WGPURenderPipelineDescriptor::nextInChain"]
+        [::core::mem::offset_of!(WGPURenderPipelineDescriptor, nextInChain) - 0usize];
+    ["Offset of field: WGPURenderPipelineDescriptor::label"]
+        [::core::mem::offset_of!(WGPURenderPipelineDescriptor, label) - 8usize];
+    ["Offset of field: WGPURenderPipelineDescriptor::layout"]
+        [::core::mem::offset_of!(WGPURenderPipelineDescriptor, layout) - 24usize];
+    ["Offset of field: WGPURenderPipelineDescriptor::vertex"]
+        [::core::mem::offset_of!(WGPURenderPipelineDescriptor, vertex) - 32usize];
+    ["Offset of field: WGPURenderPipelineDescriptor::primitive"]
+        [::core::mem::offset_of!(WGPURenderPipelineDescriptor, primitive) - 96usize];
+    ["Offset of field: WGPURenderPipelineDescriptor::depthStencil"]
+        [::core::mem::offset_of!(WGPURenderPipelineDescriptor, depthStencil) - 128usize];
+    ["Offset of field: WGPURenderPipelineDescriptor::multisample"]
+        [::core::mem::offset_of!(WGPURenderPipelineDescriptor, multisample) - 136usize];
+    ["Offset of field: WGPURenderPipelineDescriptor::fragment"]
+        [::core::mem::offset_of!(WGPURenderPipelineDescriptor, fragment) - 160usize];
+};
+pub type WGPUProcCreateInstance = ::core::option::Option<
+    unsafe extern "C" fn(descriptor: *const WGPUInstanceDescriptor) -> WGPUInstance,
+>;
+pub type WGPUProcGetInstanceFeatures =
+    ::core::option::Option<unsafe extern "C" fn(features: *mut WGPUSupportedInstanceFeatures)>;
+pub type WGPUProcGetInstanceLimits =
+    ::core::option::Option<unsafe extern "C" fn(limits: *mut WGPUInstanceLimits) -> WGPUStatus>;
+pub type WGPUProcHasInstanceFeature =
+    ::core::option::Option<unsafe extern "C" fn(feature: WGPUInstanceFeatureName) -> WGPUBool>;
+pub type WGPUProcGetProcAddress =
+    ::core::option::Option<unsafe extern "C" fn(procName: WGPUStringView) -> WGPUProc>;
+pub type WGPUProcAdapterCreateDevice = ::core::option::Option<
+    unsafe extern "C" fn(
+        adapter: WGPUAdapter,
+        descriptor: *const WGPUDeviceDescriptor,
+    ) -> WGPUDevice,
+>;
+pub type WGPUProcAdapterGetFeatures = ::core::option::Option<
+    unsafe extern "C" fn(adapter: WGPUAdapter, features: *mut WGPUSupportedFeatures),
+>;
+pub type WGPUProcAdapterGetFormatCapabilities = ::core::option::Option<
+    unsafe extern "C" fn(
+        adapter: WGPUAdapter,
+        format: WGPUTextureFormat,
+        capabilities: *mut WGPUDawnFormatCapabilities,
+    ) -> WGPUStatus,
+>;
+pub type WGPUProcAdapterGetInfo = ::core::option::Option<
+    unsafe extern "C" fn(adapter: WGPUAdapter, info: *mut WGPUAdapterInfo) -> WGPUStatus,
+>;
+pub type WGPUProcAdapterGetInstance =
+    ::core::option::Option<unsafe extern "C" fn(adapter: WGPUAdapter) -> WGPUInstance>;
+pub type WGPUProcAdapterGetLimits = ::core::option::Option<
+    unsafe extern "C" fn(adapter: WGPUAdapter, limits: *mut WGPULimits) -> WGPUStatus,
+>;
+pub type WGPUProcAdapterHasFeature = ::core::option::Option<
+    unsafe extern "C" fn(adapter: WGPUAdapter, feature: WGPUFeatureName) -> WGPUBool,
+>;
+pub type WGPUProcAdapterRequestDevice = ::core::option::Option<
+    unsafe extern "C" fn(
+        adapter: WGPUAdapter,
+        descriptor: *const WGPUDeviceDescriptor,
+        callbackInfo: WGPURequestDeviceCallbackInfo,
+    ) -> WGPUFuture,
+>;
+pub type WGPUProcAdapterAddRef = ::core::option::Option<unsafe extern "C" fn(adapter: WGPUAdapter)>;
+pub type WGPUProcAdapterRelease =
+    ::core::option::Option<unsafe extern "C" fn(adapter: WGPUAdapter)>;
+pub type WGPUProcAdapterInfoFreeMembers =
+    ::core::option::Option<unsafe extern "C" fn(adapterInfo: WGPUAdapterInfo)>;
+pub type WGPUProcAdapterPropertiesMemoryHeapsFreeMembers = ::core::option::Option<
+    unsafe extern "C" fn(adapterPropertiesMemoryHeaps: WGPUAdapterPropertiesMemoryHeaps),
+>;
+pub type WGPUProcAdapterPropertiesSubgroupMatrixConfigsFreeMembers = ::core::option::Option<
+    unsafe extern "C" fn(
+        adapterPropertiesSubgroupMatrixConfigs: WGPUAdapterPropertiesSubgroupMatrixConfigs,
+    ),
+>;
+pub type WGPUProcBindGroupSetLabel =
+    ::core::option::Option<unsafe extern "C" fn(bindGroup: WGPUBindGroup, label: WGPUStringView)>;
+pub type WGPUProcBindGroupAddRef =
+    ::core::option::Option<unsafe extern "C" fn(bindGroup: WGPUBindGroup)>;
+pub type WGPUProcBindGroupRelease =
+    ::core::option::Option<unsafe extern "C" fn(bindGroup: WGPUBindGroup)>;
+pub type WGPUProcBindGroupLayoutSetLabel = ::core::option::Option<
+    unsafe extern "C" fn(bindGroupLayout: WGPUBindGroupLayout, label: WGPUStringView),
+>;
+pub type WGPUProcBindGroupLayoutAddRef =
+    ::core::option::Option<unsafe extern "C" fn(bindGroupLayout: WGPUBindGroupLayout)>;
+pub type WGPUProcBindGroupLayoutRelease =
+    ::core::option::Option<unsafe extern "C" fn(bindGroupLayout: WGPUBindGroupLayout)>;
+pub type WGPUProcBufferCreateTexelView = ::core::option::Option<
+    unsafe extern "C" fn(
+        buffer: WGPUBuffer,
+        descriptor: *const WGPUTexelBufferViewDescriptor,
+    ) -> WGPUTexelBufferView,
+>;
+pub type WGPUProcBufferDestroy = ::core::option::Option<unsafe extern "C" fn(buffer: WGPUBuffer)>;
+pub type WGPUProcBufferGetConstMappedRange = ::core::option::Option<
+    unsafe extern "C" fn(
+        buffer: WGPUBuffer,
+        offset: usize,
+        size: usize,
+    ) -> *const ::core::ffi::c_void,
+>;
+pub type WGPUProcBufferGetMappedRange = ::core::option::Option<
+    unsafe extern "C" fn(
+        buffer: WGPUBuffer,
+        offset: usize,
+        size: usize,
+    ) -> *mut ::core::ffi::c_void,
+>;
+pub type WGPUProcBufferGetMapState =
+    ::core::option::Option<unsafe extern "C" fn(buffer: WGPUBuffer) -> WGPUBufferMapState>;
+pub type WGPUProcBufferGetSize =
+    ::core::option::Option<unsafe extern "C" fn(buffer: WGPUBuffer) -> u64>;
+pub type WGPUProcBufferGetUsage =
+    ::core::option::Option<unsafe extern "C" fn(buffer: WGPUBuffer) -> WGPUBufferUsage>;
+pub type WGPUProcBufferMapAsync = ::core::option::Option<
+    unsafe extern "C" fn(
+        buffer: WGPUBuffer,
+        mode: WGPUMapMode,
+        offset: usize,
+        size: usize,
+        callbackInfo: WGPUBufferMapCallbackInfo,
+    ) -> WGPUFuture,
+>;
+pub type WGPUProcBufferReadMappedRange = ::core::option::Option<
+    unsafe extern "C" fn(
+        buffer: WGPUBuffer,
+        offset: usize,
+        data: *mut ::core::ffi::c_void,
+        size: usize,
+    ) -> WGPUStatus,
+>;
+pub type WGPUProcBufferSetLabel =
+    ::core::option::Option<unsafe extern "C" fn(buffer: WGPUBuffer, label: WGPUStringView)>;
+pub type WGPUProcBufferUnmap = ::core::option::Option<unsafe extern "C" fn(buffer: WGPUBuffer)>;
+pub type WGPUProcBufferWriteMappedRange = ::core::option::Option<
+    unsafe extern "C" fn(
+        buffer: WGPUBuffer,
+        offset: usize,
+        data: *const ::core::ffi::c_void,
+        size: usize,
+    ) -> WGPUStatus,
+>;
+pub type WGPUProcBufferAddRef = ::core::option::Option<unsafe extern "C" fn(buffer: WGPUBuffer)>;
+pub type WGPUProcBufferRelease = ::core::option::Option<unsafe extern "C" fn(buffer: WGPUBuffer)>;
+pub type WGPUProcCommandBufferSetLabel = ::core::option::Option<
+    unsafe extern "C" fn(commandBuffer: WGPUCommandBuffer, label: WGPUStringView),
+>;
+pub type WGPUProcCommandBufferAddRef =
+    ::core::option::Option<unsafe extern "C" fn(commandBuffer: WGPUCommandBuffer)>;
+pub type WGPUProcCommandBufferRelease =
+    ::core::option::Option<unsafe extern "C" fn(commandBuffer: WGPUCommandBuffer)>;
+pub type WGPUProcCommandEncoderBeginComputePass = ::core::option::Option<
+    unsafe extern "C" fn(
+        commandEncoder: WGPUCommandEncoder,
+        descriptor: *const WGPUComputePassDescriptor,
+    ) -> WGPUComputePassEncoder,
+>;
+pub type WGPUProcCommandEncoderBeginRenderPass = ::core::option::Option<
+    unsafe extern "C" fn(
+        commandEncoder: WGPUCommandEncoder,
+        descriptor: *const WGPURenderPassDescriptor,
+    ) -> WGPURenderPassEncoder,
+>;
+pub type WGPUProcCommandEncoderClearBuffer = ::core::option::Option<
+    unsafe extern "C" fn(
+        commandEncoder: WGPUCommandEncoder,
+        buffer: WGPUBuffer,
+        offset: u64,
+        size: u64,
+    ),
+>;
+pub type WGPUProcCommandEncoderCopyBufferToBuffer = ::core::option::Option<
+    unsafe extern "C" fn(
+        commandEncoder: WGPUCommandEncoder,
+        source: WGPUBuffer,
+        sourceOffset: u64,
+        destination: WGPUBuffer,
+        destinationOffset: u64,
+        size: u64,
+    ),
+>;
+pub type WGPUProcCommandEncoderCopyBufferToTexture = ::core::option::Option<
+    unsafe extern "C" fn(
+        commandEncoder: WGPUCommandEncoder,
+        source: *const WGPUTexelCopyBufferInfo,
+        destination: *const WGPUTexelCopyTextureInfo,
+        copySize: *const WGPUExtent3D,
+    ),
+>;
+pub type WGPUProcCommandEncoderCopyTextureToBuffer = ::core::option::Option<
+    unsafe extern "C" fn(
+        commandEncoder: WGPUCommandEncoder,
+        source: *const WGPUTexelCopyTextureInfo,
+        destination: *const WGPUTexelCopyBufferInfo,
+        copySize: *const WGPUExtent3D,
+    ),
+>;
+pub type WGPUProcCommandEncoderCopyTextureToTexture = ::core::option::Option<
+    unsafe extern "C" fn(
+        commandEncoder: WGPUCommandEncoder,
+        source: *const WGPUTexelCopyTextureInfo,
+        destination: *const WGPUTexelCopyTextureInfo,
+        copySize: *const WGPUExtent3D,
+    ),
+>;
+pub type WGPUProcCommandEncoderFinish = ::core::option::Option<
+    unsafe extern "C" fn(
+        commandEncoder: WGPUCommandEncoder,
+        descriptor: *const WGPUCommandBufferDescriptor,
+    ) -> WGPUCommandBuffer,
+>;
+pub type WGPUProcCommandEncoderInjectValidationError = ::core::option::Option<
+    unsafe extern "C" fn(commandEncoder: WGPUCommandEncoder, message: WGPUStringView),
+>;
+pub type WGPUProcCommandEncoderInsertDebugMarker = ::core::option::Option<
+    unsafe extern "C" fn(commandEncoder: WGPUCommandEncoder, markerLabel: WGPUStringView),
+>;
+pub type WGPUProcCommandEncoderPopDebugGroup =
+    ::core::option::Option<unsafe extern "C" fn(commandEncoder: WGPUCommandEncoder)>;
+pub type WGPUProcCommandEncoderPushDebugGroup = ::core::option::Option<
+    unsafe extern "C" fn(commandEncoder: WGPUCommandEncoder, groupLabel: WGPUStringView),
+>;
+pub type WGPUProcCommandEncoderResolveQuerySet = ::core::option::Option<
+    unsafe extern "C" fn(
+        commandEncoder: WGPUCommandEncoder,
+        querySet: WGPUQuerySet,
+        firstQuery: u32,
+        queryCount: u32,
+        destination: WGPUBuffer,
+        destinationOffset: u64,
+    ),
+>;
+pub type WGPUProcCommandEncoderSetLabel = ::core::option::Option<
+    unsafe extern "C" fn(commandEncoder: WGPUCommandEncoder, label: WGPUStringView),
+>;
+pub type WGPUProcCommandEncoderWriteBuffer = ::core::option::Option<
+    unsafe extern "C" fn(
+        commandEncoder: WGPUCommandEncoder,
+        buffer: WGPUBuffer,
+        bufferOffset: u64,
+        data: *const ::core::ffi::c_void,
+        size: usize,
+    ),
+>;
+pub type WGPUProcCommandEncoderWriteTimestamp = ::core::option::Option<
+    unsafe extern "C" fn(
+        commandEncoder: WGPUCommandEncoder,
+        querySet: WGPUQuerySet,
+        queryIndex: u32,
+    ),
+>;
+pub type WGPUProcCommandEncoderAddRef =
+    ::core::option::Option<unsafe extern "C" fn(commandEncoder: WGPUCommandEncoder)>;
+pub type WGPUProcCommandEncoderRelease =
+    ::core::option::Option<unsafe extern "C" fn(commandEncoder: WGPUCommandEncoder)>;
+pub type WGPUProcComputePassEncoderDispatchWorkgroups = ::core::option::Option<
+    unsafe extern "C" fn(
+        computePassEncoder: WGPUComputePassEncoder,
+        workgroupCountX: u32,
+        workgroupCountY: u32,
+        workgroupCountZ: u32,
+    ),
+>;
+pub type WGPUProcComputePassEncoderDispatchWorkgroupsIndirect = ::core::option::Option<
+    unsafe extern "C" fn(
+        computePassEncoder: WGPUComputePassEncoder,
+        indirectBuffer: WGPUBuffer,
+        indirectOffset: u64,
+    ),
+>;
+pub type WGPUProcComputePassEncoderEnd =
+    ::core::option::Option<unsafe extern "C" fn(computePassEncoder: WGPUComputePassEncoder)>;
+pub type WGPUProcComputePassEncoderInsertDebugMarker = ::core::option::Option<
+    unsafe extern "C" fn(computePassEncoder: WGPUComputePassEncoder, markerLabel: WGPUStringView),
+>;
+pub type WGPUProcComputePassEncoderPopDebugGroup =
+    ::core::option::Option<unsafe extern "C" fn(computePassEncoder: WGPUComputePassEncoder)>;
+pub type WGPUProcComputePassEncoderPushDebugGroup = ::core::option::Option<
+    unsafe extern "C" fn(computePassEncoder: WGPUComputePassEncoder, groupLabel: WGPUStringView),
+>;
+pub type WGPUProcComputePassEncoderSetBindGroup = ::core::option::Option<
+    unsafe extern "C" fn(
+        computePassEncoder: WGPUComputePassEncoder,
+        groupIndex: u32,
+        group: WGPUBindGroup,
+        dynamicOffsetCount: usize,
+        dynamicOffsets: *const u32,
+    ),
+>;
+pub type WGPUProcComputePassEncoderSetImmediates = ::core::option::Option<
+    unsafe extern "C" fn(
+        computePassEncoder: WGPUComputePassEncoder,
+        offset: u32,
+        data: *const ::core::ffi::c_void,
+        size: usize,
+    ),
+>;
+pub type WGPUProcComputePassEncoderSetLabel = ::core::option::Option<
+    unsafe extern "C" fn(computePassEncoder: WGPUComputePassEncoder, label: WGPUStringView),
+>;
+pub type WGPUProcComputePassEncoderSetPipeline = ::core::option::Option<
+    unsafe extern "C" fn(computePassEncoder: WGPUComputePassEncoder, pipeline: WGPUComputePipeline),
+>;
+pub type WGPUProcComputePassEncoderSetResourceTable = ::core::option::Option<
+    unsafe extern "C" fn(computePassEncoder: WGPUComputePassEncoder, table: WGPUResourceTable),
+>;
+pub type WGPUProcComputePassEncoderWriteTimestamp = ::core::option::Option<
+    unsafe extern "C" fn(
+        computePassEncoder: WGPUComputePassEncoder,
+        querySet: WGPUQuerySet,
+        queryIndex: u32,
+    ),
+>;
+pub type WGPUProcComputePassEncoderAddRef =
+    ::core::option::Option<unsafe extern "C" fn(computePassEncoder: WGPUComputePassEncoder)>;
+pub type WGPUProcComputePassEncoderRelease =
+    ::core::option::Option<unsafe extern "C" fn(computePassEncoder: WGPUComputePassEncoder)>;
+pub type WGPUProcComputePipelineGetBindGroupLayout = ::core::option::Option<
+    unsafe extern "C" fn(
+        computePipeline: WGPUComputePipeline,
+        groupIndex: u32,
+    ) -> WGPUBindGroupLayout,
+>;
+pub type WGPUProcComputePipelineSetLabel = ::core::option::Option<
+    unsafe extern "C" fn(computePipeline: WGPUComputePipeline, label: WGPUStringView),
+>;
+pub type WGPUProcComputePipelineAddRef =
+    ::core::option::Option<unsafe extern "C" fn(computePipeline: WGPUComputePipeline)>;
+pub type WGPUProcComputePipelineRelease =
+    ::core::option::Option<unsafe extern "C" fn(computePipeline: WGPUComputePipeline)>;
+pub type WGPUProcDawnDrmFormatCapabilitiesFreeMembers = ::core::option::Option<
+    unsafe extern "C" fn(dawnDrmFormatCapabilities: WGPUDawnDrmFormatCapabilities),
+>;
+pub type WGPUProcDeviceCreateBindGroup = ::core::option::Option<
+    unsafe extern "C" fn(
+        device: WGPUDevice,
+        descriptor: *const WGPUBindGroupDescriptor,
+    ) -> WGPUBindGroup,
+>;
+pub type WGPUProcDeviceCreateBindGroupLayout = ::core::option::Option<
+    unsafe extern "C" fn(
+        device: WGPUDevice,
+        descriptor: *const WGPUBindGroupLayoutDescriptor,
+    ) -> WGPUBindGroupLayout,
+>;
+pub type WGPUProcDeviceCreateBuffer = ::core::option::Option<
+    unsafe extern "C" fn(device: WGPUDevice, descriptor: *const WGPUBufferDescriptor) -> WGPUBuffer,
+>;
+pub type WGPUProcDeviceCreateCommandEncoder = ::core::option::Option<
+    unsafe extern "C" fn(
+        device: WGPUDevice,
+        descriptor: *const WGPUCommandEncoderDescriptor,
+    ) -> WGPUCommandEncoder,
+>;
+pub type WGPUProcDeviceCreateComputePipeline = ::core::option::Option<
+    unsafe extern "C" fn(
+        device: WGPUDevice,
+        descriptor: *const WGPUComputePipelineDescriptor,
+    ) -> WGPUComputePipeline,
+>;
+pub type WGPUProcDeviceCreateComputePipelineAsync = ::core::option::Option<
+    unsafe extern "C" fn(
+        device: WGPUDevice,
+        descriptor: *const WGPUComputePipelineDescriptor,
+        callbackInfo: WGPUCreateComputePipelineAsyncCallbackInfo,
+    ) -> WGPUFuture,
+>;
+pub type WGPUProcDeviceCreateErrorBuffer = ::core::option::Option<
+    unsafe extern "C" fn(device: WGPUDevice, descriptor: *const WGPUBufferDescriptor) -> WGPUBuffer,
+>;
+pub type WGPUProcDeviceCreateErrorComputePipeline = ::core::option::Option<
+    unsafe extern "C" fn(device: WGPUDevice, label: WGPUStringView) -> WGPUComputePipeline,
+>;
+pub type WGPUProcDeviceCreateErrorExternalTexture =
+    ::core::option::Option<unsafe extern "C" fn(device: WGPUDevice) -> WGPUExternalTexture>;
+pub type WGPUProcDeviceCreateErrorRenderPipeline = ::core::option::Option<
+    unsafe extern "C" fn(device: WGPUDevice, label: WGPUStringView) -> WGPURenderPipeline,
+>;
+pub type WGPUProcDeviceCreateErrorShaderModule = ::core::option::Option<
+    unsafe extern "C" fn(
+        device: WGPUDevice,
+        descriptor: *const WGPUShaderModuleDescriptor,
+        errorMessage: WGPUStringView,
+    ) -> WGPUShaderModule,
+>;
+pub type WGPUProcDeviceCreateErrorTexture = ::core::option::Option<
+    unsafe extern "C" fn(
+        device: WGPUDevice,
+        descriptor: *const WGPUTextureDescriptor,
+    ) -> WGPUTexture,
+>;
+pub type WGPUProcDeviceCreateExternalTexture = ::core::option::Option<
+    unsafe extern "C" fn(
+        device: WGPUDevice,
+        externalTextureDescriptor: *const WGPUExternalTextureDescriptor,
+    ) -> WGPUExternalTexture,
+>;
+pub type WGPUProcDeviceCreatePipelineLayout = ::core::option::Option<
+    unsafe extern "C" fn(
+        device: WGPUDevice,
+        descriptor: *const WGPUPipelineLayoutDescriptor,
+    ) -> WGPUPipelineLayout,
+>;
+pub type WGPUProcDeviceCreateQuerySet = ::core::option::Option<
+    unsafe extern "C" fn(
+        device: WGPUDevice,
+        descriptor: *const WGPUQuerySetDescriptor,
+    ) -> WGPUQuerySet,
+>;
+pub type WGPUProcDeviceCreateRenderBundleEncoder = ::core::option::Option<
+    unsafe extern "C" fn(
+        device: WGPUDevice,
+        descriptor: *const WGPURenderBundleEncoderDescriptor,
+    ) -> WGPURenderBundleEncoder,
+>;
+pub type WGPUProcDeviceCreateRenderPipeline = ::core::option::Option<
+    unsafe extern "C" fn(
+        device: WGPUDevice,
+        descriptor: *const WGPURenderPipelineDescriptor,
+    ) -> WGPURenderPipeline,
+>;
+pub type WGPUProcDeviceCreateRenderPipelineAsync = ::core::option::Option<
+    unsafe extern "C" fn(
+        device: WGPUDevice,
+        descriptor: *const WGPURenderPipelineDescriptor,
+        callbackInfo: WGPUCreateRenderPipelineAsyncCallbackInfo,
+    ) -> WGPUFuture,
+>;
+pub type WGPUProcDeviceCreateResourceTable = ::core::option::Option<
+    unsafe extern "C" fn(
+        device: WGPUDevice,
+        descriptor: *const WGPUResourceTableDescriptor,
+    ) -> WGPUResourceTable,
+>;
+pub type WGPUProcDeviceCreateSampler = ::core::option::Option<
+    unsafe extern "C" fn(
+        device: WGPUDevice,
+        descriptor: *const WGPUSamplerDescriptor,
+    ) -> WGPUSampler,
+>;
+pub type WGPUProcDeviceCreateShaderModule = ::core::option::Option<
+    unsafe extern "C" fn(
+        device: WGPUDevice,
+        descriptor: *const WGPUShaderModuleDescriptor,
+    ) -> WGPUShaderModule,
+>;
+pub type WGPUProcDeviceCreateTexture = ::core::option::Option<
+    unsafe extern "C" fn(
+        device: WGPUDevice,
+        descriptor: *const WGPUTextureDescriptor,
+    ) -> WGPUTexture,
+>;
+pub type WGPUProcDeviceDestroy = ::core::option::Option<unsafe extern "C" fn(device: WGPUDevice)>;
+pub type WGPUProcDeviceForceLoss = ::core::option::Option<
+    unsafe extern "C" fn(device: WGPUDevice, type_: WGPUDeviceLostReason, message: WGPUStringView),
+>;
+pub type WGPUProcDeviceGetAdapter =
+    ::core::option::Option<unsafe extern "C" fn(device: WGPUDevice) -> WGPUAdapter>;
+pub type WGPUProcDeviceGetAdapterInfo = ::core::option::Option<
+    unsafe extern "C" fn(device: WGPUDevice, adapterInfo: *mut WGPUAdapterInfo) -> WGPUStatus,
+>;
+pub type WGPUProcDeviceGetAHardwareBufferProperties = ::core::option::Option<
+    unsafe extern "C" fn(
+        device: WGPUDevice,
+        handle: *mut ::core::ffi::c_void,
+        properties: *mut WGPUAHardwareBufferProperties,
+    ) -> WGPUStatus,
+>;
+pub type WGPUProcDeviceGetFeatures = ::core::option::Option<
+    unsafe extern "C" fn(device: WGPUDevice, features: *mut WGPUSupportedFeatures),
+>;
+pub type WGPUProcDeviceGetLimits = ::core::option::Option<
+    unsafe extern "C" fn(device: WGPUDevice, limits: *mut WGPULimits) -> WGPUStatus,
+>;
+pub type WGPUProcDeviceGetLostFuture =
+    ::core::option::Option<unsafe extern "C" fn(device: WGPUDevice) -> WGPUFuture>;
+pub type WGPUProcDeviceGetQueue =
+    ::core::option::Option<unsafe extern "C" fn(device: WGPUDevice) -> WGPUQueue>;
+pub type WGPUProcDeviceHasFeature = ::core::option::Option<
+    unsafe extern "C" fn(device: WGPUDevice, feature: WGPUFeatureName) -> WGPUBool,
+>;
+pub type WGPUProcDeviceImportSharedBufferMemory = ::core::option::Option<
+    unsafe extern "C" fn(
+        device: WGPUDevice,
+        descriptor: *const WGPUSharedBufferMemoryDescriptor,
+    ) -> WGPUSharedBufferMemory,
+>;
+pub type WGPUProcDeviceImportSharedFence = ::core::option::Option<
+    unsafe extern "C" fn(
+        device: WGPUDevice,
+        descriptor: *const WGPUSharedFenceDescriptor,
+    ) -> WGPUSharedFence,
+>;
+pub type WGPUProcDeviceImportSharedTextureMemory = ::core::option::Option<
+    unsafe extern "C" fn(
+        device: WGPUDevice,
+        descriptor: *const WGPUSharedTextureMemoryDescriptor,
+    ) -> WGPUSharedTextureMemory,
+>;
+pub type WGPUProcDeviceInjectError = ::core::option::Option<
+    unsafe extern "C" fn(device: WGPUDevice, type_: WGPUErrorType, message: WGPUStringView),
+>;
+pub type WGPUProcDevicePopErrorScope = ::core::option::Option<
+    unsafe extern "C" fn(
+        device: WGPUDevice,
+        callbackInfo: WGPUPopErrorScopeCallbackInfo,
+    ) -> WGPUFuture,
+>;
+pub type WGPUProcDevicePushErrorScope =
+    ::core::option::Option<unsafe extern "C" fn(device: WGPUDevice, filter: WGPUErrorFilter)>;
+pub type WGPUProcDeviceSetLabel =
+    ::core::option::Option<unsafe extern "C" fn(device: WGPUDevice, label: WGPUStringView)>;
+pub type WGPUProcDeviceSetLoggingCallback = ::core::option::Option<
+    unsafe extern "C" fn(device: WGPUDevice, callbackInfo: WGPULoggingCallbackInfo),
+>;
+pub type WGPUProcDeviceTick = ::core::option::Option<unsafe extern "C" fn(device: WGPUDevice)>;
+pub type WGPUProcDeviceValidateTextureDescriptor = ::core::option::Option<
+    unsafe extern "C" fn(device: WGPUDevice, descriptor: *const WGPUTextureDescriptor),
+>;
+pub type WGPUProcDeviceAddRef = ::core::option::Option<unsafe extern "C" fn(device: WGPUDevice)>;
+pub type WGPUProcDeviceRelease = ::core::option::Option<unsafe extern "C" fn(device: WGPUDevice)>;
+pub type WGPUProcExternalTextureDestroy =
+    ::core::option::Option<unsafe extern "C" fn(externalTexture: WGPUExternalTexture)>;
+pub type WGPUProcExternalTextureExpire =
+    ::core::option::Option<unsafe extern "C" fn(externalTexture: WGPUExternalTexture)>;
+pub type WGPUProcExternalTextureRefresh =
+    ::core::option::Option<unsafe extern "C" fn(externalTexture: WGPUExternalTexture)>;
+pub type WGPUProcExternalTextureSetLabel = ::core::option::Option<
+    unsafe extern "C" fn(externalTexture: WGPUExternalTexture, label: WGPUStringView),
+>;
+pub type WGPUProcExternalTextureAddRef =
+    ::core::option::Option<unsafe extern "C" fn(externalTexture: WGPUExternalTexture)>;
+pub type WGPUProcExternalTextureRelease =
+    ::core::option::Option<unsafe extern "C" fn(externalTexture: WGPUExternalTexture)>;
+pub type WGPUProcInstanceCreateSurface = ::core::option::Option<
+    unsafe extern "C" fn(
+        instance: WGPUInstance,
+        descriptor: *const WGPUSurfaceDescriptor,
+    ) -> WGPUSurface,
+>;
+pub type WGPUProcInstanceGetWGSLLanguageFeatures = ::core::option::Option<
+    unsafe extern "C" fn(instance: WGPUInstance, features: *mut WGPUSupportedWGSLLanguageFeatures),
+>;
+pub type WGPUProcInstanceHasWGSLLanguageFeature = ::core::option::Option<
+    unsafe extern "C" fn(instance: WGPUInstance, feature: WGPUWGSLLanguageFeatureName) -> WGPUBool,
+>;
+pub type WGPUProcInstanceProcessEvents =
+    ::core::option::Option<unsafe extern "C" fn(instance: WGPUInstance)>;
+pub type WGPUProcInstanceRequestAdapter = ::core::option::Option<
+    unsafe extern "C" fn(
+        instance: WGPUInstance,
+        options: *const WGPURequestAdapterOptions,
+        callbackInfo: WGPURequestAdapterCallbackInfo,
+    ) -> WGPUFuture,
+>;
+pub type WGPUProcInstanceWaitAny = ::core::option::Option<
+    unsafe extern "C" fn(
+        instance: WGPUInstance,
+        futureCount: usize,
+        futures: *mut WGPUFutureWaitInfo,
+        timeoutNS: u64,
+    ) -> WGPUWaitStatus,
+>;
+pub type WGPUProcInstanceAddRef =
+    ::core::option::Option<unsafe extern "C" fn(instance: WGPUInstance)>;
+pub type WGPUProcInstanceRelease =
+    ::core::option::Option<unsafe extern "C" fn(instance: WGPUInstance)>;
+pub type WGPUProcPipelineLayoutSetLabel = ::core::option::Option<
+    unsafe extern "C" fn(pipelineLayout: WGPUPipelineLayout, label: WGPUStringView),
+>;
+pub type WGPUProcPipelineLayoutAddRef =
+    ::core::option::Option<unsafe extern "C" fn(pipelineLayout: WGPUPipelineLayout)>;
+pub type WGPUProcPipelineLayoutRelease =
+    ::core::option::Option<unsafe extern "C" fn(pipelineLayout: WGPUPipelineLayout)>;
+pub type WGPUProcQuerySetDestroy =
+    ::core::option::Option<unsafe extern "C" fn(querySet: WGPUQuerySet)>;
+pub type WGPUProcQuerySetGetCount =
+    ::core::option::Option<unsafe extern "C" fn(querySet: WGPUQuerySet) -> u32>;
+pub type WGPUProcQuerySetGetType =
+    ::core::option::Option<unsafe extern "C" fn(querySet: WGPUQuerySet) -> WGPUQueryType>;
+pub type WGPUProcQuerySetSetLabel =
+    ::core::option::Option<unsafe extern "C" fn(querySet: WGPUQuerySet, label: WGPUStringView)>;
+pub type WGPUProcQuerySetAddRef =
+    ::core::option::Option<unsafe extern "C" fn(querySet: WGPUQuerySet)>;
+pub type WGPUProcQuerySetRelease =
+    ::core::option::Option<unsafe extern "C" fn(querySet: WGPUQuerySet)>;
+pub type WGPUProcQueueCopyExternalTextureForBrowser = ::core::option::Option<
+    unsafe extern "C" fn(
+        queue: WGPUQueue,
+        source: *const WGPUImageCopyExternalTexture,
+        destination: *const WGPUTexelCopyTextureInfo,
+        copySize: *const WGPUExtent3D,
+        options: *const WGPUCopyTextureForBrowserOptions,
+    ),
+>;
+pub type WGPUProcQueueCopyTextureForBrowser = ::core::option::Option<
+    unsafe extern "C" fn(
+        queue: WGPUQueue,
+        source: *const WGPUTexelCopyTextureInfo,
+        destination: *const WGPUTexelCopyTextureInfo,
+        copySize: *const WGPUExtent3D,
+        options: *const WGPUCopyTextureForBrowserOptions,
+    ),
+>;
+pub type WGPUProcQueueOnSubmittedWorkDone = ::core::option::Option<
+    unsafe extern "C" fn(
+        queue: WGPUQueue,
+        callbackInfo: WGPUQueueWorkDoneCallbackInfo,
+    ) -> WGPUFuture,
+>;
+pub type WGPUProcQueueSetLabel =
+    ::core::option::Option<unsafe extern "C" fn(queue: WGPUQueue, label: WGPUStringView)>;
+pub type WGPUProcQueueSubmit = ::core::option::Option<
+    unsafe extern "C" fn(queue: WGPUQueue, commandCount: usize, commands: *const WGPUCommandBuffer),
+>;
+pub type WGPUProcQueueWriteBuffer = ::core::option::Option<
+    unsafe extern "C" fn(
+        queue: WGPUQueue,
+        buffer: WGPUBuffer,
+        bufferOffset: u64,
+        data: *const ::core::ffi::c_void,
+        size: usize,
+    ),
+>;
+pub type WGPUProcQueueWriteTexture = ::core::option::Option<
+    unsafe extern "C" fn(
+        queue: WGPUQueue,
+        destination: *const WGPUTexelCopyTextureInfo,
+        data: *const ::core::ffi::c_void,
+        dataSize: usize,
+        dataLayout: *const WGPUTexelCopyBufferLayout,
+        writeSize: *const WGPUExtent3D,
+    ),
+>;
+pub type WGPUProcQueueAddRef = ::core::option::Option<unsafe extern "C" fn(queue: WGPUQueue)>;
+pub type WGPUProcQueueRelease = ::core::option::Option<unsafe extern "C" fn(queue: WGPUQueue)>;
+pub type WGPUProcRenderBundleSetLabel = ::core::option::Option<
+    unsafe extern "C" fn(renderBundle: WGPURenderBundle, label: WGPUStringView),
+>;
+pub type WGPUProcRenderBundleAddRef =
+    ::core::option::Option<unsafe extern "C" fn(renderBundle: WGPURenderBundle)>;
+pub type WGPUProcRenderBundleRelease =
+    ::core::option::Option<unsafe extern "C" fn(renderBundle: WGPURenderBundle)>;
+pub type WGPUProcRenderBundleEncoderDraw = ::core::option::Option<
+    unsafe extern "C" fn(
+        renderBundleEncoder: WGPURenderBundleEncoder,
+        vertexCount: u32,
+        instanceCount: u32,
+        firstVertex: u32,
+        firstInstance: u32,
+    ),
+>;
+pub type WGPUProcRenderBundleEncoderDrawIndexed = ::core::option::Option<
+    unsafe extern "C" fn(
+        renderBundleEncoder: WGPURenderBundleEncoder,
+        indexCount: u32,
+        instanceCount: u32,
+        firstIndex: u32,
+        baseVertex: i32,
+        firstInstance: u32,
+    ),
+>;
+pub type WGPUProcRenderBundleEncoderDrawIndexedIndirect = ::core::option::Option<
+    unsafe extern "C" fn(
+        renderBundleEncoder: WGPURenderBundleEncoder,
+        indirectBuffer: WGPUBuffer,
+        indirectOffset: u64,
+    ),
+>;
+pub type WGPUProcRenderBundleEncoderDrawIndirect = ::core::option::Option<
+    unsafe extern "C" fn(
+        renderBundleEncoder: WGPURenderBundleEncoder,
+        indirectBuffer: WGPUBuffer,
+        indirectOffset: u64,
+    ),
+>;
+pub type WGPUProcRenderBundleEncoderFinish = ::core::option::Option<
+    unsafe extern "C" fn(
+        renderBundleEncoder: WGPURenderBundleEncoder,
+        descriptor: *const WGPURenderBundleDescriptor,
+    ) -> WGPURenderBundle,
+>;
+pub type WGPUProcRenderBundleEncoderInsertDebugMarker = ::core::option::Option<
+    unsafe extern "C" fn(renderBundleEncoder: WGPURenderBundleEncoder, markerLabel: WGPUStringView),
+>;
+pub type WGPUProcRenderBundleEncoderPopDebugGroup =
+    ::core::option::Option<unsafe extern "C" fn(renderBundleEncoder: WGPURenderBundleEncoder)>;
+pub type WGPUProcRenderBundleEncoderPushDebugGroup = ::core::option::Option<
+    unsafe extern "C" fn(renderBundleEncoder: WGPURenderBundleEncoder, groupLabel: WGPUStringView),
+>;
+pub type WGPUProcRenderBundleEncoderSetBindGroup = ::core::option::Option<
+    unsafe extern "C" fn(
+        renderBundleEncoder: WGPURenderBundleEncoder,
+        groupIndex: u32,
+        group: WGPUBindGroup,
+        dynamicOffsetCount: usize,
+        dynamicOffsets: *const u32,
+    ),
+>;
+pub type WGPUProcRenderBundleEncoderSetImmediates = ::core::option::Option<
+    unsafe extern "C" fn(
+        renderBundleEncoder: WGPURenderBundleEncoder,
+        offset: u32,
+        data: *const ::core::ffi::c_void,
+        size: usize,
+    ),
+>;
+pub type WGPUProcRenderBundleEncoderSetIndexBuffer = ::core::option::Option<
+    unsafe extern "C" fn(
+        renderBundleEncoder: WGPURenderBundleEncoder,
+        buffer: WGPUBuffer,
+        format: WGPUIndexFormat,
+        offset: u64,
+        size: u64,
+    ),
+>;
+pub type WGPUProcRenderBundleEncoderSetLabel = ::core::option::Option<
+    unsafe extern "C" fn(renderBundleEncoder: WGPURenderBundleEncoder, label: WGPUStringView),
+>;
+pub type WGPUProcRenderBundleEncoderSetPipeline = ::core::option::Option<
+    unsafe extern "C" fn(
+        renderBundleEncoder: WGPURenderBundleEncoder,
+        pipeline: WGPURenderPipeline,
+    ),
+>;
+pub type WGPUProcRenderBundleEncoderSetVertexBuffer = ::core::option::Option<
+    unsafe extern "C" fn(
+        renderBundleEncoder: WGPURenderBundleEncoder,
+        slot: u32,
+        buffer: WGPUBuffer,
+        offset: u64,
+        size: u64,
+    ),
+>;
+pub type WGPUProcRenderBundleEncoderAddRef =
+    ::core::option::Option<unsafe extern "C" fn(renderBundleEncoder: WGPURenderBundleEncoder)>;
+pub type WGPUProcRenderBundleEncoderRelease =
+    ::core::option::Option<unsafe extern "C" fn(renderBundleEncoder: WGPURenderBundleEncoder)>;
+pub type WGPUProcRenderPassEncoderBeginOcclusionQuery = ::core::option::Option<
+    unsafe extern "C" fn(renderPassEncoder: WGPURenderPassEncoder, queryIndex: u32),
+>;
+pub type WGPUProcRenderPassEncoderDraw = ::core::option::Option<
+    unsafe extern "C" fn(
+        renderPassEncoder: WGPURenderPassEncoder,
+        vertexCount: u32,
+        instanceCount: u32,
+        firstVertex: u32,
+        firstInstance: u32,
+    ),
+>;
+pub type WGPUProcRenderPassEncoderDrawIndexed = ::core::option::Option<
+    unsafe extern "C" fn(
+        renderPassEncoder: WGPURenderPassEncoder,
+        indexCount: u32,
+        instanceCount: u32,
+        firstIndex: u32,
+        baseVertex: i32,
+        firstInstance: u32,
+    ),
+>;
+pub type WGPUProcRenderPassEncoderDrawIndexedIndirect = ::core::option::Option<
+    unsafe extern "C" fn(
+        renderPassEncoder: WGPURenderPassEncoder,
+        indirectBuffer: WGPUBuffer,
+        indirectOffset: u64,
+    ),
+>;
+pub type WGPUProcRenderPassEncoderDrawIndirect = ::core::option::Option<
+    unsafe extern "C" fn(
+        renderPassEncoder: WGPURenderPassEncoder,
+        indirectBuffer: WGPUBuffer,
+        indirectOffset: u64,
+    ),
+>;
+pub type WGPUProcRenderPassEncoderEnd =
+    ::core::option::Option<unsafe extern "C" fn(renderPassEncoder: WGPURenderPassEncoder)>;
+pub type WGPUProcRenderPassEncoderEndOcclusionQuery =
+    ::core::option::Option<unsafe extern "C" fn(renderPassEncoder: WGPURenderPassEncoder)>;
+pub type WGPUProcRenderPassEncoderExecuteBundles = ::core::option::Option<
+    unsafe extern "C" fn(
+        renderPassEncoder: WGPURenderPassEncoder,
+        bundleCount: usize,
+        bundles: *const WGPURenderBundle,
+    ),
+>;
+pub type WGPUProcRenderPassEncoderInsertDebugMarker = ::core::option::Option<
+    unsafe extern "C" fn(renderPassEncoder: WGPURenderPassEncoder, markerLabel: WGPUStringView),
+>;
+pub type WGPUProcRenderPassEncoderMultiDrawIndexedIndirect = ::core::option::Option<
+    unsafe extern "C" fn(
+        renderPassEncoder: WGPURenderPassEncoder,
+        indirectBuffer: WGPUBuffer,
+        indirectOffset: u64,
+        maxDrawCount: u32,
+        drawCountBuffer: WGPUBuffer,
+        drawCountBufferOffset: u64,
+    ),
+>;
+pub type WGPUProcRenderPassEncoderMultiDrawIndirect = ::core::option::Option<
+    unsafe extern "C" fn(
+        renderPassEncoder: WGPURenderPassEncoder,
+        indirectBuffer: WGPUBuffer,
+        indirectOffset: u64,
+        maxDrawCount: u32,
+        drawCountBuffer: WGPUBuffer,
+        drawCountBufferOffset: u64,
+    ),
+>;
+pub type WGPUProcRenderPassEncoderPixelLocalStorageBarrier =
+    ::core::option::Option<unsafe extern "C" fn(renderPassEncoder: WGPURenderPassEncoder)>;
+pub type WGPUProcRenderPassEncoderPopDebugGroup =
+    ::core::option::Option<unsafe extern "C" fn(renderPassEncoder: WGPURenderPassEncoder)>;
+pub type WGPUProcRenderPassEncoderPushDebugGroup = ::core::option::Option<
+    unsafe extern "C" fn(renderPassEncoder: WGPURenderPassEncoder, groupLabel: WGPUStringView),
+>;
+pub type WGPUProcRenderPassEncoderSetBindGroup = ::core::option::Option<
+    unsafe extern "C" fn(
+        renderPassEncoder: WGPURenderPassEncoder,
+        groupIndex: u32,
+        group: WGPUBindGroup,
+        dynamicOffsetCount: usize,
+        dynamicOffsets: *const u32,
+    ),
+>;
+pub type WGPUProcRenderPassEncoderSetBlendConstant = ::core::option::Option<
+    unsafe extern "C" fn(renderPassEncoder: WGPURenderPassEncoder, color: *const WGPUColor),
+>;
+pub type WGPUProcRenderPassEncoderSetImmediates = ::core::option::Option<
+    unsafe extern "C" fn(
+        renderPassEncoder: WGPURenderPassEncoder,
+        offset: u32,
+        data: *const ::core::ffi::c_void,
+        size: usize,
+    ),
+>;
+pub type WGPUProcRenderPassEncoderSetIndexBuffer = ::core::option::Option<
+    unsafe extern "C" fn(
+        renderPassEncoder: WGPURenderPassEncoder,
+        buffer: WGPUBuffer,
+        format: WGPUIndexFormat,
+        offset: u64,
+        size: u64,
+    ),
+>;
+pub type WGPUProcRenderPassEncoderSetLabel = ::core::option::Option<
+    unsafe extern "C" fn(renderPassEncoder: WGPURenderPassEncoder, label: WGPUStringView),
+>;
+pub type WGPUProcRenderPassEncoderSetPipeline = ::core::option::Option<
+    unsafe extern "C" fn(renderPassEncoder: WGPURenderPassEncoder, pipeline: WGPURenderPipeline),
+>;
+pub type WGPUProcRenderPassEncoderSetResourceTable = ::core::option::Option<
+    unsafe extern "C" fn(renderPassEncoder: WGPURenderPassEncoder, table: WGPUResourceTable),
+>;
+pub type WGPUProcRenderPassEncoderSetScissorRect = ::core::option::Option<
+    unsafe extern "C" fn(
+        renderPassEncoder: WGPURenderPassEncoder,
+        x: u32,
+        y: u32,
+        width: u32,
+        height: u32,
+    ),
+>;
+pub type WGPUProcRenderPassEncoderSetStencilReference = ::core::option::Option<
+    unsafe extern "C" fn(renderPassEncoder: WGPURenderPassEncoder, reference: u32),
+>;
+pub type WGPUProcRenderPassEncoderSetVertexBuffer = ::core::option::Option<
+    unsafe extern "C" fn(
+        renderPassEncoder: WGPURenderPassEncoder,
+        slot: u32,
+        buffer: WGPUBuffer,
+        offset: u64,
+        size: u64,
+    ),
+>;
+pub type WGPUProcRenderPassEncoderSetViewport = ::core::option::Option<
+    unsafe extern "C" fn(
+        renderPassEncoder: WGPURenderPassEncoder,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        minDepth: f32,
+        maxDepth: f32,
+    ),
+>;
+pub type WGPUProcRenderPassEncoderWriteTimestamp = ::core::option::Option<
+    unsafe extern "C" fn(
+        renderPassEncoder: WGPURenderPassEncoder,
+        querySet: WGPUQuerySet,
+        queryIndex: u32,
+    ),
+>;
+pub type WGPUProcRenderPassEncoderAddRef =
+    ::core::option::Option<unsafe extern "C" fn(renderPassEncoder: WGPURenderPassEncoder)>;
+pub type WGPUProcRenderPassEncoderRelease =
+    ::core::option::Option<unsafe extern "C" fn(renderPassEncoder: WGPURenderPassEncoder)>;
+pub type WGPUProcRenderPipelineGetBindGroupLayout = ::core::option::Option<
+    unsafe extern "C" fn(
+        renderPipeline: WGPURenderPipeline,
+        groupIndex: u32,
+    ) -> WGPUBindGroupLayout,
+>;
+pub type WGPUProcRenderPipelineSetLabel = ::core::option::Option<
+    unsafe extern "C" fn(renderPipeline: WGPURenderPipeline, label: WGPUStringView),
+>;
+pub type WGPUProcRenderPipelineAddRef =
+    ::core::option::Option<unsafe extern "C" fn(renderPipeline: WGPURenderPipeline)>;
+pub type WGPUProcRenderPipelineRelease =
+    ::core::option::Option<unsafe extern "C" fn(renderPipeline: WGPURenderPipeline)>;
+pub type WGPUProcResourceTableDestroy =
+    ::core::option::Option<unsafe extern "C" fn(resourceTable: WGPUResourceTable)>;
+pub type WGPUProcResourceTableGetSize =
+    ::core::option::Option<unsafe extern "C" fn(resourceTable: WGPUResourceTable) -> u32>;
+pub type WGPUProcResourceTableInsert = ::core::option::Option<
+    unsafe extern "C" fn(
+        resourceTable: WGPUResourceTable,
+        resource: *const WGPUBindingResource,
+    ) -> u32,
+>;
+pub type WGPUProcResourceTableRemove = ::core::option::Option<
+    unsafe extern "C" fn(resourceTable: WGPUResourceTable, slot: u32) -> WGPUStatus,
+>;
+pub type WGPUProcResourceTableSetLabel = ::core::option::Option<
+    unsafe extern "C" fn(resourceTable: WGPUResourceTable, label: WGPUStringView),
+>;
+pub type WGPUProcResourceTableUpdate = ::core::option::Option<
+    unsafe extern "C" fn(
+        resourceTable: WGPUResourceTable,
+        slot: u32,
+        resource: *const WGPUBindingResource,
+    ) -> WGPUStatus,
+>;
+pub type WGPUProcResourceTableAddRef =
+    ::core::option::Option<unsafe extern "C" fn(resourceTable: WGPUResourceTable)>;
+pub type WGPUProcResourceTableRelease =
+    ::core::option::Option<unsafe extern "C" fn(resourceTable: WGPUResourceTable)>;
+pub type WGPUProcSamplerSetLabel =
+    ::core::option::Option<unsafe extern "C" fn(sampler: WGPUSampler, label: WGPUStringView)>;
+pub type WGPUProcSamplerAddRef = ::core::option::Option<unsafe extern "C" fn(sampler: WGPUSampler)>;
+pub type WGPUProcSamplerRelease =
+    ::core::option::Option<unsafe extern "C" fn(sampler: WGPUSampler)>;
+pub type WGPUProcShaderModuleGetCompilationInfo = ::core::option::Option<
+    unsafe extern "C" fn(
+        shaderModule: WGPUShaderModule,
+        callbackInfo: WGPUCompilationInfoCallbackInfo,
+    ) -> WGPUFuture,
+>;
+pub type WGPUProcShaderModuleSetLabel = ::core::option::Option<
+    unsafe extern "C" fn(shaderModule: WGPUShaderModule, label: WGPUStringView),
+>;
+pub type WGPUProcShaderModuleAddRef =
+    ::core::option::Option<unsafe extern "C" fn(shaderModule: WGPUShaderModule)>;
+pub type WGPUProcShaderModuleRelease =
+    ::core::option::Option<unsafe extern "C" fn(shaderModule: WGPUShaderModule)>;
+pub type WGPUProcSharedBufferMemoryBeginAccess = ::core::option::Option<
+    unsafe extern "C" fn(
+        sharedBufferMemory: WGPUSharedBufferMemory,
+        buffer: WGPUBuffer,
+        descriptor: *const WGPUSharedBufferMemoryBeginAccessDescriptor,
+    ) -> WGPUStatus,
+>;
+pub type WGPUProcSharedBufferMemoryCreateBuffer = ::core::option::Option<
+    unsafe extern "C" fn(
+        sharedBufferMemory: WGPUSharedBufferMemory,
+        descriptor: *const WGPUBufferDescriptor,
+    ) -> WGPUBuffer,
+>;
+pub type WGPUProcSharedBufferMemoryEndAccess = ::core::option::Option<
+    unsafe extern "C" fn(
+        sharedBufferMemory: WGPUSharedBufferMemory,
+        buffer: WGPUBuffer,
+        descriptor: *mut WGPUSharedBufferMemoryEndAccessState,
+    ) -> WGPUStatus,
+>;
+pub type WGPUProcSharedBufferMemoryGetProperties = ::core::option::Option<
+    unsafe extern "C" fn(
+        sharedBufferMemory: WGPUSharedBufferMemory,
+        properties: *mut WGPUSharedBufferMemoryProperties,
+    ) -> WGPUStatus,
+>;
+pub type WGPUProcSharedBufferMemoryIsDeviceLost = ::core::option::Option<
+    unsafe extern "C" fn(sharedBufferMemory: WGPUSharedBufferMemory) -> WGPUBool,
+>;
+pub type WGPUProcSharedBufferMemorySetLabel = ::core::option::Option<
+    unsafe extern "C" fn(sharedBufferMemory: WGPUSharedBufferMemory, label: WGPUStringView),
+>;
+pub type WGPUProcSharedBufferMemoryAddRef =
+    ::core::option::Option<unsafe extern "C" fn(sharedBufferMemory: WGPUSharedBufferMemory)>;
+pub type WGPUProcSharedBufferMemoryRelease =
+    ::core::option::Option<unsafe extern "C" fn(sharedBufferMemory: WGPUSharedBufferMemory)>;
+pub type WGPUProcSharedBufferMemoryEndAccessStateFreeMembers = ::core::option::Option<
+    unsafe extern "C" fn(sharedBufferMemoryEndAccessState: WGPUSharedBufferMemoryEndAccessState),
+>;
+pub type WGPUProcSharedFenceExportInfo = ::core::option::Option<
+    unsafe extern "C" fn(sharedFence: WGPUSharedFence, info: *mut WGPUSharedFenceExportInfo),
+>;
+pub type WGPUProcSharedFenceSetLabel = ::core::option::Option<
+    unsafe extern "C" fn(sharedFence: WGPUSharedFence, label: WGPUStringView),
+>;
+pub type WGPUProcSharedFenceAddRef =
+    ::core::option::Option<unsafe extern "C" fn(sharedFence: WGPUSharedFence)>;
+pub type WGPUProcSharedFenceRelease =
+    ::core::option::Option<unsafe extern "C" fn(sharedFence: WGPUSharedFence)>;
+pub type WGPUProcSharedTextureMemoryBeginAccess = ::core::option::Option<
+    unsafe extern "C" fn(
+        sharedTextureMemory: WGPUSharedTextureMemory,
+        texture: WGPUTexture,
+        descriptor: *const WGPUSharedTextureMemoryBeginAccessDescriptor,
+    ) -> WGPUStatus,
+>;
+pub type WGPUProcSharedTextureMemoryCreateTexture = ::core::option::Option<
+    unsafe extern "C" fn(
+        sharedTextureMemory: WGPUSharedTextureMemory,
+        descriptor: *const WGPUTextureDescriptor,
+    ) -> WGPUTexture,
+>;
+pub type WGPUProcSharedTextureMemoryEndAccess = ::core::option::Option<
+    unsafe extern "C" fn(
+        sharedTextureMemory: WGPUSharedTextureMemory,
+        texture: WGPUTexture,
+        descriptor: *mut WGPUSharedTextureMemoryEndAccessState,
+    ) -> WGPUStatus,
+>;
+pub type WGPUProcSharedTextureMemoryGetProperties = ::core::option::Option<
+    unsafe extern "C" fn(
+        sharedTextureMemory: WGPUSharedTextureMemory,
+        properties: *mut WGPUSharedTextureMemoryProperties,
+    ) -> WGPUStatus,
+>;
+pub type WGPUProcSharedTextureMemoryIsDeviceLost = ::core::option::Option<
+    unsafe extern "C" fn(sharedTextureMemory: WGPUSharedTextureMemory) -> WGPUBool,
+>;
+pub type WGPUProcSharedTextureMemorySetLabel = ::core::option::Option<
+    unsafe extern "C" fn(sharedTextureMemory: WGPUSharedTextureMemory, label: WGPUStringView),
+>;
+pub type WGPUProcSharedTextureMemoryAddRef =
+    ::core::option::Option<unsafe extern "C" fn(sharedTextureMemory: WGPUSharedTextureMemory)>;
+pub type WGPUProcSharedTextureMemoryRelease =
+    ::core::option::Option<unsafe extern "C" fn(sharedTextureMemory: WGPUSharedTextureMemory)>;
+pub type WGPUProcSharedTextureMemoryEndAccessStateFreeMembers = ::core::option::Option<
+    unsafe extern "C" fn(sharedTextureMemoryEndAccessState: WGPUSharedTextureMemoryEndAccessState),
+>;
+pub type WGPUProcSupportedFeaturesFreeMembers =
+    ::core::option::Option<unsafe extern "C" fn(supportedFeatures: WGPUSupportedFeatures)>;
+pub type WGPUProcSupportedInstanceFeaturesFreeMembers = ::core::option::Option<
+    unsafe extern "C" fn(supportedInstanceFeatures: WGPUSupportedInstanceFeatures),
+>;
+pub type WGPUProcSupportedWGSLLanguageFeaturesFreeMembers = ::core::option::Option<
+    unsafe extern "C" fn(supportedWGSLLanguageFeatures: WGPUSupportedWGSLLanguageFeatures),
+>;
+pub type WGPUProcSurfaceConfigure = ::core::option::Option<
+    unsafe extern "C" fn(surface: WGPUSurface, config: *const WGPUSurfaceConfiguration),
+>;
+pub type WGPUProcSurfaceGetCapabilities = ::core::option::Option<
+    unsafe extern "C" fn(
+        surface: WGPUSurface,
+        adapter: WGPUAdapter,
+        capabilities: *mut WGPUSurfaceCapabilities,
+    ) -> WGPUStatus,
+>;
+pub type WGPUProcSurfaceGetCurrentTexture = ::core::option::Option<
+    unsafe extern "C" fn(surface: WGPUSurface, surfaceTexture: *mut WGPUSurfaceTexture),
+>;
+pub type WGPUProcSurfacePresent =
+    ::core::option::Option<unsafe extern "C" fn(surface: WGPUSurface) -> WGPUStatus>;
+pub type WGPUProcSurfaceSetLabel =
+    ::core::option::Option<unsafe extern "C" fn(surface: WGPUSurface, label: WGPUStringView)>;
+pub type WGPUProcSurfaceUnconfigure =
+    ::core::option::Option<unsafe extern "C" fn(surface: WGPUSurface)>;
+pub type WGPUProcSurfaceAddRef = ::core::option::Option<unsafe extern "C" fn(surface: WGPUSurface)>;
+pub type WGPUProcSurfaceRelease =
+    ::core::option::Option<unsafe extern "C" fn(surface: WGPUSurface)>;
+pub type WGPUProcSurfaceCapabilitiesFreeMembers =
+    ::core::option::Option<unsafe extern "C" fn(surfaceCapabilities: WGPUSurfaceCapabilities)>;
+pub type WGPUProcTexelBufferViewSetLabel = ::core::option::Option<
+    unsafe extern "C" fn(texelBufferView: WGPUTexelBufferView, label: WGPUStringView),
+>;
+pub type WGPUProcTexelBufferViewAddRef =
+    ::core::option::Option<unsafe extern "C" fn(texelBufferView: WGPUTexelBufferView)>;
+pub type WGPUProcTexelBufferViewRelease =
+    ::core::option::Option<unsafe extern "C" fn(texelBufferView: WGPUTexelBufferView)>;
+pub type WGPUProcTextureCreateErrorView = ::core::option::Option<
+    unsafe extern "C" fn(
+        texture: WGPUTexture,
+        descriptor: *const WGPUTextureViewDescriptor,
+    ) -> WGPUTextureView,
+>;
+pub type WGPUProcTextureCreateView = ::core::option::Option<
+    unsafe extern "C" fn(
+        texture: WGPUTexture,
+        descriptor: *const WGPUTextureViewDescriptor,
+    ) -> WGPUTextureView,
+>;
+pub type WGPUProcTextureDestroy =
+    ::core::option::Option<unsafe extern "C" fn(texture: WGPUTexture)>;
+pub type WGPUProcTextureGetDepthOrArrayLayers =
+    ::core::option::Option<unsafe extern "C" fn(texture: WGPUTexture) -> u32>;
+pub type WGPUProcTextureGetDimension =
+    ::core::option::Option<unsafe extern "C" fn(texture: WGPUTexture) -> WGPUTextureDimension>;
+pub type WGPUProcTextureGetFormat =
+    ::core::option::Option<unsafe extern "C" fn(texture: WGPUTexture) -> WGPUTextureFormat>;
+pub type WGPUProcTextureGetHeight =
+    ::core::option::Option<unsafe extern "C" fn(texture: WGPUTexture) -> u32>;
+pub type WGPUProcTextureGetMipLevelCount =
+    ::core::option::Option<unsafe extern "C" fn(texture: WGPUTexture) -> u32>;
+pub type WGPUProcTextureGetSampleCount =
+    ::core::option::Option<unsafe extern "C" fn(texture: WGPUTexture) -> u32>;
+pub type WGPUProcTextureGetTextureBindingViewDimension =
+    ::core::option::Option<unsafe extern "C" fn(texture: WGPUTexture) -> WGPUTextureViewDimension>;
+pub type WGPUProcTextureGetUsage =
+    ::core::option::Option<unsafe extern "C" fn(texture: WGPUTexture) -> WGPUTextureUsage>;
+pub type WGPUProcTextureGetWidth =
+    ::core::option::Option<unsafe extern "C" fn(texture: WGPUTexture) -> u32>;
+pub type WGPUProcTextureSetLabel =
+    ::core::option::Option<unsafe extern "C" fn(texture: WGPUTexture, label: WGPUStringView)>;
+pub type WGPUProcTextureSetOwnershipForMemoryDump =
+    ::core::option::Option<unsafe extern "C" fn(texture: WGPUTexture, ownerGuid: u64)>;
+pub type WGPUProcTextureAddRef = ::core::option::Option<unsafe extern "C" fn(texture: WGPUTexture)>;
+pub type WGPUProcTextureRelease =
+    ::core::option::Option<unsafe extern "C" fn(texture: WGPUTexture)>;
+pub type WGPUProcTextureViewSetLabel = ::core::option::Option<
+    unsafe extern "C" fn(textureView: WGPUTextureView, label: WGPUStringView),
+>;
+pub type WGPUProcTextureViewAddRef =
+    ::core::option::Option<unsafe extern "C" fn(textureView: WGPUTextureView)>;
+pub type WGPUProcTextureViewRelease =
+    ::core::option::Option<unsafe extern "C" fn(textureView: WGPUTextureView)>;
+unsafe extern "C" {
+    pub fn C_DawnBackendContext_Construct(
+        uninitialized: *mut skgpu_graphite_DawnBackendContext,
+        instance: WGPUInstance,
+        device: WGPUDevice,
+        queue: WGPUQueue,
+    );
+}
+unsafe extern "C" {
+    pub fn C_DawnBackendContext_destruct(self_: *mut skgpu_graphite_DawnBackendContext);
+}
+unsafe extern "C" {
+    pub fn C_ContextFactory_MakeDawn(
+        backendContext: *const skgpu_graphite_DawnBackendContext,
+        options: *const skgpu_graphite_ContextOptions,
+    ) -> *mut skgpu_graphite_Context;
+}
+unsafe extern "C" {
+    pub fn C_BackendTextures_MakeDawn(
+        uninitialized: *mut skgpu_graphite_BackendTexture,
+        texture: WGPUTexture,
+    );
 }
 #[repr(C)]
 #[repr(align(8))]
@@ -33849,21 +42955,24 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub fn C_SkShaper_RunHandler_delete(self_: *mut SkShaper_RunHandler);
 }
-pub type RunHandler_BeginLine = ::core::option::Option<unsafe extern "C" fn(arg1: TraitObject)>;
+pub type RunHandler_BeginLine =
+    ::core::option::Option<unsafe extern "C" fn(arg1: *mut ::core::ffi::c_void)>;
 pub type RunHandler_RunInfo = ::core::option::Option<
-    unsafe extern "C" fn(arg1: TraitObject, arg2: *const SkShaper_RunHandler_RunInfo),
+    unsafe extern "C" fn(arg1: *mut ::core::ffi::c_void, arg2: *const SkShaper_RunHandler_RunInfo),
 >;
-pub type RunHandler_CommitRunInfo = ::core::option::Option<unsafe extern "C" fn(arg1: TraitObject)>;
+pub type RunHandler_CommitRunInfo =
+    ::core::option::Option<unsafe extern "C" fn(arg1: *mut ::core::ffi::c_void)>;
 pub type RunHandler_RunBuffer = ::core::option::Option<
     unsafe extern "C" fn(
-        arg1: TraitObject,
+        arg1: *mut ::core::ffi::c_void,
         arg2: *const SkShaper_RunHandler_RunInfo,
     ) -> SkShaper_RunHandler_Buffer,
 >;
 pub type RunHandler_CommitRunBuffer = ::core::option::Option<
-    unsafe extern "C" fn(arg1: TraitObject, arg2: *const SkShaper_RunHandler_RunInfo),
+    unsafe extern "C" fn(arg1: *mut ::core::ffi::c_void, arg2: *const SkShaper_RunHandler_RunInfo),
 >;
-pub type RunHandler_CommitLine = ::core::option::Option<unsafe extern "C" fn(arg1: TraitObject)>;
+pub type RunHandler_CommitLine =
+    ::core::option::Option<unsafe extern "C" fn(arg1: *mut ::core::ffi::c_void)>;
 #[repr(C)]
 #[derive(Debug)]
 pub struct RustRunHandler {
@@ -33873,7 +42982,7 @@ pub struct RustRunHandler {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct RustRunHandler_Param {
-    pub trait_: TraitObject,
+    pub data: *mut ::core::ffi::c_void,
     pub beginLine: RunHandler_BeginLine,
     pub runInfo: RunHandler_RunInfo,
     pub commitRunInfo: RunHandler_CommitRunInfo,
@@ -33883,26 +42992,26 @@ pub struct RustRunHandler_Param {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of RustRunHandler_Param"][::core::mem::size_of::<RustRunHandler_Param>() - 64usize];
+    ["Size of RustRunHandler_Param"][::core::mem::size_of::<RustRunHandler_Param>() - 56usize];
     ["Alignment of RustRunHandler_Param"][::core::mem::align_of::<RustRunHandler_Param>() - 8usize];
-    ["Offset of field: RustRunHandler_Param::trait_"]
-        [::core::mem::offset_of!(RustRunHandler_Param, trait_) - 0usize];
+    ["Offset of field: RustRunHandler_Param::data"]
+        [::core::mem::offset_of!(RustRunHandler_Param, data) - 0usize];
     ["Offset of field: RustRunHandler_Param::beginLine"]
-        [::core::mem::offset_of!(RustRunHandler_Param, beginLine) - 16usize];
+        [::core::mem::offset_of!(RustRunHandler_Param, beginLine) - 8usize];
     ["Offset of field: RustRunHandler_Param::runInfo"]
-        [::core::mem::offset_of!(RustRunHandler_Param, runInfo) - 24usize];
+        [::core::mem::offset_of!(RustRunHandler_Param, runInfo) - 16usize];
     ["Offset of field: RustRunHandler_Param::commitRunInfo"]
-        [::core::mem::offset_of!(RustRunHandler_Param, commitRunInfo) - 32usize];
+        [::core::mem::offset_of!(RustRunHandler_Param, commitRunInfo) - 24usize];
     ["Offset of field: RustRunHandler_Param::runBuffer"]
-        [::core::mem::offset_of!(RustRunHandler_Param, runBuffer) - 40usize];
+        [::core::mem::offset_of!(RustRunHandler_Param, runBuffer) - 32usize];
     ["Offset of field: RustRunHandler_Param::commitRunBuffer"]
-        [::core::mem::offset_of!(RustRunHandler_Param, commitRunBuffer) - 48usize];
+        [::core::mem::offset_of!(RustRunHandler_Param, commitRunBuffer) - 40usize];
     ["Offset of field: RustRunHandler_Param::commitLine"]
-        [::core::mem::offset_of!(RustRunHandler_Param, commitLine) - 56usize];
+        [::core::mem::offset_of!(RustRunHandler_Param, commitLine) - 48usize];
 };
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of RustRunHandler"][::core::mem::size_of::<RustRunHandler>() - 72usize];
+    ["Size of RustRunHandler"][::core::mem::size_of::<RustRunHandler>() - 64usize];
     ["Alignment of RustRunHandler"][::core::mem::align_of::<RustRunHandler>() - 8usize];
     ["Offset of field: RustRunHandler::_param"]
         [::core::mem::offset_of!(RustRunHandler, _param) - 8usize];
@@ -34015,6 +43124,18 @@ unsafe extern "C" {
         utf8Bytes: usize,
         bidiLevel: u8,
     ) -> *mut SkShaper_BiDiRunIterator;
+}
+unsafe extern "C" {
+    pub fn C_SkUnicodes_ICU_breaks(
+        locale: *const ::core::ffi::c_char,
+        type_: SkUnicode_BreakType,
+        utf8: *const ::core::ffi::c_char,
+        utf8Bytes: usize,
+        positions: *mut VecSink<SkBreakIterator_Position>,
+    ) -> bool;
+}
+unsafe extern "C" {
+    pub fn C_SkUnicodes_ICU_isEmoji(unichar: SkUnichar) -> bool;
 }
 #[repr(u32)]
 #[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
@@ -34819,7 +43940,7 @@ const _: () = {
 #[repr(align(8))]
 #[derive(Debug, Copy, Clone)]
 pub struct skia_textlayout_FontCollection {
-    pub _bindgen_opaque_blob: __BindgenOpaqueArray8<[u8; 152usize]>,
+    pub _bindgen_opaque_blob: __BindgenOpaqueArray8<[u8; 160usize]>,
 }
 #[repr(C)]
 #[derive(Debug)]
@@ -34831,10 +43952,15 @@ pub struct skia_textlayout_FontCollection_FaceCache {
 pub struct skia_textlayout_FontCollection_VariationCache {
     _unused: [u8; 0],
 }
+#[repr(C)]
+#[derive(Debug)]
+pub struct skia_textlayout_FontCollection_FallbackCache {
+    _unused: [u8; 0],
+}
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     ["Size of skia_textlayout_FontCollection"]
-        [::core::mem::size_of::<skia_textlayout_FontCollection>() - 152usize];
+        [::core::mem::size_of::<skia_textlayout_FontCollection>() - 160usize];
     ["Alignment of skia_textlayout_FontCollection"]
         [::core::mem::align_of::<skia_textlayout_FontCollection>() - 8usize];
 };
@@ -35191,11 +44317,12 @@ pub struct skia_textlayout_ParagraphStyle {
     pub fApplyRoundingHack: bool,
     pub fLetterSpacingByCSSSpec: bool,
     pub fRenderSoftHyphens: bool,
+    pub fSoftHyphenString: SkString,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     ["Size of skia_textlayout_ParagraphStyle"]
-        [::core::mem::size_of::<skia_textlayout_ParagraphStyle>() - 544usize];
+        [::core::mem::size_of::<skia_textlayout_ParagraphStyle>() - 552usize];
     ["Alignment of skia_textlayout_ParagraphStyle"]
         [::core::mem::align_of::<skia_textlayout_ParagraphStyle>() - 8usize];
     ["Offset of field: skia_textlayout_ParagraphStyle::fStrutStyle"]
@@ -35232,12 +44359,21 @@ const _: () = {
     ) - 540usize];
     ["Offset of field: skia_textlayout_ParagraphStyle::fRenderSoftHyphens"]
         [::core::mem::offset_of!(skia_textlayout_ParagraphStyle, fRenderSoftHyphens) - 541usize];
+    ["Offset of field: skia_textlayout_ParagraphStyle::fSoftHyphenString"]
+        [::core::mem::offset_of!(skia_textlayout_ParagraphStyle, fSoftHyphenString) - 544usize];
 };
 unsafe extern "C" {
     #[link_name = "\u{1}__ZNK4skia10textlayout14ParagraphStyle15effective_alignEv"]
     pub fn skia_textlayout_ParagraphStyle_effective_align(
         this: *const skia_textlayout_ParagraphStyle,
     ) -> skia_textlayout_TextAlign;
+}
+unsafe extern "C" {
+    #[link_name = "\u{1}__ZN4skia10textlayout14ParagraphStyle19setSoftHyphenStringERKNSt3__112basic_stringIDsNS2_11char_traitsIDsEENS2_9allocatorIDsEEEE"]
+    pub fn skia_textlayout_ParagraphStyle_setSoftHyphenString(
+        this: *mut skia_textlayout_ParagraphStyle,
+        value: *const std_u16string,
+    );
 }
 unsafe extern "C" {
     #[link_name = "\u{1}__ZN4skia10textlayout14ParagraphStyleC1Ev"]
@@ -35247,6 +44383,10 @@ impl skia_textlayout_ParagraphStyle {
     #[inline]
     pub unsafe fn effective_align(&self) -> skia_textlayout_TextAlign {
         skia_textlayout_ParagraphStyle_effective_align(self)
+    }
+    #[inline]
+    pub unsafe fn setSoftHyphenString(&mut self, value: *const std_u16string) {
+        skia_textlayout_ParagraphStyle_setSoftHyphenString(self, value)
     }
     #[inline]
     pub unsafe fn new() -> Self {
@@ -35429,7 +44569,7 @@ const _: () = {
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     ["Size of skia_textlayout_Paragraph"]
-        [::core::mem::size_of::<skia_textlayout_Paragraph>() - 592usize];
+        [::core::mem::size_of::<skia_textlayout_Paragraph>() - 600usize];
     ["Alignment of skia_textlayout_Paragraph"]
         [::core::mem::align_of::<skia_textlayout_Paragraph>() - 8usize];
     ["Offset of field: skia_textlayout_Paragraph::fFontCollection"]
@@ -35437,21 +44577,21 @@ const _: () = {
     ["Offset of field: skia_textlayout_Paragraph::fParagraphStyle"]
         [::core::mem::offset_of!(skia_textlayout_Paragraph, fParagraphStyle) - 16usize];
     ["Offset of field: skia_textlayout_Paragraph::fAlphabeticBaseline"]
-        [::core::mem::offset_of!(skia_textlayout_Paragraph, fAlphabeticBaseline) - 560usize];
+        [::core::mem::offset_of!(skia_textlayout_Paragraph, fAlphabeticBaseline) - 568usize];
     ["Offset of field: skia_textlayout_Paragraph::fIdeographicBaseline"]
-        [::core::mem::offset_of!(skia_textlayout_Paragraph, fIdeographicBaseline) - 564usize];
+        [::core::mem::offset_of!(skia_textlayout_Paragraph, fIdeographicBaseline) - 572usize];
     ["Offset of field: skia_textlayout_Paragraph::fHeight"]
-        [::core::mem::offset_of!(skia_textlayout_Paragraph, fHeight) - 568usize];
+        [::core::mem::offset_of!(skia_textlayout_Paragraph, fHeight) - 576usize];
     ["Offset of field: skia_textlayout_Paragraph::fWidth"]
-        [::core::mem::offset_of!(skia_textlayout_Paragraph, fWidth) - 572usize];
+        [::core::mem::offset_of!(skia_textlayout_Paragraph, fWidth) - 580usize];
     ["Offset of field: skia_textlayout_Paragraph::fMaxIntrinsicWidth"]
-        [::core::mem::offset_of!(skia_textlayout_Paragraph, fMaxIntrinsicWidth) - 576usize];
+        [::core::mem::offset_of!(skia_textlayout_Paragraph, fMaxIntrinsicWidth) - 584usize];
     ["Offset of field: skia_textlayout_Paragraph::fMinIntrinsicWidth"]
-        [::core::mem::offset_of!(skia_textlayout_Paragraph, fMinIntrinsicWidth) - 580usize];
+        [::core::mem::offset_of!(skia_textlayout_Paragraph, fMinIntrinsicWidth) - 588usize];
     ["Offset of field: skia_textlayout_Paragraph::fLongestLine"]
-        [::core::mem::offset_of!(skia_textlayout_Paragraph, fLongestLine) - 584usize];
+        [::core::mem::offset_of!(skia_textlayout_Paragraph, fLongestLine) - 592usize];
     ["Offset of field: skia_textlayout_Paragraph::fExceededMaxLines"]
-        [::core::mem::offset_of!(skia_textlayout_Paragraph, fExceededMaxLines) - 588usize];
+        [::core::mem::offset_of!(skia_textlayout_Paragraph, fExceededMaxLines) - 596usize];
 };
 unsafe extern "C" {
     #[link_name = "\u{1}__ZN4skia10textlayout9Paragraph7GetPathEP10SkTextBlob"]
@@ -36473,17 +45613,18 @@ const _: () = {
     ["Alignment of skresources_ResourceProvider"]
         [::core::mem::align_of::<skresources_ResourceProvider>() - 8usize];
 };
-pub type ResourceProvider_Drop = ::core::option::Option<unsafe extern "C" fn(arg1: TraitObject)>;
+pub type ResourceProvider_Drop =
+    ::core::option::Option<unsafe extern "C" fn(arg1: *mut ::core::ffi::c_void)>;
 pub type ResourceProvider_Load = ::core::option::Option<
     unsafe extern "C" fn(
-        arg1: TraitObject,
+        arg1: *mut ::core::ffi::c_void,
         arg2: *const ::core::ffi::c_char,
         arg3: *const ::core::ffi::c_char,
     ) -> *mut SkData,
 >;
 pub type ResourceProvider_LoadImageAsset = ::core::option::Option<
     unsafe extern "C" fn(
-        arg1: TraitObject,
+        arg1: *mut ::core::ffi::c_void,
         arg2: *const ::core::ffi::c_char,
         arg3: *const ::core::ffi::c_char,
         arg4: *const ::core::ffi::c_char,
@@ -36491,13 +45632,13 @@ pub type ResourceProvider_LoadImageAsset = ::core::option::Option<
 >;
 pub type ResourceProvider_LoadTypeface = ::core::option::Option<
     unsafe extern "C" fn(
-        arg1: TraitObject,
+        arg1: *mut ::core::ffi::c_void,
         arg2: *const ::core::ffi::c_char,
         arg3: *const ::core::ffi::c_char,
     ) -> *mut SkTypeface,
 >;
 pub type ResourceProvider_FontMgr =
-    ::core::option::Option<unsafe extern "C" fn(arg1: TraitObject) -> *mut SkFontMgr>;
+    ::core::option::Option<unsafe extern "C" fn(arg1: *mut ::core::ffi::c_void) -> *mut SkFontMgr>;
 #[repr(C)]
 #[derive(Debug)]
 pub struct RustResourceProvider {
@@ -36507,7 +45648,7 @@ pub struct RustResourceProvider {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct RustResourceProvider_Param {
-    pub trait_: TraitObject,
+    pub data: *mut ::core::ffi::c_void,
     pub drop: ResourceProvider_Drop,
     pub load: ResourceProvider_Load,
     pub loadImageAsset: ResourceProvider_LoadImageAsset,
@@ -36517,25 +45658,25 @@ pub struct RustResourceProvider_Param {
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     ["Size of RustResourceProvider_Param"]
-        [::core::mem::size_of::<RustResourceProvider_Param>() - 56usize];
+        [::core::mem::size_of::<RustResourceProvider_Param>() - 48usize];
     ["Alignment of RustResourceProvider_Param"]
         [::core::mem::align_of::<RustResourceProvider_Param>() - 8usize];
-    ["Offset of field: RustResourceProvider_Param::trait_"]
-        [::core::mem::offset_of!(RustResourceProvider_Param, trait_) - 0usize];
+    ["Offset of field: RustResourceProvider_Param::data"]
+        [::core::mem::offset_of!(RustResourceProvider_Param, data) - 0usize];
     ["Offset of field: RustResourceProvider_Param::drop"]
-        [::core::mem::offset_of!(RustResourceProvider_Param, drop) - 16usize];
+        [::core::mem::offset_of!(RustResourceProvider_Param, drop) - 8usize];
     ["Offset of field: RustResourceProvider_Param::load"]
-        [::core::mem::offset_of!(RustResourceProvider_Param, load) - 24usize];
+        [::core::mem::offset_of!(RustResourceProvider_Param, load) - 16usize];
     ["Offset of field: RustResourceProvider_Param::loadImageAsset"]
-        [::core::mem::offset_of!(RustResourceProvider_Param, loadImageAsset) - 32usize];
+        [::core::mem::offset_of!(RustResourceProvider_Param, loadImageAsset) - 24usize];
     ["Offset of field: RustResourceProvider_Param::loadTypeface"]
-        [::core::mem::offset_of!(RustResourceProvider_Param, loadTypeface) - 40usize];
+        [::core::mem::offset_of!(RustResourceProvider_Param, loadTypeface) - 32usize];
     ["Offset of field: RustResourceProvider_Param::fontMgr"]
-        [::core::mem::offset_of!(RustResourceProvider_Param, fontMgr) - 48usize];
+        [::core::mem::offset_of!(RustResourceProvider_Param, fontMgr) - 40usize];
 };
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of RustResourceProvider"][::core::mem::size_of::<RustResourceProvider>() - 72usize];
+    ["Size of RustResourceProvider"][::core::mem::size_of::<RustResourceProvider>() - 64usize];
     ["Alignment of RustResourceProvider"][::core::mem::align_of::<RustResourceProvider>() - 8usize];
     ["Offset of field: RustResourceProvider::_param"]
         [::core::mem::offset_of!(RustResourceProvider, _param) - 16usize];
@@ -43766,6 +52907,7 @@ unsafe extern "C" {
         pixmap: *const SkPixmap,
         compression: SkWebpEncoder_Compression,
         quality: f32,
+        method: ::core::ffi::c_int,
     ) -> bool;
 }
 unsafe extern "C" {
@@ -43774,6 +52916,7 @@ unsafe extern "C" {
         img: *const SkImage,
         compression: SkWebpEncoder_Compression,
         quality: f32,
+        method: ::core::ffi::c_int,
     ) -> *mut SkData;
 }
 pub type __builtin_va_list = *mut ::core::ffi::c_char;
@@ -43790,6 +52933,13 @@ const _: () = {
         [::core::mem::size_of::<std_allocator>() - 1usize];
     ["Align of template specialization: std_allocator_open0_char_close0"]
         [::core::mem::align_of::<std_allocator>() - 1usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: std_chrono_duration_open0_long_long_std_micro_close0"]
+        [::core::mem::size_of::<std_chrono_duration<::core::ffi::c_longlong>>() - 8usize];
+    ["Align of template specialization: std_chrono_duration_open0_long_long_std_micro_close0"]
+        [::core::mem::align_of::<std_chrono_duration<::core::ffi::c_longlong>>() - 8usize];
 };
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
@@ -44966,6 +54116,22 @@ const _: () = {
 };
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
+    ["Size of template specialization: std_default_delete_open0_SkGPUContext_close0"]
+        [::core::mem::size_of::<std_default_delete>() - 1usize];
+    ["Align of template specialization: std_default_delete_open0_SkGPUContext_close0"]
+        [::core::mem::align_of::<std_default_delete>() - 1usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    [
+        "Size of template specialization: SkExecutorBase_open0__bindgen_ty_id_393971_open1__bindgen_ty_id_393968_close1_close0",
+    ][::core::mem::size_of::<SkExecutorBase>() - 8usize];
+    [
+        "Align of template specialization: SkExecutorBase_open0__bindgen_ty_id_393971_open1__bindgen_ty_id_393968_close1_close0",
+    ][::core::mem::align_of::<SkExecutorBase>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
     ["Size of template specialization: sk_sp_open0_SkData_close0"]
         [::core::mem::size_of::<sk_sp<SkData>>() - 8usize];
     ["Align of template specialization: sk_sp_open0_SkData_close0"]
@@ -45001,94 +54167,10 @@ const _: () = {
 };
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of template specialization: sk_sp_open0_SkShader_close0"]
-        [::core::mem::size_of::<sk_sp<SkShader>>() - 8usize];
-    ["Align of template specialization: sk_sp_open0_SkShader_close0"]
-        [::core::mem::align_of::<sk_sp<SkShader>>() - 8usize];
-};
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of template specialization: sk_sp_open0_SkColorFilter_close0"]
-        [::core::mem::size_of::<sk_sp<SkColorFilter>>() - 8usize];
-    ["Align of template specialization: sk_sp_open0_SkColorFilter_close0"]
-        [::core::mem::align_of::<sk_sp<SkColorFilter>>() - 8usize];
-};
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of template specialization: sk_sp_open0_SkShader_close0"]
-        [::core::mem::size_of::<sk_sp<SkShader>>() - 8usize];
-    ["Align of template specialization: sk_sp_open0_SkShader_close0"]
-        [::core::mem::align_of::<sk_sp<SkShader>>() - 8usize];
-};
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of template specialization: sk_sp_open0_SkColorSpace_close0"]
-        [::core::mem::size_of::<sk_sp<SkColorSpace>>() - 8usize];
-    ["Align of template specialization: sk_sp_open0_SkColorSpace_close0"]
-        [::core::mem::align_of::<sk_sp<SkColorSpace>>() - 8usize];
-};
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of template specialization: sk_sp_open0_SkColorSpace_close0"]
-        [::core::mem::size_of::<sk_sp<SkColorSpace>>() - 8usize];
-    ["Align of template specialization: sk_sp_open0_SkColorSpace_close0"]
-        [::core::mem::align_of::<sk_sp<SkColorSpace>>() - 8usize];
-};
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of template specialization: sk_sp_open0_SkShader_close0"]
-        [::core::mem::size_of::<sk_sp<SkShader>>() - 8usize];
-    ["Align of template specialization: sk_sp_open0_SkShader_close0"]
-        [::core::mem::align_of::<sk_sp<SkShader>>() - 8usize];
-};
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of template specialization: sk_sp_open0_SkPicture_close0"]
-        [::core::mem::size_of::<sk_sp<SkPicture>>() - 8usize];
-    ["Align of template specialization: sk_sp_open0_SkPicture_close0"]
-        [::core::mem::align_of::<sk_sp<SkPicture>>() - 8usize];
-};
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of template specialization: sk_sp_open0_SkPicture_close0"]
-        [::core::mem::size_of::<sk_sp<SkPicture>>() - 8usize];
-    ["Align of template specialization: sk_sp_open0_SkPicture_close0"]
-        [::core::mem::align_of::<sk_sp<SkPicture>>() - 8usize];
-};
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of template specialization: sk_sp_open0_SkPicture_close0"]
-        [::core::mem::size_of::<sk_sp<SkPicture>>() - 8usize];
-    ["Align of template specialization: sk_sp_open0_SkPicture_close0"]
-        [::core::mem::align_of::<sk_sp<SkPicture>>() - 8usize];
-};
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of template specialization: sk_sp_open0_SkData_close0"]
-        [::core::mem::size_of::<sk_sp<SkData>>() - 8usize];
-    ["Align of template specialization: sk_sp_open0_SkData_close0"]
-        [::core::mem::align_of::<sk_sp<SkData>>() - 8usize];
-};
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of template specialization: sk_sp_open0_SkPicture_close0"]
-        [::core::mem::size_of::<sk_sp<SkPicture>>() - 8usize];
-    ["Align of template specialization: sk_sp_open0_SkPicture_close0"]
-        [::core::mem::align_of::<sk_sp<SkPicture>>() - 8usize];
-};
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of template specialization: sk_sp_open0_SkShader_close0"]
-        [::core::mem::size_of::<sk_sp<SkShader>>() - 8usize];
-    ["Align of template specialization: sk_sp_open0_SkShader_close0"]
-        [::core::mem::align_of::<sk_sp<SkShader>>() - 8usize];
-};
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of template specialization: sk_sp_open0_SkPicture_close0"]
-        [::core::mem::size_of::<sk_sp<SkPicture>>() - 8usize];
-    ["Align of template specialization: sk_sp_open0_SkPicture_close0"]
-        [::core::mem::align_of::<sk_sp<SkPicture>>() - 8usize];
+    ["Size of template specialization: sk_sp_open0_SkCaptureAsset_close0"]
+        [::core::mem::size_of::<sk_sp<SkCaptureAsset>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_SkCaptureAsset_close0"]
+        [::core::mem::align_of::<sk_sp<SkCaptureAsset>>() - 8usize];
 };
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
@@ -46155,6 +55237,48 @@ const _: () = {
 };
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
+    ["Size of template specialization: sk_sp_open0_SkShader_close0"]
+        [::core::mem::size_of::<sk_sp<SkShader>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_SkShader_close0"]
+        [::core::mem::align_of::<sk_sp<SkShader>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_SkColorFilter_close0"]
+        [::core::mem::size_of::<sk_sp<SkColorFilter>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_SkColorFilter_close0"]
+        [::core::mem::align_of::<sk_sp<SkColorFilter>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_SkShader_close0"]
+        [::core::mem::size_of::<sk_sp<SkShader>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_SkShader_close0"]
+        [::core::mem::align_of::<sk_sp<SkShader>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_SkColorSpace_close0"]
+        [::core::mem::size_of::<sk_sp<SkColorSpace>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_SkColorSpace_close0"]
+        [::core::mem::align_of::<sk_sp<SkColorSpace>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_SkColorSpace_close0"]
+        [::core::mem::size_of::<sk_sp<SkColorSpace>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_SkColorSpace_close0"]
+        [::core::mem::align_of::<sk_sp<SkColorSpace>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_SkShader_close0"]
+        [::core::mem::size_of::<sk_sp<SkShader>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_SkShader_close0"]
+        [::core::mem::align_of::<sk_sp<SkShader>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
     ["Size of template specialization: sk_sp_open0_SkRuntimeEffect_close0"]
         [::core::mem::size_of::<sk_sp<SkRuntimeEffect>>() - 8usize];
     ["Align of template specialization: sk_sp_open0_SkRuntimeEffect_close0"]
@@ -46530,6 +55654,48 @@ const _: () = {
         [::core::mem::size_of::<sk_sp<SkContourMeasure>>() - 8usize];
     ["Align of template specialization: sk_sp_open0_SkContourMeasure_close0"]
         [::core::mem::align_of::<sk_sp<SkContourMeasure>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_SkPicture_close0"]
+        [::core::mem::size_of::<sk_sp<SkPicture>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_SkPicture_close0"]
+        [::core::mem::align_of::<sk_sp<SkPicture>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_SkPicture_close0"]
+        [::core::mem::size_of::<sk_sp<SkPicture>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_SkPicture_close0"]
+        [::core::mem::align_of::<sk_sp<SkPicture>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_SkPicture_close0"]
+        [::core::mem::size_of::<sk_sp<SkPicture>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_SkPicture_close0"]
+        [::core::mem::align_of::<sk_sp<SkPicture>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_SkData_close0"]
+        [::core::mem::size_of::<sk_sp<SkData>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_SkData_close0"]
+        [::core::mem::align_of::<sk_sp<SkData>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_SkPicture_close0"]
+        [::core::mem::size_of::<sk_sp<SkPicture>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_SkPicture_close0"]
+        [::core::mem::align_of::<sk_sp<SkPicture>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_SkShader_close0"]
+        [::core::mem::size_of::<sk_sp<SkShader>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_SkShader_close0"]
+        [::core::mem::align_of::<sk_sp<SkShader>>() - 8usize];
 };
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
@@ -47163,14 +56329,14 @@ const _: () = {
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     ["Size of template specialization: Sink_open0_bool__close0"]
-        [::core::mem::size_of::<Sink<bool>>() - 24usize];
+        [::core::mem::size_of::<Sink<bool>>() - 16usize];
     ["Align of template specialization: Sink_open0_bool__close0"]
         [::core::mem::align_of::<Sink<bool>>() - 8usize];
 };
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     ["Size of template specialization: VecSink_open0_SkScalar_close0"]
-        [::core::mem::size_of::<VecSink<SkScalar>>() - 24usize];
+        [::core::mem::size_of::<VecSink<SkScalar>>() - 16usize];
     ["Align of template specialization: VecSink_open0_SkScalar_close0"]
         [::core::mem::align_of::<VecSink<SkScalar>>() - 8usize];
 };
@@ -47265,6 +56431,331 @@ const _: () = {
         [::core::mem::size_of::<sk_sp<GrContextThreadSafeProxy>>() - 8usize];
     ["Align of template specialization: sk_sp_open0_GrContextThreadSafeProxy_close0"]
         [::core::mem::align_of::<sk_sp<GrContextThreadSafeProxy>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_skgpu_graphite_TextureProxy_close0"]
+        [::core::mem::size_of::<sk_sp<skgpu_graphite_TextureProxy>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_skgpu_graphite_TextureProxy_close0"]
+        [::core::mem::align_of::<sk_sp<skgpu_graphite_TextureProxy>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_skgpu_graphite_Texture_close0"]
+        [::core::mem::size_of::<sk_sp<skgpu_graphite_Texture>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_skgpu_graphite_Texture_close0"]
+        [::core::mem::align_of::<sk_sp<skgpu_graphite_Texture>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_skgpu_graphite_Texture_close0"]
+        [::core::mem::size_of::<sk_sp<skgpu_graphite_Texture>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_skgpu_graphite_Texture_close0"]
+        [::core::mem::align_of::<sk_sp<skgpu_graphite_Texture>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_skgpu_graphite_TextureProxy_close0"]
+        [::core::mem::size_of::<sk_sp<skgpu_graphite_TextureProxy>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_skgpu_graphite_TextureProxy_close0"]
+        [::core::mem::align_of::<sk_sp<skgpu_graphite_TextureProxy>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_skgpu_graphite_ImageProvider_close0"]
+        [::core::mem::size_of::<sk_sp<skgpu_graphite_ImageProvider>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_skgpu_graphite_ImageProvider_close0"]
+        [::core::mem::align_of::<sk_sp<skgpu_graphite_ImageProvider>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: std_default_delete_open0_skgpu_graphite_Recording_close0"]
+        [::core::mem::size_of::<std_default_delete>() - 1usize];
+    ["Align of template specialization: std_default_delete_open0_skgpu_graphite_Recording_close0"]
+        [::core::mem::align_of::<std_default_delete>() - 1usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_skgpu_graphite_SharedContext_close0"]
+        [::core::mem::size_of::<sk_sp<skgpu_graphite_SharedContext>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_skgpu_graphite_SharedContext_close0"]
+        [::core::mem::align_of::<sk_sp<skgpu_graphite_SharedContext>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    [
+        "Size of template specialization: std_default_delete_open0_skgpu_graphite_ResourceProvider_close0",
+    ][::core::mem::size_of::<std_default_delete>() - 1usize];
+    [
+        "Align of template specialization: std_default_delete_open0_skgpu_graphite_ResourceProvider_close0",
+    ][::core::mem::align_of::<std_default_delete>() - 1usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_skgpu_graphite_RuntimeEffectDictionary_close0"]
+        [::core::mem::size_of::<sk_sp<skgpu_graphite_RuntimeEffectDictionary>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_skgpu_graphite_RuntimeEffectDictionary_close0"]
+        [::core::mem::align_of::<sk_sp<skgpu_graphite_RuntimeEffectDictionary>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: std_default_delete_open0_skgpu_graphite_TaskList_close0"]
+        [::core::mem::size_of::<std_default_delete>() - 1usize];
+    ["Align of template specialization: std_default_delete_open0_skgpu_graphite_TaskList_close0"]
+        [::core::mem::align_of::<std_default_delete>() - 1usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: std_default_delete_open0_skgpu_graphite_UploadList_close0"]
+        [::core::mem::size_of::<std_default_delete>() - 1usize];
+    ["Align of template specialization: std_default_delete_open0_skgpu_graphite_UploadList_close0"]
+        [::core::mem::align_of::<std_default_delete>() - 1usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    [
+        "Size of template specialization: std_default_delete_open0_skgpu_graphite_UploadBufferManager_close0",
+    ][::core::mem::size_of::<std_default_delete>() - 1usize];
+    [
+        "Align of template specialization: std_default_delete_open0_skgpu_graphite_UploadBufferManager_close0",
+    ][::core::mem::align_of::<std_default_delete>() - 1usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    [
+        "Size of template specialization: std_default_delete_open0_skgpu_graphite_DrawBufferManager_close0",
+    ][::core::mem::size_of::<std_default_delete>() - 1usize];
+    [
+        "Align of template specialization: std_default_delete_open0_skgpu_graphite_DrawBufferManager_close0",
+    ][::core::mem::align_of::<std_default_delete>() - 1usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    [
+        "Size of template specialization: std_default_delete_open0_skgpu_graphite_ProxyReadCountMap_close0",
+    ][::core::mem::size_of::<std_default_delete>() - 1usize];
+    [
+        "Align of template specialization: std_default_delete_open0_skgpu_graphite_ProxyReadCountMap_close0",
+    ][::core::mem::align_of::<std_default_delete>() - 1usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    [
+        "Size of template specialization: std_default_delete_open0_std_pair_open1_skgpu_graphite_PipelineDataGatherer_skgpu_graphite_PaintParamsKeyBuilder_close1_close0",
+    ][::core::mem::size_of::<std_default_delete>() - 1usize];
+    [
+        "Align of template specialization: std_default_delete_open0_std_pair_open1_skgpu_graphite_PipelineDataGatherer_skgpu_graphite_PaintParamsKeyBuilder_close1_close0",
+    ][::core::mem::align_of::<std_default_delete>() - 1usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_skgpu_graphite_Device_close0"]
+        [::core::mem::size_of::<sk_sp<skgpu_graphite_Device>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_skgpu_graphite_Device_close0"]
+        [::core::mem::align_of::<sk_sp<skgpu_graphite_Device>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    [
+        "Size of template specialization: std_default_delete_open0_skgpu_graphite_AtlasProvider_close0",
+    ][::core::mem::size_of::<std_default_delete>() - 1usize];
+    [
+        "Align of template specialization: std_default_delete_open0_skgpu_graphite_AtlasProvider_close0",
+    ][::core::mem::align_of::<std_default_delete>() - 1usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: std_default_delete_open0_skgpu_TokenTracker_close0"]
+        [::core::mem::size_of::<std_default_delete>() - 1usize];
+    ["Align of template specialization: std_default_delete_open0_skgpu_TokenTracker_close0"]
+        [::core::mem::align_of::<std_default_delete>() - 1usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: std_default_delete_open0_sktext_gpu_StrikeCache_close0"]
+        [::core::mem::size_of::<std_default_delete>() - 1usize];
+    ["Align of template specialization: std_default_delete_open0_sktext_gpu_StrikeCache_close0"]
+        [::core::mem::align_of::<std_default_delete>() - 1usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    [
+        "Size of template specialization: std_default_delete_open0_sktext_gpu_TextBlobRedrawCoordinator_close0",
+    ][::core::mem::size_of::<std_default_delete>() - 1usize];
+    [
+        "Align of template specialization: std_default_delete_open0_sktext_gpu_TextBlobRedrawCoordinator_close0",
+    ][::core::mem::align_of::<std_default_delete>() - 1usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_skgpu_graphite_ImageProvider_close0"]
+        [::core::mem::size_of::<sk_sp<skgpu_graphite_ImageProvider>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_skgpu_graphite_ImageProvider_close0"]
+        [::core::mem::align_of::<sk_sp<skgpu_graphite_ImageProvider>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_skgpu_graphite_Device_close0"]
+        [::core::mem::size_of::<sk_sp<skgpu_graphite_Device>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_skgpu_graphite_Device_close0"]
+        [::core::mem::align_of::<sk_sp<skgpu_graphite_Device>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: std_default_delete_open0_SkCanvas_close0"]
+        [::core::mem::size_of::<std_default_delete>() - 1usize];
+    ["Align of template specialization: std_default_delete_open0_SkCanvas_close0"]
+        [::core::mem::align_of::<std_default_delete>() - 1usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    [
+        "Size of template specialization: std_default_delete_open0_skgpu_graphite_Recording_LazyProxyData_close0",
+    ][::core::mem::size_of::<std_default_delete>() - 1usize];
+    [
+        "Align of template specialization: std_default_delete_open0_skgpu_graphite_Recording_LazyProxyData_close0",
+    ][::core::mem::align_of::<std_default_delete>() - 1usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_skgpu_RefCntedCallback_close0"]
+        [::core::mem::size_of::<sk_sp<skgpu_RefCntedCallback>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_skgpu_RefCntedCallback_close0"]
+        [::core::mem::align_of::<sk_sp<skgpu_RefCntedCallback>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: std_default_delete_open0_skgpu_graphite_Recorder_close0"]
+        [::core::mem::size_of::<std_default_delete>() - 1usize];
+    ["Align of template specialization: std_default_delete_open0_skgpu_graphite_Recorder_close0"]
+        [::core::mem::align_of::<std_default_delete>() - 1usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: std_default_delete_open0_skcpu_Recorder_close0"]
+        [::core::mem::size_of::<std_default_delete>() - 1usize];
+    ["Align of template specialization: std_default_delete_open0_skcpu_Recorder_close0"]
+        [::core::mem::align_of::<std_default_delete>() - 1usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_SkColorSpace_close0"]
+        [::core::mem::size_of::<sk_sp<SkColorSpace>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_SkColorSpace_close0"]
+        [::core::mem::align_of::<sk_sp<SkColorSpace>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_SkColorSpace_close0"]
+        [::core::mem::size_of::<sk_sp<SkColorSpace>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_SkColorSpace_close0"]
+        [::core::mem::align_of::<sk_sp<SkColorSpace>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_SkColorSpace_close0"]
+        [::core::mem::size_of::<sk_sp<SkColorSpace>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_SkColorSpace_close0"]
+        [::core::mem::align_of::<sk_sp<SkColorSpace>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_SkColorSpace_close0"]
+        [::core::mem::size_of::<sk_sp<SkColorSpace>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_SkColorSpace_close0"]
+        [::core::mem::align_of::<sk_sp<SkColorSpace>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_skgpu_graphite_SharedContext_close0"]
+        [::core::mem::size_of::<sk_sp<skgpu_graphite_SharedContext>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_skgpu_graphite_SharedContext_close0"]
+        [::core::mem::align_of::<sk_sp<skgpu_graphite_SharedContext>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    [
+        "Size of template specialization: std_default_delete_open0_skgpu_graphite_QueueManager_close0",
+    ][::core::mem::size_of::<std_default_delete>() - 1usize];
+    [
+        "Align of template specialization: std_default_delete_open0_skgpu_graphite_QueueManager_close0",
+    ][::core::mem::align_of::<std_default_delete>() - 1usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_skgpu_graphite_Buffer_close0"]
+        [::core::mem::size_of::<sk_sp<skgpu_graphite_Buffer>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_skgpu_graphite_Buffer_close0"]
+        [::core::mem::align_of::<sk_sp<skgpu_graphite_Buffer>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_skgpu_graphite_SharedContext_close0"]
+        [::core::mem::size_of::<sk_sp<skgpu_graphite_SharedContext>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_skgpu_graphite_SharedContext_close0"]
+        [::core::mem::align_of::<sk_sp<skgpu_graphite_SharedContext>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    [
+        "Size of template specialization: std_default_delete_open0_skgpu_graphite_ResourceProvider_close0",
+    ][::core::mem::size_of::<std_default_delete>() - 1usize];
+    [
+        "Align of template specialization: std_default_delete_open0_skgpu_graphite_ResourceProvider_close0",
+    ][::core::mem::align_of::<std_default_delete>() - 1usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    [
+        "Size of template specialization: std_default_delete_open0_skgpu_graphite_ClientMappedBufferManager_close0",
+    ][::core::mem::size_of::<std_default_delete>() - 1usize];
+    [
+        "Align of template specialization: std_default_delete_open0_skgpu_graphite_ClientMappedBufferManager_close0",
+    ][::core::mem::align_of::<std_default_delete>() - 1usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    [
+        "Size of template specialization: std_default_delete_open0_skgpu_graphite_QueueManager_close0",
+    ][::core::mem::size_of::<std_default_delete>() - 1usize];
+    [
+        "Align of template specialization: std_default_delete_open0_skgpu_graphite_QueueManager_close0",
+    ][::core::mem::align_of::<std_default_delete>() - 1usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_SkData_close0"]
+        [::core::mem::size_of::<sk_sp<SkData>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_SkData_close0"]
+        [::core::mem::align_of::<sk_sp<SkData>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_SkData_close0"]
+        [::core::mem::size_of::<sk_sp<SkData>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_SkData_close0"]
+        [::core::mem::align_of::<sk_sp<SkData>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: SkSpan_open0_sk_sp_open1_SkRuntimeEffect_close1_close0"]
+        [::core::mem::size_of::<SkSpan<sk_sp<SkRuntimeEffect>>>() - 16usize];
+    ["Align of template specialization: SkSpan_open0_sk_sp_open1_SkRuntimeEffect_close1_close0"]
+        [::core::mem::align_of::<SkSpan<sk_sp<SkRuntimeEffect>>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_SkRuntimeEffect_close0"]
+        [::core::mem::size_of::<sk_sp<SkRuntimeEffect>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_SkRuntimeEffect_close0"]
+        [::core::mem::align_of::<sk_sp<SkRuntimeEffect>>() - 8usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: sk_sp_open0_SkImage_close0"]
+        [::core::mem::size_of::<sk_sp<SkImage>>() - 8usize];
+    ["Align of template specialization: sk_sp_open0_SkImage_close0"]
+        [::core::mem::align_of::<sk_sp<SkImage>>() - 8usize];
 };
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
@@ -47474,6 +56965,13 @@ const _: () = {
         [::core::mem::size_of::<std_allocator>() - 1usize];
     ["Align of template specialization: std_allocator_open0_unsigned_long_close0"]
         [::core::mem::align_of::<std_allocator>() - 1usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of template specialization: VecSink_open0_SkBreakIterator_Position_close0"]
+        [::core::mem::size_of::<VecSink<SkBreakIterator_Position>>() - 16usize];
+    ["Align of template specialization: VecSink_open0_SkBreakIterator_Position_close0"]
+        [::core::mem::align_of::<VecSink<SkBreakIterator_Position>>() - 8usize];
 };
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
@@ -48009,7 +57507,7 @@ const _: () = {
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     ["Size of template specialization: VecSink_open0_sk_sp_open1_SkTypeface_close1_close0"]
-        [::core::mem::size_of::<VecSink<sk_sp<SkTypeface>>>() - 24usize];
+        [::core::mem::size_of::<VecSink<sk_sp<SkTypeface>>>() - 16usize];
     ["Align of template specialization: VecSink_open0_sk_sp_open1_SkTypeface_close1_close0"]
         [::core::mem::align_of::<VecSink<sk_sp<SkTypeface>>>() - 8usize];
 };
@@ -48023,35 +57521,35 @@ const _: () = {
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     ["Size of template specialization: VecSink_open0_skia_textlayout_TextBox_close0"]
-        [::core::mem::size_of::<VecSink<skia_textlayout_TextBox>>() - 24usize];
+        [::core::mem::size_of::<VecSink<skia_textlayout_TextBox>>() - 16usize];
     ["Align of template specialization: VecSink_open0_skia_textlayout_TextBox_close0"]
         [::core::mem::align_of::<VecSink<skia_textlayout_TextBox>>() - 8usize];
 };
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     ["Size of template specialization: VecSink_open0_skia_textlayout_TextBox_close0"]
-        [::core::mem::size_of::<VecSink<skia_textlayout_TextBox>>() - 24usize];
+        [::core::mem::size_of::<VecSink<skia_textlayout_TextBox>>() - 16usize];
     ["Align of template specialization: VecSink_open0_skia_textlayout_TextBox_close0"]
         [::core::mem::align_of::<VecSink<skia_textlayout_TextBox>>() - 8usize];
 };
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     ["Size of template specialization: VecSink_open0_skia_textlayout_LineMetrics_close0"]
-        [::core::mem::size_of::<VecSink<skia_textlayout_LineMetrics>>() - 24usize];
+        [::core::mem::size_of::<VecSink<skia_textlayout_LineMetrics>>() - 16usize];
     ["Align of template specialization: VecSink_open0_skia_textlayout_LineMetrics_close0"]
         [::core::mem::align_of::<VecSink<skia_textlayout_LineMetrics>>() - 8usize];
 };
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     ["Size of template specialization: VecSink_open0_SkUnichar_close0"]
-        [::core::mem::size_of::<VecSink<SkUnichar>>() - 24usize];
+        [::core::mem::size_of::<VecSink<SkUnichar>>() - 16usize];
     ["Align of template specialization: VecSink_open0_SkUnichar_close0"]
         [::core::mem::align_of::<VecSink<SkUnichar>>() - 8usize];
 };
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     ["Size of template specialization: Sink_open0_skia_textlayout_LineMetrics_close0"]
-        [::core::mem::size_of::<Sink<skia_textlayout_LineMetrics>>() - 24usize];
+        [::core::mem::size_of::<Sink<skia_textlayout_LineMetrics>>() - 16usize];
     ["Align of template specialization: Sink_open0_skia_textlayout_LineMetrics_close0"]
         [::core::mem::align_of::<Sink<skia_textlayout_LineMetrics>>() - 8usize];
 };
@@ -48059,7 +57557,7 @@ const _: () = {
 const _: () = {
     [
         "Size of template specialization: Sink_open0_skia_textlayout_Paragraph_GlyphClusterInfo_close0",
-    ][::core::mem::size_of::<Sink<skia_textlayout_Paragraph_GlyphClusterInfo>>() - 24usize];
+    ][::core::mem::size_of::<Sink<skia_textlayout_Paragraph_GlyphClusterInfo>>() - 16usize];
     [
         "Align of template specialization: Sink_open0_skia_textlayout_Paragraph_GlyphClusterInfo_close0",
     ][::core::mem::align_of::<Sink<skia_textlayout_Paragraph_GlyphClusterInfo>>() - 8usize];
@@ -48068,7 +57566,7 @@ const _: () = {
 const _: () = {
     [
         "Size of template specialization: Sink_open0_skia_textlayout_Paragraph_GlyphClusterInfo_close0",
-    ][::core::mem::size_of::<Sink<skia_textlayout_Paragraph_GlyphClusterInfo>>() - 24usize];
+    ][::core::mem::size_of::<Sink<skia_textlayout_Paragraph_GlyphClusterInfo>>() - 16usize];
     [
         "Align of template specialization: Sink_open0_skia_textlayout_Paragraph_GlyphClusterInfo_close0",
     ][::core::mem::align_of::<Sink<skia_textlayout_Paragraph_GlyphClusterInfo>>() - 8usize];
@@ -48076,7 +57574,7 @@ const _: () = {
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     ["Size of template specialization: VecSink_open0_skia_textlayout_Paragraph_FontInfo_close0"]
-        [::core::mem::size_of::<VecSink<skia_textlayout_Paragraph_FontInfo>>() - 24usize];
+        [::core::mem::size_of::<VecSink<skia_textlayout_Paragraph_FontInfo>>() - 16usize];
     ["Align of template specialization: VecSink_open0_skia_textlayout_Paragraph_FontInfo_close0"]
         [::core::mem::align_of::<VecSink<skia_textlayout_Paragraph_FontInfo>>() - 8usize];
 };

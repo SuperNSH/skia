@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.87"
 name = "nsh-skia-bindings"
-version = "0.157.1"
+version = "0.158.0"
 authors = [
     "LongYinan <lynweklm@gmail.com>",
     "Armin Sander <armin@replicator.org>",
@@ -37,7 +37,7 @@ autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "rust-skia's skia-bindings 0.157.0 for nsh-skia, with Skia's HarfBuzz and libwebp symbols renamed on Linux"
+description = "rust-skia's skia-bindings 0.158.0 for nsh-skia, with Skia's HarfBuzz and libwebp symbols renamed on Linux"
 homepage = "https://github.com/rust-skia/rust-skia/tree/master/skia-bindings"
 readme = "README.md"
 keywords = [
@@ -58,7 +58,10 @@ license = "MIT"
 repository = "https://github.com/SuperNSH/skia"
 
 [package.metadata]
-skia = "m157.2"
+skia = "m158.4"
+dawn = "1716e88cc9e58398fab5d4473f7f2e858667b677"
+jinja2 = "c3027d884967773057bf74b957e3fea87e5df4d7"
+markupsafe = "4256084ae14175d38a3ff7d739dca83ae49ccec6"
 
 [features]
 binary-cache = [
@@ -100,6 +103,7 @@ webp = [
 ]
 webp-decode = []
 webp-encode = []
+wgpu = ["graphite"]
 x11 = []
 
 [lib]

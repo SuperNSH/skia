@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 CRATES=(nsh-skia)
-# rust-skia 0.157.0 with this repository's change (docs/architecture.md "Engine"), published under its own
+# rust-skia 0.158.0 with this repository's change (docs/architecture.md "Engine"), published under its own
 # names before nsh-skia, at their own fixed version. Each line: crate, then its directory.
 VENDORED=("nsh-skia-bindings vendor/skia-bindings" "nsh-skia-safe vendor/skia-safe")
 TRIES=${TRIES:-30}

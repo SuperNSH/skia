@@ -18,11 +18,11 @@ What a node cannot draw (a missing prop, a program's missing uniform) is left ou
 
 ## Engine
 
-`skia-safe` 0.157 (Skia m157), with feature sets rust-skia publishes binaries for (`Cargo.toml`): any other set builds Skia from source. Linux takes the full set because `GLArea` needs GL, and the smaller set with SVG, text and WebP has only Vulkan.
+`skia-safe` 0.158 (Skia m158), with feature sets rust-skia publishes binaries for (`Cargo.toml`): any other set builds Skia from source. Linux takes the full set because `GLArea` needs GL, and the smaller set with SVG, text and WebP has only Vulkan.
 
-`vendor/skia-bindings` and `vendor/skia-safe` are 0.157.0 with one change, published as `nsh-skia-bindings` and `nsh-skia-safe`. rust-skia's Linux archives hold Skia's own HarfBuzz and libwebp under their public names. NSH's Linux text code calls HarfBuzz itself (`hb_ot_metrics_get_position`), so with Skia's `textlayout` linked those calls went to Skia's copy with a font of the system's HarfBuzz, and the app crashed when it first measured text. `vendor/skia-bindings/build_support/private_symbols.rs` renames them in the archives on Linux. An app can hold one copy of `skia-bindings` only (`links = "skia"`), so it cannot also depend on rust-skia from crates.io.
+`vendor/skia-bindings` and `vendor/skia-safe` are 0.158.0 with one change, published as `nsh-skia-bindings` and `nsh-skia-safe`. rust-skia's Linux archives hold Skia's own HarfBuzz and libwebp under their public names. NSH's Linux text code calls HarfBuzz itself (`hb_ot_metrics_get_position`), so with Skia's `textlayout` linked those calls went to Skia's copy with a font of the system's HarfBuzz, and the app crashed when it first measured text. `vendor/skia-bindings/build_support/private_symbols.rs` renames them in the archives on Linux. An app can hold one copy of `skia-bindings` only (`links = "skia"`), so it cannot also depend on rust-skia from crates.io. rust-skia's `wgpu` features are left out for that reason: they take `skia-wgpu`, which depends on it.
 
-nsh-webgpu is not used. Its Linux canvas reads every frame back through the CPU, and Skia's own GL draws straight into a `GLArea`. `skia-safe` can share a wgpu 29 device on Metal and Vulkan, so textures could be shared with it later.
+nsh-webgpu is not used. Its Linux canvas reads every frame back through the CPU, and Skia's own GL draws straight into a `GLArea`. Sharing a device would need rust-skia's `skia-wgpu` (wgpu 30), which is left out above.
 
 ## Platforms
 

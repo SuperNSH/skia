@@ -17,7 +17,7 @@ Goal: react-native-skia's API for Native Shell (NSH) apps, on `skia-safe`. Refer
 
 - NSH is release **0.9.0**. CI installs it with `curl -fsSL https://nsh.dev/install.sh | sh` and puts `$HOME/.nsh/bin` on `PATH`; the `justfile` uses the `nsh` on `PATH`. Do not use `nsh update`.
 - Every `nsh-*` crate is from crates.io: `nsh-core = "0.9.0"`, `nsh-platform-* = "0.9.0"`. Read NSH's source at the tag `v0.9.0` on GitHub, or in Cargo's registry (`cargo metadata --format-version 1` gives the path).
-- `vendor/` is rust-skia 0.157.0 with one addition (docs/architecture.md "Engine"), published as `nsh-skia-bindings` and `nsh-skia-safe` (library names `skia_bindings` and `skia_safe`; `nsh-skia` keeps calling the dependency `skia-safe`). It is tracked. Keep it when moving to another version, and run the demo in a Linux window: headless tests do not link GTK.
+- `vendor/` is rust-skia 0.158.0 with one addition (docs/architecture.md "Engine"), published as `nsh-skia-bindings` and `nsh-skia-safe` (library names `skia_bindings` and `skia_safe`; `nsh-skia` keeps calling the dependency `skia-safe`). It is tracked. Keep it when moving to another version, and run the demo in a Linux window: headless tests do not link GTK.
 - The vendored build needs Rust 1.97. CI pins 1.99.1; do not lower `rust-version` in `Cargo.toml`.
 - `skia-safe`'s features in `Cargo.toml` are sets rust-skia publishes binaries for. Check its release's assets before changing one.
 
@@ -28,4 +28,4 @@ Goal: react-native-skia's API for Native Shell (NSH) apps, on `skia-safe`. Refer
 - A Rust panic ends a frame: check lengths before calling a `skia-safe` function that asserts them (`Vertices::new_copy`, `TextBlob::from_rsxform`).
 - A claim of "works" carries evidence under `docs/evidence/`. Look at every PNG you save.
 - Code copied or adapted from elsewhere is listed in [NOTICE.md](NOTICE.md).
-- Releases: add a `## [X.Y.Z] - YYYY-MM-DD` entry at the top of `CHANGELOG.md` and push to `master` once CI is green. The Changelog Release workflow bumps `nsh-skia`, tags `vX.Y.Z`, creates the GitHub release and runs `publish.yml`, which publishes `nsh-skia-bindings` and `nsh-skia-safe` (the two `vendor/` crates, 0.157.1, which downloads rust-skia 0.157.0's binaries) when crates.io lacks them, then `nsh-skia`. Do not bump versions or push tags by hand. The `publish` CI job still replaces the `latest` GitHub release with the demo builds.
+- Releases: add a `## [X.Y.Z] - YYYY-MM-DD` entry at the top of `CHANGELOG.md` and push to `master` once CI is green. The Changelog Release workflow bumps `nsh-skia`, tags `vX.Y.Z`, creates the GitHub release and runs `publish.yml`, which publishes `nsh-skia-bindings` and `nsh-skia-safe` (the two `vendor/` crates, 0.158.0, which downloads rust-skia 0.158.0's binaries) when crates.io lacks them, then `nsh-skia`. Do not bump versions or push tags by hand. The `publish` CI job still replaces the `latest` GitHub release with the demo builds.

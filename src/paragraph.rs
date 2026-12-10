@@ -158,9 +158,6 @@ fn paragraph_style(v: &Value) -> ParagraphStyle {
     if let Some(t) = v.field("ellipsis").and_then(Value::text) {
         s.set_ellipsis(t);
     }
-    if let Some(n) = v.num_field("heightMultiplier") {
-        s.set_height(n);
-    }
     if let Some(n) = int(v, "maxLines").filter(|n| *n > 0) {
         s.set_max_lines(n as usize);
     }

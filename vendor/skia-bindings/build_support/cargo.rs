@@ -177,8 +177,8 @@ pub fn build_release() -> bool {
 /// The rust-skia commit and release this copy was vendored from (nsh-skia): rust-skia's prebuilt binaries are keyed
 /// by them. Upstream reads both from its own package (`.cargo_vcs_info.json`, `CARGO_PKG_VERSION`), which here
 /// name SuperNSH/skia and nsh-skia-bindings' own version instead.
-const RUST_SKIA_HASH: &str = "30669978c3f39a73e8a7ac74eead8d414eb1891d";
-const RUST_SKIA_VERSION: &str = "0.157.0";
+const RUST_SKIA_HASH: &str = "92f4495fa0fd94959e3b466b8147fc887e2dbe90";
+const RUST_SKIA_VERSION: &str = "0.158.0";
 
 /// Are we inside a crate? This copy always is: there is no Skia checkout next to it.
 pub fn is_crate() -> bool {
