@@ -6,7 +6,7 @@ The same names: `<Canvas>` and its components (`<Circle>`, `<Path>`, `<LinearGra
 
 ## Status
 
-**0.1.0, on crates.io. macOS and Linux.** It needs NSH 0.9.0.
+**0.1.1, on crates.io. macOS and Linux.** It needs NSH 0.9.0.
 
 | Platform | Canvas | Checked |
 |---|---|---|
@@ -79,7 +79,7 @@ Conditions (`{on() ? <A /> : null}`, `<If>`) and `<Each>` work inside a `<Canvas
 ```tsx
 import { Skia, rect } from "nsh-skia";
 
-const surface = Skia.Surface.MakeOffscreen(256, 256)!;
+const surface = Skia.Surface.MakeOffscreen(256, 256);
 const paint = Skia.Paint();
 paint.setColor(Skia.Color("tomato"));
 surface.getCanvas().drawRRect({ rect: rect(16, 16, 224, 224), rx: 32, ry: 32 }, paint);

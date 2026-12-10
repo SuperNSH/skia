@@ -1,5 +1,31 @@
 # Changelog
 
+## [Unreleased]
+
+Brought up to react-native-skia v3.14.0 (`f2d621a1`) and rust-skia 0.158.0 (Skia m158).
+
+Breaking:
+
+- These now throw where they gave `null` (or, the last one, logged): `Image.MakeFromEncoded`, `Image.MakeRaster`, `SVG.MakeFromString`, `Typeface.MakeFromData`, `Picture.Make`, `Path.MakeFromSVGString`, `Path.MakeFromCmds`, `PathEffect.MakeLine2D` and `MakePath1D`, `Surface.MakeRaster` and `MakeOffscreen`, `RuntimeEffect.Make`. To migrate, put a `try` in place of a test for `null`, and tell errors apart with `isSkiaError(error, "SkiaDecodeError")` or `instanceof`.
+- `encode()` throws for a format that is not PNG, JPEG or WEBP, which it took for PNG.
+
+Added:
+
+- `SkiaError`, `SkiaDecodeError`, `SkSLCompilationError` (with the line and position of each message), `SkiaValidationError`, `SkiaOutOfMemoryError`, `SkiaInternalError`, `isSkiaError`.
+- `AnimatedImage`, `loadAnimatedImage`, `useAnimatedImage`, `useAnimatedImageValue`.
+- `Image.MakeFromEncodedAsync`, `loadImage`; `SkImage.encodeToBytes`, `encodeToBase64`, `readPixels`, `makeRasterImage`, `getImageInfo`; `SkCanvas.readPixels`; `SkSurface.asImage`, `flushAsync`. `useImage` decodes off the JavaScript thread.
+- `ImageFilter`: `MakeImage`, `MakeMagnifier`, `MakeMatrixConvolution`, `MakeMatrixTransform`, `MakeMerge`, `MakePicture`, `MakeTile`, and the six lit ones.
+- `blendMode` `plusDarker` and `plusLighter`, and `BlendMode.PlusDarker` and `PlusLighter`.
+- `SVG.MakeFromData`, and an SVG's fonts and assets; `useSVG`.
+- `FontMgr.matchFamilyStyle`, `listFontFamilies`, `useFonts`; `matchFont` takes a font manager or a `TypefaceFontProvider`.
+- `Font.getGlyphIntercepts`, `Paragraph.getPath`, `Paragraph.extendedVisit`, `fontVariations`.
+- `Picture.MakeEmpty`; `Picture.Make` takes an `SkData`.
+- `useData`, `usePathValue`, `usePathInterpolation`, `useVectorInterpolation`, `interpolate`, `interpolateColors`, `interpolateVector`, `interpolatePaths`, `mixColors`.
+
+Changed:
+
+- `<CornerPathEffect r={0}>` and a `<DisplacementMap>` without a shader leave the drawing as it is, in place of an error.
+
 ## [0.1.1] - 2026-12-10
 
 - First release on crates.io, with `nsh-skia-bindings` and `nsh-skia-safe` 0.157.1: rust-skia 0.157.0 with this repository's change, and with rust-skia's commit and release pinned in the build script, so the crate downloads rust-skia 0.157.0's prebuilt binaries wherever it is packaged.

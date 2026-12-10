@@ -2,7 +2,7 @@
 
 Hard rules for humans and coding agents in this repo.
 
-Goal: react-native-skia's API for Native Shell (NSH) apps, on `skia-safe`. Reference: [wcandillon/react-native-skia at `6ef585b`](https://github.com/wcandillon/react-native-skia/tree/6ef585b/packages/skia). Read [docs/architecture.md](docs/architecture.md) first; [docs/parity.md](docs/parity.md) says what is left out.
+Goal: react-native-skia's API for Native Shell (NSH) apps, on `skia-safe`. Reference: [wcandillon/react-native-skia v3.14.0, `f2d621a1`](https://github.com/wcandillon/react-native-skia/tree/f2d621a1/packages/skia). Read [docs/architecture.md](docs/architecture.md) first; [docs/parity.md](docs/parity.md) says what is left out.
 
 - Never build, test, or run Docker, emulators or simulators on a developer's machine. GitHub Actions compiles and tests everything. Commit, push to `master`, and read the results with `gh run`.
 - The main branch is `master`.

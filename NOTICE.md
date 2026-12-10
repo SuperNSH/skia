@@ -4,9 +4,10 @@ nsh-skia is MIT (LICENSE). It ports and copies from:
 
 ## react-native-skia
 
-https://github.com/wcandillon/react-native-skia at `6ef585b`. The scene renderer (`src/scene.rs`) is a port of its
+https://github.com/wcandillon/react-native-skia at `f2d621a1` (v3.14.0). The scene renderer (`src/scene.rs`) is a port of its
 recorder and player (`packages/skia/src/sksg/Recorder`); the API's names, component props and defaults, and several
-small helpers (`tsx/types.ts`, `tsx/components.tsx`, `tsx/Skia.ts`) are copied or adapted from `packages/skia/src`.
+small helpers (`tsx/types.ts`, `tsx/components.tsx`, `tsx/Skia.ts`, `tsx/errors.ts`, `tsx/animation.ts`, the `plusDarker` blender
+in `src/paint.rs`) are copied or adapted from `packages/skia/src`.
 `examples/demo`'s Breathe demo follows its example of that name. Its licence:
 
 > Copyright 2026-present, William Candillon
