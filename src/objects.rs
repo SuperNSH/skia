@@ -354,7 +354,12 @@ impl JsValue for Filters {
 
 #[class]
 impl SkImageFilter {
-    pub fn make_offset(dx: f32, dy: f32, source: Input, crop_rect: Option<RectArg>) -> Result<SkImageFilter, String> {
+    pub fn make_offset(
+        dx: f32,
+        dy: f32,
+        source: Option<Instance<SkImageFilter>>,
+        crop_rect: Option<RectArg>,
+    ) -> Result<SkImageFilter, String> {
         filter(image_filters::offset((dx, dy), input(&source), crop(crop_rect)))
     }
     pub fn make_displacement_map(
@@ -362,7 +367,7 @@ impl SkImageFilter {
         channel_y: i32,
         scale: f32,
         map: &SkImageFilter,
-        source: Input,
+        source: Option<Instance<SkImageFilter>>,
         crop_rect: Option<RectArg>,
     ) -> Result<SkImageFilter, String> {
         let channels = (enums::channel(channel_x)?, enums::channel(channel_y)?);
@@ -380,14 +385,14 @@ impl SkImageFilter {
         sigma_x: f32,
         sigma_y: f32,
         mode: i32,
-        source: Input,
+        source: Option<Instance<SkImageFilter>>,
         crop_rect: Option<RectArg>,
     ) -> Result<SkImageFilter, String> {
         filter(image_filters::blur((sigma_x, sigma_y), enums::tile(mode)?, input(&source), crop(crop_rect)))
     }
     pub fn make_color_filter(
         color_filter: &SkColorFilter,
-        source: Input,
+        source: Option<Instance<SkImageFilter>>,
         crop_rect: Option<RectArg>,
     ) -> Result<SkImageFilter, String> {
         filter(image_filters::color_filter(color_filter.0.clone(), input(&source), crop(crop_rect)))
@@ -405,7 +410,7 @@ impl SkImageFilter {
         sigma_x: f32,
         sigma_y: f32,
         color: ColorArg,
-        source: Input,
+        source: Option<Instance<SkImageFilter>>,
         crop_rect: Option<RectArg>,
     ) -> Result<SkImageFilter, String> {
         filter(image_filters::drop_shadow((dx, dy), (sigma_x, sigma_y), color.0, None, input(&source), crop(crop_rect)))
@@ -416,7 +421,7 @@ impl SkImageFilter {
         sigma_x: f32,
         sigma_y: f32,
         color: ColorArg,
-        source: Input,
+        source: Option<Instance<SkImageFilter>>,
         crop_rect: Option<RectArg>,
     ) -> Result<SkImageFilter, String> {
         filter(image_filters::drop_shadow_only(
@@ -428,16 +433,26 @@ impl SkImageFilter {
             crop(crop_rect),
         ))
     }
-    pub fn make_erode(rx: f32, ry: f32, source: Input, crop_rect: Option<RectArg>) -> Result<SkImageFilter, String> {
+    pub fn make_erode(
+        rx: f32,
+        ry: f32,
+        source: Option<Instance<SkImageFilter>>,
+        crop_rect: Option<RectArg>,
+    ) -> Result<SkImageFilter, String> {
         filter(image_filters::erode((rx, ry), input(&source), crop(crop_rect)))
     }
-    pub fn make_dilate(rx: f32, ry: f32, source: Input, crop_rect: Option<RectArg>) -> Result<SkImageFilter, String> {
+    pub fn make_dilate(
+        rx: f32,
+        ry: f32,
+        source: Option<Instance<SkImageFilter>>,
+        crop_rect: Option<RectArg>,
+    ) -> Result<SkImageFilter, String> {
         filter(image_filters::dilate((rx, ry), input(&source), crop(crop_rect)))
     }
     pub fn make_blend(
         mode: i32,
         background: &SkImageFilter,
-        foreground: Input,
+        foreground: Option<Instance<SkImageFilter>>,
         crop_rect: Option<RectArg>,
     ) -> Result<SkImageFilter, String> {
         filter(image_filters::blend(enums::blend(mode)?, background.0.clone(), input(&foreground), crop(crop_rect)))
@@ -445,7 +460,11 @@ impl SkImageFilter {
     pub fn make_empty() -> SkImageFilter {
         image_filters::empty().into()
     }
-    pub fn make_crop(rect: RectArg, tile_mode: Option<i32>, source: Input) -> Result<SkImageFilter, String> {
+    pub fn make_crop(
+        rect: RectArg,
+        tile_mode: Option<i32>,
+        source: Option<Instance<SkImageFilter>>,
+    ) -> Result<SkImageFilter, String> {
         let tile = tile_mode.map(enums::tile).transpose()?;
         filter(image_filters::crop(rect.0, tile, input(&source)))
     }
@@ -456,7 +475,7 @@ impl SkImageFilter {
         k4: f32,
         enforce_pm_color: bool,
         background: Input,
-        foreground: Input,
+        foreground: Option<Instance<SkImageFilter>>,
         crop_rect: Option<RectArg>,
     ) -> Result<SkImageFilter, String> {
         filter(image_filters::arithmetic(
@@ -473,7 +492,7 @@ impl SkImageFilter {
     pub fn make_runtime_shader(
         builder: &SkRuntimeShaderBuilder,
         child_shader_name: Option<String>,
-        source: Input,
+        source: Option<Instance<SkImageFilter>>,
     ) -> Result<SkImageFilter, String> {
         let name = child_shader_name.unwrap_or_default();
         filter(image_filters::runtime_shader(&builder.0, name, input(&source)))
@@ -495,7 +514,7 @@ impl SkImageFilter {
         inset: f32,
         filter_mode: Option<i32>,
         mipmap: Option<i32>,
-        source: Input,
+        source: Option<Instance<SkImageFilter>>,
         crop_rect: Option<RectArg>,
     ) -> Result<SkImageFilter, String> {
         let sampling = nearest(filter_mode, mipmap)?;
@@ -511,7 +530,7 @@ impl SkImageFilter {
         kernel_offset_y: i32,
         tile_mode: i32,
         convolve_alpha: bool,
-        source: Input,
+        source: Option<Instance<SkImageFilter>>,
         crop_rect: Option<RectArg>,
     ) -> Result<SkImageFilter, String> {
         let wanted = i64::from(kernel_size_x) * i64::from(kernel_size_y);
@@ -537,7 +556,7 @@ impl SkImageFilter {
         matrix: MatrixArg,
         filter_mode: Option<i32>,
         mipmap: Option<i32>,
-        source: Input,
+        source: Option<Instance<SkImageFilter>>,
     ) -> Result<SkImageFilter, String> {
         filter(image_filters::matrix_transform(&matrix.0, nearest(filter_mode, mipmap)?, input(&source)))
     }
@@ -548,7 +567,11 @@ impl SkImageFilter {
         let target = target_rect.map(|r| r.0);
         filter(image_filters::picture(picture.0.clone(), target.as_ref()))
     }
-    pub fn make_tile(src: RectArg, dst: RectArg, source: Input) -> Result<SkImageFilter, String> {
+    pub fn make_tile(
+        src: RectArg,
+        dst: RectArg,
+        source: Option<Instance<SkImageFilter>>,
+    ) -> Result<SkImageFilter, String> {
         filter(image_filters::tile(src.0, dst.0, input(&source)))
     }
     pub fn make_distant_lit_diffuse(
@@ -556,7 +579,7 @@ impl SkImageFilter {
         light_color: ColorArg,
         surface_scale: f32,
         kd: f32,
-        source: Input,
+        source: Option<Instance<SkImageFilter>>,
         crop_rect: Option<RectArg>,
     ) -> Result<SkImageFilter, String> {
         let color = light_color.0.to_color();
@@ -574,7 +597,7 @@ impl SkImageFilter {
         light_color: ColorArg,
         surface_scale: f32,
         kd: f32,
-        source: Input,
+        source: Option<Instance<SkImageFilter>>,
         crop_rect: Option<RectArg>,
     ) -> Result<SkImageFilter, String> {
         let color = light_color.0.to_color();
@@ -588,7 +611,7 @@ impl SkImageFilter {
         light_color: ColorArg,
         surface_scale: f32,
         kd: f32,
-        source: Input,
+        source: Option<Instance<SkImageFilter>>,
         crop_rect: Option<RectArg>,
     ) -> Result<SkImageFilter, String> {
         filter(image_filters::spot_lit_diffuse(
@@ -609,7 +632,7 @@ impl SkImageFilter {
         surface_scale: f32,
         ks: f32,
         shininess: f32,
-        source: Input,
+        source: Option<Instance<SkImageFilter>>,
         crop_rect: Option<RectArg>,
     ) -> Result<SkImageFilter, String> {
         filter(image_filters::distant_lit_specular(
@@ -628,7 +651,7 @@ impl SkImageFilter {
         surface_scale: f32,
         ks: f32,
         shininess: f32,
-        source: Input,
+        source: Option<Instance<SkImageFilter>>,
         crop_rect: Option<RectArg>,
     ) -> Result<SkImageFilter, String> {
         filter(image_filters::point_lit_specular(
@@ -650,7 +673,7 @@ impl SkImageFilter {
         surface_scale: f32,
         ks: f32,
         shininess: f32,
-        source: Input,
+        source: Option<Instance<SkImageFilter>>,
         crop_rect: Option<RectArg>,
     ) -> Result<SkImageFilter, String> {
         filter(image_filters::spot_lit_specular(
