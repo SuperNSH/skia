@@ -1,4 +1,4 @@
-use nsh_core::prelude::*;
+use nsh_core::{element::JsError, prelude::*};
 use skia_safe::{
     ContourMeasure, ContourMeasureIter, Matrix, Paint, Path, PathBuilder, PathDirection, PathEffect, Point, Rect,
     StrokeRec, dash_path_effect, paint, path, path_builder, path_utils, stroke_rec, trim_path_effect,
@@ -6,7 +6,8 @@ use skia_safe::{
 };
 
 use crate::{
-    args::{Floats, MatrixArg, PointOut, Points, Pt, RRectArg, RectArg, RectOut, enums},
+    args::{Cmds, MatrixArg, PointOut, Points, Pt, RRectArg, RectArg, RectOut, enums},
+    errors,
     objects::{SkFont, wrapper},
 };
 
@@ -62,25 +63,35 @@ impl SkPath {
     pub fn make() -> SkPath {
         Path::new().into()
     }
-    pub fn from_svg(text: String) -> Option<Instance<SkPath>> {
-        some(parse_path::from_svg(&text))
+    pub fn from_svg(text: String) -> Result<SkPath, JsError> {
+        parse_path::from_svg(&text).map(Into::into).ok_or_else(|| {
+            let mut shown: String = text.chars().take(64).collect();
+            if shown.len() < text.len() {
+                shown.push_str("...");
+            }
+            errors::decode("path", format!("MakeFromSVGString: invalid SVG path string \"{shown}\""))
+        })
     }
     pub fn from_op(one: &SkPath, two: &SkPath, op: i32) -> Result<Option<Instance<SkPath>>, String> {
         Ok(some(skia_safe::op(&one.0, &two.0, enums::path_op(op)?)))
     }
-    pub fn from_cmds(cmds: Floats) -> Option<Instance<SkPath>> {
+    pub fn from_cmds(cmds: Cmds) -> Result<SkPath, JsError> {
         let mut b = PathBuilder::new();
-        let mut rest = &cmds.0[..];
-        while let Some((verb, tail)) = rest.split_first() {
-            let n = match *verb as i32 {
-                0 | 1 => 2,
-                2 => 4,
-                3 => 5,
-                4 => 6,
-                5 => 0,
-                _ => return None,
+        for (i, cmd) in cmds.0.iter().enumerate() {
+            let invalid = |reason: &str| Err(JsError::Type(format!("MakeFromCmds: command {i} {reason}")));
+            let Some((verb, a)) = cmd.split_first() else { return invalid("is an empty array") };
+            let (name, wanted) = match *verb as i32 {
+                0 => ("move", 2),
+                1 => ("line", 2),
+                2 => ("quad", 4),
+                3 => ("conic", 5),
+                4 => ("cubic", 6),
+                5 => ("close", 0),
+                verb => return invalid(&format!("has an unknown verb {verb}")),
             };
-            let (a, tail) = tail.split_at_checked(n)?;
+            if a.len() < wanted {
+                return invalid(&format!("({name}) needs {wanted} numbers, got {}", a.len()));
+            }
             match *verb as i32 {
                 0 => b.move_to((a[0], a[1])),
                 1 => b.line_to((a[0], a[1])),
@@ -89,9 +100,8 @@ impl SkPath {
                 4 => b.cubic_to((a[0], a[1]), (a[2], a[3]), (a[4], a[5])),
                 _ => b.close(),
             };
-            rest = tail;
         }
-        some(Some(b.detach()))
+        Ok(b.detach().into())
     }
     pub fn from_text(text: String, x: f32, y: f32, font: &SkFont) -> Option<Instance<SkPath>> {
         let ids = font.0.str_to_glyphs_vec(text);

@@ -1,8 +1,12 @@
 use std::cell::RefCell;
 
-use nsh_core::prelude::*;
+use nsh_core::{
+    element::{Class, ClassDef, JsHost, JsOwned, PropError, Ret, TsTypes},
+    prelude::*,
+};
 use skia_safe::{
-    FontMgr,
+    Font, FontArguments, FontMgr, FourByteTag, GlyphId, PathBuilder, Point, Rect,
+    font_arguments::{VariationPosition, variation_position::Coordinate},
     textlayout::{
         FontCollection, Paragraph, ParagraphBuilder, ParagraphStyle, PlaceholderAlignment, PlaceholderStyle,
         RectHeightStyle, RectWidthStyle, StrutStyle, TextAlign, TextBaseline, TextDecoration, TextDecorationStyle,
@@ -11,11 +15,11 @@ use skia_safe::{
 };
 
 use crate::{
-    args::RectOut,
+    args::{PointOut, RectOut, StyleArg},
     canvas::SkCanvas,
-    objects::{SkTypeface, font_mgr, font_style},
+    objects::{SkFont, SkTypeface, family_name, font_mgr, font_style, matched},
     paint::SkPaint,
-    path::done,
+    path::{SkPath, done},
     value::Value,
 };
 
@@ -80,6 +84,13 @@ fn text_style(mut style: TextStyle, v: &Value) -> TextStyle {
             }
         }
     }
+    if let Some(Value::List(axes)) = v.field("fontVariations") {
+        let axes: Vec<Coordinate> = axes.iter().filter_map(variation).collect();
+        if !axes.is_empty() {
+            let position = VariationPosition { coordinates: &axes };
+            style.set_font_arguments(&FontArguments::new().set_variation_design_position(position));
+        }
+    }
     if let Some(n) = v.num_field("fontSize") {
         style.set_font_size(n);
     }
@@ -115,6 +126,12 @@ fn text_style(mut style: TextStyle, v: &Value) -> TextStyle {
         }
     }
     style
+}
+
+fn variation(v: &Value) -> Option<Coordinate> {
+    let letters: [char; 4] = v.field("axis")?.text()?.chars().collect::<Vec<_>>().try_into().ok()?;
+    let [a, b, c, d] = letters;
+    Some(Coordinate { axis: FourByteTag::from_chars(a, b, c, d), value: v.num_field("value")? })
 }
 
 fn baseline(n: i32) -> TextBaseline {
@@ -198,6 +215,12 @@ fn paragraph_style(v: &Value) -> ParagraphStyle {
 #[class]
 pub struct SkTypefaceFontProvider(TypefaceFontProvider);
 
+impl SkTypefaceFontProvider {
+    pub(crate) fn fonts(&self) -> FontMgr {
+        FontMgr::from(self.0.clone())
+    }
+}
+
 #[class]
 impl SkTypefaceFontProvider {
     pub fn make() -> SkTypefaceFontProvider {
@@ -207,7 +230,13 @@ impl SkTypefaceFontProvider {
         typeface.with(|t| self.0.register_typeface(t.0.clone(), family_name.as_str()));
     }
     pub fn count_families(&self) -> usize {
-        FontMgr::from(self.0.clone()).count_families()
+        self.fonts().count_families()
+    }
+    pub fn get_family_name(&self, index: usize) -> Result<String, String> {
+        family_name(&self.fonts(), index)
+    }
+    pub fn match_family_style(&self, name: String, style: Option<StyleArg>) -> Option<Instance<SkTypeface>> {
+        matched(&self.fonts(), &name, style)
     }
 }
 
@@ -222,7 +251,7 @@ impl SkParagraphBuilder {
         let mut fonts = FontCollection::new();
         fonts.set_default_font_manager(font_mgr(), None);
         if let Some(p) = provider {
-            fonts.set_asset_font_manager(FontMgr::from(p.with(|p| p.0.clone())));
+            fonts.set_asset_font_manager(p.with(SkTypefaceFontProvider::fonts));
         }
         Self { builder: ParagraphBuilder::new(&paragraph_style(&style), fonts) }
     }
@@ -295,6 +324,59 @@ impl std::fmt::Debug for SkParagraph {
     }
 }
 
+struct GlyphRun {
+    font: Font,
+    origin: Point,
+    advance: (f32, f32),
+    glyphs: Vec<GlyphId>,
+    positions: Vec<Point>,
+    bounds: Vec<Rect>,
+    utf8_starts: Vec<u32>,
+    flags: u32,
+}
+
+/// What `extendedVisit` calls its visitor with: a run of glyphs, or `null` after a line's last.
+pub struct Visit(Option<GlyphRun>);
+
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct SizeOut {
+    pub width: f32,
+    pub height: f32,
+}
+
+impl Ret for Visit {
+    fn ts_type(types: &mut TsTypes) -> String {
+        let font = types.class(SkFont::DEF);
+        let point = "{ x: number; y: number }";
+        let size = "width: number; height: number";
+        format!(
+            "{{ font: {font}; origin: {point}; advance: {{ {size} }}; glyphs: number[]; positions: {point}[]; bounds: \
+             {{ x: number; y: number; {size} }}[]; utf8Starts: number[]; flags: number }} | null"
+        )
+    }
+    fn into_js<'a>(self, host: &'a dyn JsHost) -> Result<JsOwned<'a>, PropError> {
+        let Some(run) = self.0 else { return Ok(JsOwned::new(host, host.null())) };
+        let object = JsOwned::new(host, host.new_object()?);
+        let set = |key: &str, value: JsOwned<'a>| host.set_field(object.get().raw(), key, value.into_raw());
+        let (width, height) = run.advance;
+        let glyphs: Vec<u32> = run.glyphs.into_iter().map(u32::from).collect();
+        let positions: Vec<PointOut> = run.positions.into_iter().map(Into::into).collect();
+        let bounds: Vec<RectOut> = run.bounds.into_iter().map(Into::into).collect();
+        set("font", Instance::new(SkFont(run.font)).into_js(host)?)?;
+        set("origin", PointOut::from(run.origin).to_js(host)?)?;
+        set("advance", SizeOut { width, height }.to_js(host)?)?;
+        set("glyphs", glyphs.to_js(host)?)?;
+        set("positions", positions.to_js(host)?)?;
+        set("bounds", bounds.to_js(host)?)?;
+        set("utf8Starts", run.utf8_starts.to_js(host)?)?;
+        set("flags", run.flags.to_js(host)?)?;
+        Ok(object)
+    }
+    fn classes(out: &mut Vec<&'static ClassDef>) {
+        out.push(SkFont::DEF);
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct LineMetricsOut {
     pub start_index: u32,
@@ -352,6 +434,40 @@ impl SkParagraph {
         let p = self.0.borrow();
         let boxes = p.get_rects_for_placeholders();
         boxes.iter().map(|b| RectWithDirection { rect: b.rect.into(), direction: b.direct as i32 }).collect()
+    }
+    pub fn get_path(&self, line_number: i32) -> Option<Instance<SkPath>> {
+        let mut paragraph = self.0.borrow_mut();
+        let line = usize::try_from(line_number).ok().filter(|l| *l < paragraph.line_number())?;
+        let mut out = PathBuilder::new();
+        // skparagraph's own path has a line's last run only.
+        paragraph.extended_visit(|at, run| {
+            let Some(run) = run.filter(|_| at == line) else { return };
+            for (glyph, position) in run.glyphs().iter().zip(run.positions()) {
+                if let Some(path) = run.font().get_path(*glyph) {
+                    out.add_path_with_offset(&path, run.origin() + *position, None);
+                }
+            }
+        });
+        Some(Instance::new(out.detach().into()))
+    }
+    pub fn extended_visit(this: Instance<Self>, visitor: Callback<(u32, Visit)>) -> Result<(), String> {
+        let mut visits = Vec::new();
+        this.with(|p| {
+            p.0.borrow_mut().extended_visit(|line, run| {
+                let run = run.map(|r| GlyphRun {
+                    font: r.font().clone(),
+                    origin: r.origin(),
+                    advance: (r.advance().width, r.advance().height),
+                    glyphs: r.glyphs().to_vec(),
+                    positions: r.positions().to_vec(),
+                    bounds: r.bounds().to_vec(),
+                    utf8_starts: r.utf8_starts()[..r.count()].to_vec(),
+                    flags: r.flags().bits(),
+                });
+                visits.push((line as u32, Visit(run)));
+            });
+        });
+        visits.into_iter().try_for_each(|visit| visitor.call(visit))
     }
     pub fn get_line_metrics(&self) -> Vec<LineMetricsOut> {
         let p = self.0.borrow();

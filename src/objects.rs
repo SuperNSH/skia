@@ -1,17 +1,27 @@
+use std::collections::HashMap;
+
 use nsh_core::{
-    element::{Arg, Class, JsIn},
+    element::{Arg, Class, JsError, JsHost, JsIn, JsOwned, Later, PropError, TsTypes},
     prelude::*,
 };
 use skia_safe::{
     AlphaType, Color4f, ColorType, Data, Font, FontHinting, FontMgr, FontStyle, GlyphId, ISize, Image, ImageFilter,
-    ImageInfo, MaskFilter, Matrix, PathEffect, Picture, Point, RuntimeEffect, Shader, TextBlob, Typeface, Vertices,
-    color_filters, dash_path_effect, font, font_style, gradient, image_filters, images, path_1d_path_effect,
-    path_2d_path_effect, runtime_effect, shaders, svg, vertices::VertexMode,
+    ImageInfo, MaskFilter, Matrix, PathEffect, Picture, Point, Rect, RuntimeEffect, Shader, TextBlob, Typeface,
+    Vertices, color_filters, dash_path_effect, font, font_style, gradient, image_filters, images, path_1d_path_effect,
+    path_2d_path_effect,
+    resources::{ResourceProvider, helpers},
+    runtime_effect, shaders, svg,
+    vertices::VertexMode,
 };
 
 use crate::{
-    args::{Bytes, ColorArg, Colors, Floats, MatrixArg, Points, Pt, RectArg, RectOut, Transforms, enums},
+    args::{
+        Bytes, ColorArg, Colors, Floats, InfoArg, MatrixArg, Points, Pt, Pt3, RectArg, RectOut, StyleArg, Transforms,
+        enums,
+    },
+    errors,
     paint::SkPaint,
+    paragraph::SkTypefaceFontProvider,
     path::bad,
 };
 
@@ -258,11 +268,17 @@ impl SkPathEffect {
     pub fn make_corner(radius: f32) -> Option<Instance<SkPathEffect>> {
         PathEffect::corner_path(radius).map(|p| Instance::new(p.into()))
     }
-    pub fn make_dash(intervals: Floats, phase: Option<f32>) -> Result<SkPathEffect, String> {
-        dash_path_effect::new(&intervals.0, phase.unwrap_or(0.0)).map(Into::into).ok_or_else(bad("dash"))
+    pub fn make_dash(intervals: Floats, phase: Option<f32>) -> Result<SkPathEffect, JsError> {
+        dash_path_effect::new(&intervals.0, phase.unwrap_or(0.0)).map(Into::into).ok_or_else(|| {
+            errors::validation(
+                "MakeDash: the intervals must be an even count of non-negative numbers whose sum is positive",
+            )
+        })
     }
-    pub fn make_discrete(length: f32, deviation: f32, seed: u32) -> Result<SkPathEffect, String> {
-        PathEffect::discrete(length, deviation, seed).map(Into::into).ok_or_else(bad("path effect"))
+    pub fn make_discrete(length: f32, deviation: f32, seed: u32) -> Result<SkPathEffect, JsError> {
+        PathEffect::discrete(length, deviation, seed)
+            .map(Into::into)
+            .ok_or_else(|| errors::validation("MakeDiscrete: segLength must be positive"))
     }
     pub fn make_compose(outer: &SkPathEffect, inner: &SkPathEffect) -> SkPathEffect {
         PathEffect::compose(outer.0.clone(), inner.0.clone()).into()
@@ -270,20 +286,28 @@ impl SkPathEffect {
     pub fn make_sum(one: &SkPathEffect, two: &SkPathEffect) -> SkPathEffect {
         PathEffect::sum(one.0.clone(), two.0.clone()).into()
     }
-    pub fn make_line_2d(width: f32, matrix: MatrixArg) -> Option<Instance<SkPathEffect>> {
-        PathEffect::line_2d(width, &matrix.0).map(|p| Instance::new(p.into()))
+    pub fn make_line_2d(width: f32, matrix: MatrixArg) -> Result<SkPathEffect, JsError> {
+        let effect = matrix.0.invert().and_then(|_| PathEffect::line_2d(width, &matrix.0));
+        effect
+            .map(Into::into)
+            .ok_or_else(|| errors::validation("MakeLine2D: the width must be 0 or more and the matrix invertible"))
     }
     pub fn make_path_1d(
         path: &crate::path::SkPath,
         advance: f32,
         phase: f32,
         style: i32,
-    ) -> Result<Option<Instance<SkPathEffect>>, String> {
-        let effect = path_1d_path_effect::new(&path.0, advance, phase, enums::path_1d(style)?);
-        Ok(effect.map(|p| Instance::new(p.into())))
+    ) -> Result<SkPathEffect, JsError> {
+        let style = enums::path_1d(style).map_err(JsError::Error)?;
+        path_1d_path_effect::new(&path.0, advance, phase, style)
+            .map(Into::into)
+            .ok_or_else(|| errors::validation("MakePath1D: the advance must be positive and the path not empty"))
     }
-    pub fn make_path_2d(matrix: MatrixArg, path: &crate::path::SkPath) -> Option<Instance<SkPathEffect>> {
-        Some(Instance::new(path_2d_path_effect::new(&matrix.0, &path.0).into()))
+    pub fn make_path_2d(matrix: MatrixArg, path: &crate::path::SkPath) -> Result<SkPathEffect, JsError> {
+        if matrix.0.invert().is_none() {
+            return Err(errors::validation("MakePath2D: the matrix must be invertible"));
+        }
+        Ok(path_2d_path_effect::new(&matrix.0, &path.0).into())
     }
 }
 
@@ -299,6 +323,33 @@ type Input = Option<Instance<SkImageFilter>>;
 
 fn input(arg: &Input) -> Option<ImageFilter> {
     inner(arg, |f| &f.0)
+}
+
+/// How `MakeImage` and its like sample: nearest, where the others are linear.
+fn nearest(filter: Option<i32>, mipmap: Option<i32>) -> Result<skia_safe::SamplingOptions, String> {
+    enums::sampling(filter.or(Some(0)), mipmap)
+}
+
+#[derive(Debug, Clone)]
+pub struct Filters(Vec<Option<ImageFilter>>);
+
+impl JsValue for Filters {
+    fn ts_type(_types: &mut TsTypes) -> String {
+        "readonly (SkImageFilter | null)[]".into()
+    }
+    fn from_js(value: JsIn<'_>) -> Result<Self, PropError> {
+        let len = value.array_len()?.ok_or_else(|| value.expected("an array of image filters"))?;
+        let mut out = Vec::with_capacity(len);
+        for i in 0..len {
+            let item = value.index(i)?;
+            let source = <Input as Arg>::from_js(item.get())?;
+            out.push(input(&source));
+        }
+        Ok(Self(out))
+    }
+    fn to_js<'a>(&self, host: &'a dyn JsHost) -> Result<JsOwned<'a>, PropError> {
+        Ok(JsOwned::new(host, host.null()))
+    }
 }
 
 #[class]
@@ -427,14 +478,212 @@ impl SkImageFilter {
         let name = child_shader_name.unwrap_or_default();
         filter(image_filters::runtime_shader(&builder.0, name, input(&source)))
     }
+    pub fn make_image(
+        image: &SkImage,
+        src_rect: Option<RectArg>,
+        dst_rect: Option<RectArg>,
+        filter_mode: Option<i32>,
+        mipmap: Option<i32>,
+    ) -> Result<SkImageFilter, String> {
+        let src = src_rect.map_or_else(|| Rect::from_iwh(image.0.width(), image.0.height()), |r| r.0);
+        let dst = dst_rect.map_or(src, |r| r.0);
+        filter(image_filters::image(image.0.clone(), &src, &dst, nearest(filter_mode, mipmap)?))
+    }
+    pub fn make_magnifier(
+        lens_bounds: RectArg,
+        zoom_amount: f32,
+        inset: f32,
+        filter_mode: Option<i32>,
+        mipmap: Option<i32>,
+        source: Input,
+        crop_rect: Option<RectArg>,
+    ) -> Result<SkImageFilter, String> {
+        let sampling = nearest(filter_mode, mipmap)?;
+        filter(image_filters::magnifier(lens_bounds.0, zoom_amount, inset, sampling, input(&source), crop(crop_rect)))
+    }
+    pub fn make_matrix_convolution(
+        kernel_size_x: i32,
+        kernel_size_y: i32,
+        kernel: Floats,
+        gain: f32,
+        bias: f32,
+        kernel_offset_x: i32,
+        kernel_offset_y: i32,
+        tile_mode: i32,
+        convolve_alpha: bool,
+        source: Input,
+        crop_rect: Option<RectArg>,
+    ) -> Result<SkImageFilter, String> {
+        let wanted = i64::from(kernel_size_x) * i64::from(kernel_size_y);
+        if kernel_size_x < 1 || kernel_size_y < 1 || wanted != kernel.0.len() as i64 {
+            return Err(format!(
+                "a kernel of {kernel_size_x}x{kernel_size_y} needs as many numbers, not {}",
+                kernel.0.len()
+            ));
+        }
+        filter(image_filters::matrix_convolution(
+            (kernel_size_x, kernel_size_y),
+            &kernel.0,
+            gain,
+            bias,
+            (kernel_offset_x, kernel_offset_y),
+            enums::tile(tile_mode)?,
+            convolve_alpha,
+            input(&source),
+            crop(crop_rect),
+        ))
+    }
+    pub fn make_matrix_transform(
+        matrix: MatrixArg,
+        filter_mode: Option<i32>,
+        mipmap: Option<i32>,
+        source: Input,
+    ) -> Result<SkImageFilter, String> {
+        filter(image_filters::matrix_transform(&matrix.0, nearest(filter_mode, mipmap)?, input(&source)))
+    }
+    pub fn make_merge(filters: Filters, crop_rect: Option<RectArg>) -> Result<SkImageFilter, String> {
+        filter(image_filters::merge(filters.0, crop(crop_rect)))
+    }
+    pub fn make_picture(picture: &SkPicture, target_rect: Option<RectArg>) -> Result<SkImageFilter, String> {
+        let target = target_rect.map(|r| r.0);
+        filter(image_filters::picture(picture.0.clone(), target.as_ref()))
+    }
+    pub fn make_tile(src: RectArg, dst: RectArg, source: Input) -> Result<SkImageFilter, String> {
+        filter(image_filters::tile(src.0, dst.0, input(&source)))
+    }
+    pub fn make_distant_lit_diffuse(
+        direction: Pt3,
+        light_color: ColorArg,
+        surface_scale: f32,
+        kd: f32,
+        source: Input,
+        crop_rect: Option<RectArg>,
+    ) -> Result<SkImageFilter, String> {
+        let color = light_color.0.to_color();
+        filter(image_filters::distant_lit_diffuse(
+            direction.0,
+            color,
+            surface_scale,
+            kd,
+            input(&source),
+            crop(crop_rect),
+        ))
+    }
+    pub fn make_point_lit_diffuse(
+        location: Pt3,
+        light_color: ColorArg,
+        surface_scale: f32,
+        kd: f32,
+        source: Input,
+        crop_rect: Option<RectArg>,
+    ) -> Result<SkImageFilter, String> {
+        let color = light_color.0.to_color();
+        filter(image_filters::point_lit_diffuse(location.0, color, surface_scale, kd, input(&source), crop(crop_rect)))
+    }
+    pub fn make_spot_lit_diffuse(
+        location: Pt3,
+        target: Pt3,
+        falloff_exponent: f32,
+        cutoff_angle: f32,
+        light_color: ColorArg,
+        surface_scale: f32,
+        kd: f32,
+        source: Input,
+        crop_rect: Option<RectArg>,
+    ) -> Result<SkImageFilter, String> {
+        filter(image_filters::spot_lit_diffuse(
+            location.0,
+            target.0,
+            falloff_exponent,
+            cutoff_angle,
+            light_color.0.to_color(),
+            surface_scale,
+            kd,
+            input(&source),
+            crop(crop_rect),
+        ))
+    }
+    pub fn make_distant_lit_specular(
+        direction: Pt3,
+        light_color: ColorArg,
+        surface_scale: f32,
+        ks: f32,
+        shininess: f32,
+        source: Input,
+        crop_rect: Option<RectArg>,
+    ) -> Result<SkImageFilter, String> {
+        filter(image_filters::distant_lit_specular(
+            direction.0,
+            light_color.0.to_color(),
+            surface_scale,
+            ks,
+            shininess,
+            input(&source),
+            crop(crop_rect),
+        ))
+    }
+    pub fn make_point_lit_specular(
+        location: Pt3,
+        light_color: ColorArg,
+        surface_scale: f32,
+        ks: f32,
+        shininess: f32,
+        source: Input,
+        crop_rect: Option<RectArg>,
+    ) -> Result<SkImageFilter, String> {
+        filter(image_filters::point_lit_specular(
+            location.0,
+            light_color.0.to_color(),
+            surface_scale,
+            ks,
+            shininess,
+            input(&source),
+            crop(crop_rect),
+        ))
+    }
+    pub fn make_spot_lit_specular(
+        location: Pt3,
+        target: Pt3,
+        falloff_exponent: f32,
+        cutoff_angle: f32,
+        light_color: ColorArg,
+        surface_scale: f32,
+        ks: f32,
+        shininess: f32,
+        source: Input,
+        crop_rect: Option<RectArg>,
+    ) -> Result<SkImageFilter, String> {
+        filter(image_filters::spot_lit_specular(
+            location.0,
+            target.0,
+            falloff_exponent,
+            cutoff_angle,
+            light_color.0.to_color(),
+            surface_scale,
+            ks,
+            shininess,
+            input(&source),
+            crop(crop_rect),
+        ))
+    }
 }
 
 #[class]
 impl SkImage {
-    pub fn from_encoded(data: &SkData) -> Option<Instance<SkImage>> {
-        Image::from_encoded(data.0.clone())
-            .and_then(|i| i.make_raster_image(None, None))
-            .map(|i| Instance::new(i.into()))
+    pub fn from_encoded(data: &SkData) -> Result<SkImage, JsError> {
+        decoded(&data.0).map(Into::into).ok_or_else(|| {
+            errors::decode("image", "Image.MakeFromEncoded: the data is not an image format Skia can decode")
+        })
+    }
+    pub fn from_encoded_async(data: &SkData) -> Later<Instance<SkImage>> {
+        let data = data.0.clone();
+        Later::new(async move {
+            let image = errors::off_thread(move || {
+                decoded(&data).ok_or_else(|| errors::decode("image", "Could not decode the image"))
+            })
+            .await?;
+            Ok::<_, JsError>(Instance::new(SkImage(image)))
+        })
     }
     pub fn from_pixels(
         width: i32,
@@ -443,15 +692,15 @@ impl SkImage {
         alpha_type: i32,
         data: &SkData,
         bytes_per_row: usize,
-    ) -> Option<Instance<SkImage>> {
+    ) -> Result<SkImage, JsError> {
         let color = if bgra { ColorType::BGRA8888 } else { ColorType::RGBA8888 };
-        let alpha = match alpha_type {
-            1 => AlphaType::Opaque,
-            3 => AlphaType::Unpremul,
-            _ => AlphaType::Premul,
-        };
-        let info = ImageInfo::new((width, height), color, alpha, None);
-        images::raster_from_data(&info, data.0.clone(), bytes_per_row).map(|i| Instance::new(i.into()))
+        let info = ImageInfo::new((width, height), color, enums::alpha(alpha_type), None);
+        images::raster_from_data(&info, data.0.clone(), bytes_per_row).map(Into::into).ok_or_else(|| {
+            errors::validation(
+                "Image.MakeRaster: the image info is invalid, or bytesPerRow is less than a row of pixels, or the data \
+                 is shorter than bytesPerRow * height",
+            )
+        })
     }
     pub fn width(&self) -> i32 {
         self.0.width()
@@ -484,14 +733,113 @@ impl SkImage {
         let sampling = skia_safe::CubicResampler { b, c };
         self.0.to_shader(tiles, sampling, m.as_ref()).map(Into::into).ok_or_else(bad("shader"))
     }
-    pub fn encode(&self, format: Option<i32>, quality: Option<u32>) -> Result<Vec<u8>, String> {
-        let data =
-            self.0.encode(None::<&mut skia_safe::gpu::DirectContext>, enums::format(format), quality.unwrap_or(100));
-        data.map(|d| d.as_bytes().to_vec()).ok_or_else(bad("encoding"))
+    pub fn get_image_info(&self) -> ImageInfoOut {
+        ImageInfoOut {
+            alpha_type: self.0.alpha_type() as i32,
+            color_type: self.0.color_type() as i32,
+            height: self.0.height(),
+            width: self.0.width(),
+        }
+    }
+    pub fn encode(&self, format: Option<i32>, quality: Option<u32>) -> Result<Vec<u8>, JsError> {
+        encoded(&self.0, format, quality, "encode")
+    }
+    pub fn encode_to_bytes(&self, format: Option<i32>, quality: Option<u32>) -> Later<Vec<u8>> {
+        let image = self.0.clone();
+        Later::new(errors::off_thread(move || encoded(&image, format, quality, "encodeToBytes")))
+    }
+    pub fn encode_to_base64(&self, format: Option<i32>, quality: Option<u32>) -> Later<String> {
+        let image = self.0.clone();
+        Later::new(errors::off_thread(move || {
+            encoded(&image, format, quality, "encodeToBase64").map(|bytes| base64(&bytes))
+        }))
     }
     pub fn pixels(&self) -> Result<Vec<u8>, String> {
         read_pixels(&self.0)
     }
+    pub fn read_pixels(&self, src_x: Option<i32>, src_y: Option<i32>, image_info: Option<InfoArg>) -> Later<Vec<u8>> {
+        let own = || InfoArg([self.0.width(), self.0.height(), RGBA_8888, self.0.alpha_type() as i32]);
+        let info = image_info.unwrap_or_else(own);
+        pixels_later(self.0.clone(), (src_x.unwrap_or(0), src_y.unwrap_or(0)), info)
+    }
+    pub fn make_raster_image(&self) -> Later<Instance<SkImage>> {
+        let image = self.0.clone();
+        Later::new(async move {
+            let made = errors::off_thread(move || {
+                image
+                    .make_raster_image(None, None)
+                    .ok_or_else(|| errors::internal("makeRasterImage: reading the image failed"))
+            });
+            Ok::<_, JsError>(Instance::new(SkImage(made.await?)))
+        })
+    }
+}
+
+fn decoded(data: &Data) -> Option<Image> {
+    Image::from_encoded(data.clone())?.make_raster_image(None, None)
+}
+
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct ImageInfoOut {
+    pub alpha_type: i32,
+    pub color_type: i32,
+    pub height: i32,
+    pub width: i32,
+}
+
+fn encoded(image: &Image, format: Option<i32>, quality: Option<u32>, method: &str) -> Result<Vec<u8>, JsError> {
+    let format = enums::format(format).ok_or_else(|| {
+        errors::validation(format!(
+            "{method}: the format must be ImageFormat.PNG, ImageFormat.JPEG or ImageFormat.WEBP"
+        ))
+    })?;
+    let data = image.encode(None::<&mut skia_safe::gpu::DirectContext>, format, quality.unwrap_or(100));
+    data.map(|d| d.as_bytes().to_vec()).ok_or_else(|| errors::internal(format!("{method}: encoding the image failed")))
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let byte = |i: usize| u32::from(chunk.get(i).copied().unwrap_or(0));
+        let group = (byte(0) << 16) | (byte(1) << 8) | byte(2);
+        for i in 0..4 {
+            let digit = DIGITS[((group >> (18 - 6 * i)) & 63) as usize];
+            out.push(if i <= chunk.len() { char::from(digit) } else { '=' });
+        }
+    }
+    out
+}
+
+const RGBA_8888: i32 = ColorType::RGBA8888 as i32;
+const BGRA_8888: i32 = ColorType::BGRA8888 as i32;
+
+/// The pixels under `info` from `at` on, zero outside of the image.
+pub(crate) fn pixels_later(image: Image, at: (i32, i32), info: InfoArg) -> Later<Vec<u8>> {
+    Later::new(errors::off_thread(move || {
+        let [width, height, color, alpha] = info.0;
+        if width < 1 || height < 1 || ![RGBA_8888, BGRA_8888].contains(&color) {
+            return Err(errors::validation(format!(
+                "readPixels: {width}x{height} pixels of color type {color} cannot be read (RGBA_8888 or BGRA_8888, at \
+                 least 1x1)"
+            )));
+        }
+        let color = if color == BGRA_8888 { ColorType::BGRA8888 } else { ColorType::RGBA8888 };
+        let info = ImageInfo::new((width, height), color, enums::alpha(alpha), None);
+        let row = info.min_row_bytes();
+        let mut out = Vec::new();
+        if out.try_reserve_exact(info.compute_byte_size(row)).is_err() {
+            let size = format!("{width}x{height}");
+            return Err(errors::out_of_memory(format!("readPixels: no memory for the pixels of {size}")));
+        }
+        out.resize(info.compute_byte_size(row), 0);
+        let area = Rect::from_xywh(at.0 as f32, at.1 as f32, width as f32, height as f32);
+        let outside = !area.intersects(Rect::from_iwh(image.width(), image.height()));
+        if outside || image.read_pixels(&info, &mut out, row, at, skia_safe::image::CachingHint::Allow) {
+            return Ok(out);
+        }
+        Err(errors::internal("readPixels: reading the image failed"))
+    }))
 }
 
 pub(crate) fn read_pixels(image: &Image) -> Result<Vec<u8>, String> {
@@ -506,8 +854,13 @@ pub(crate) fn read_pixels(image: &Image) -> Result<Vec<u8>, String> {
 
 #[class]
 impl SkPicture {
-    pub fn from_bytes(bytes: Bytes) -> Option<Instance<SkPicture>> {
-        Picture::from_bytes(&bytes.0).map(|p| Instance::new(p.into()))
+    pub fn make_empty() -> Result<SkPicture, String> {
+        crate::canvas::record(Rect::default(), |_| Ok(())).map(Into::into)
+    }
+    pub fn from_bytes(bytes: Bytes) -> Result<SkPicture, JsError> {
+        Picture::from_bytes(&bytes.0)
+            .map(Into::into)
+            .ok_or_else(|| errors::decode("picture", "Picture.Make: the data is not a serialized picture"))
     }
     pub fn serialize(&self) -> Vec<u8> {
         self.0.serialize().as_bytes().to_vec()
@@ -529,8 +882,11 @@ impl SkPicture {
 
 #[class]
 impl SkTypeface {
-    pub fn from_data(data: &SkData) -> Option<Instance<SkTypeface>> {
-        font_mgr().new_from_data(data.0.clone(), None).map(|t| Instance::new(t.into()))
+    pub fn from_data(data: &SkData) -> Result<SkTypeface, JsError> {
+        font_mgr()
+            .new_from_data(data.0.clone(), None)
+            .map(Into::into)
+            .ok_or_else(|| errors::decode("typeface", "Typeface.MakeFromData: the data is not a font Skia can read"))
     }
     pub fn system(weight: Option<i32>, width: Option<i32>, slant: Option<i32>) -> Option<Instance<SkTypeface>> {
         default_typeface(font_style(weight, width, slant)).map(|t| Instance::new(t.into()))
@@ -554,6 +910,42 @@ pub(crate) fn font_style(weight: Option<i32>, width: Option<i32>, slant: Option<
     FontStyle::new(weight.unwrap_or(400).into(), width.unwrap_or(5).into(), slant)
 }
 
+pub(crate) fn family_name(fonts: &FontMgr, index: usize) -> Result<String, String> {
+    if index >= fonts.count_families() {
+        return Err(format!("there is no family {index}"));
+    }
+    Ok(fonts.family_name(index))
+}
+
+pub(crate) fn matched(fonts: &FontMgr, name: &str, style: Option<StyleArg>) -> Option<Instance<SkTypeface>> {
+    // Skia takes the name as a C string.
+    if name.contains('\0') {
+        return None;
+    }
+    let [weight, width, slant] = style.map_or([None; 3], |s| s.0);
+    fonts.match_family_style(name, font_style(weight, width, slant)).map(|t| Instance::new(t.into()))
+}
+
+/// A font manager, or a provider in its place.
+#[derive(Debug, Clone)]
+pub struct Fonts(FontMgr);
+
+impl JsValue for Fonts {
+    fn ts_type(_types: &mut TsTypes) -> String {
+        "SkFontMgr | SkTypefaceFontProvider".into()
+    }
+    fn from_js(value: JsIn<'_>) -> Result<Self, PropError> {
+        let system = get::<SkFontMgr>(value).map(|m| m.with(|m| m.0.clone()));
+        system
+            .or_else(|| get::<SkTypefaceFontProvider>(value).map(|p| p.with(SkTypefaceFontProvider::fonts)))
+            .map(Self)
+            .ok_or_else(|| value.expected("a font manager"))
+    }
+    fn to_js<'a>(&self, host: &'a dyn JsHost) -> Result<JsOwned<'a>, PropError> {
+        Ok(JsOwned::new(host, host.null()))
+    }
+}
+
 #[class]
 impl SkFontMgr {
     pub fn system() -> SkFontMgr {
@@ -563,10 +955,10 @@ impl SkFontMgr {
         self.0.count_families()
     }
     pub fn get_family_name(&self, index: usize) -> Result<String, String> {
-        if index >= self.0.count_families() {
-            return Err(format!("there is no family {index}"));
-        }
-        Ok(self.0.family_name(index))
+        family_name(&self.0, index)
+    }
+    pub fn match_family_style(&self, name: String, style: Option<StyleArg>) -> Option<Instance<SkTypeface>> {
+        matched(&self.0, &name, style)
     }
     pub fn match_family_style_numbers(
         &self,
@@ -575,7 +967,7 @@ impl SkFontMgr {
         width: Option<i32>,
         slant: Option<i32>,
     ) -> Option<Instance<SkTypeface>> {
-        self.0.match_family_style(name, font_style(weight, width, slant)).map(|t| Instance::new(t.into()))
+        matched(&self.0, &name, Some(StyleArg([weight, width, slant])))
     }
 }
 
@@ -621,6 +1013,17 @@ impl SkFont {
         let mut out = vec![0.0; ids.len()];
         self.0.get_widths(&ids, &mut out);
         out
+    }
+    pub fn get_glyph_intercepts(
+        &self,
+        ids: Floats,
+        positions: Points,
+        top: f32,
+        bottom: f32,
+    ) -> Result<Vec<f32>, String> {
+        let ids = glyphs(&ids);
+        let at = positions.0.get(..ids.len()).ok_or("glyphs need one position each")?;
+        Ok(self.0.get_intercepts(&ids, at, (top, bottom), None))
     }
     pub fn get_metrics(&self) -> FontMetricsOut {
         let m = self.0.metrics().1;
@@ -773,10 +1176,68 @@ impl SkVertices {
     }
 }
 
+/// An SVG's images by the names it has for them.
+#[derive(Debug, Clone, Default)]
+pub struct Assets(HashMap<String, Data>);
+
+impl JsValue for Assets {
+    fn ts_type(_types: &mut TsTypes) -> String {
+        "Readonly<Record<string, SkData | null>>".into()
+    }
+    fn from_js(value: JsIn<'_>) -> Result<Self, PropError> {
+        let mut out = HashMap::new();
+        for key in value.keys()? {
+            let data = <Option<Instance<SkData>> as Arg>::from_js(value.field(&key)?.get())?;
+            if let Some(data) = inner(&data, |d| &d.0) {
+                out.insert(key, data);
+            }
+        }
+        Ok(Self(out))
+    }
+    fn to_js<'a>(&self, host: &'a dyn JsHost) -> Result<JsOwned<'a>, PropError> {
+        Ok(JsOwned::new(host, host.null()))
+    }
+}
+
+struct SvgResources {
+    assets: Assets,
+    fonts: FontMgr,
+}
+
+impl ResourceProvider for SvgResources {
+    fn load(&self, path: &str, name: &str) -> Option<Data> {
+        if let Some(data) = self.assets.0.get(name) {
+            return Some(data.clone());
+        }
+        // skia-safe panics at a `;base64` with no comma after it.
+        let embedded = path.is_empty() && name.starts_with("data:") && name.contains(',');
+        match embedded.then(|| helpers::identify_resource_kind(path, name))? {
+            helpers::ResourceKind::Base64(data) => Some(data),
+            helpers::ResourceKind::DownloadFromUrl(_) => None,
+        }
+    }
+    fn load_typeface(&self, name: &str, url: &str) -> Option<Typeface> {
+        helpers::load_typeface(self, &self.fonts, name, url)
+    }
+    fn font_mgr(&self) -> FontMgr {
+        self.fonts.clone()
+    }
+}
+
+fn svg_document(text: &[u8], fonts: Option<Fonts>, assets: Option<Assets>) -> Result<SkSvg, JsError> {
+    let fonts = fonts.map_or_else(font_mgr, |f| f.0);
+    svg::Dom::from_bytes(text, SvgResources { assets: assets.unwrap_or_default(), fonts })
+        .map(Into::into)
+        .map_err(|_| errors::decode("svg", "SVG: the document is not an SVG Skia can read"))
+}
+
 #[class]
 impl SkSvg {
-    pub fn from_text(text: String) -> Option<Instance<SkSvg>> {
-        svg::Dom::from_str(text, font_mgr()).ok().map(|d| Instance::new(d.into()))
+    pub fn from_text(text: String, font_mgr: Option<Fonts>, assets: Option<Assets>) -> Result<SkSvg, JsError> {
+        svg_document(text.as_bytes(), font_mgr, assets)
+    }
+    pub fn from_data(data: &SkData, font_mgr: Option<Fonts>, assets: Option<Assets>) -> Result<SkSvg, JsError> {
+        svg_document(data.0.as_bytes(), font_mgr, assets)
     }
     pub fn width(&self) -> f32 {
         self.0.root().intrinsic_size().width
@@ -837,8 +1298,8 @@ pub(crate) fn uniform_data(effect: &RuntimeEffect, floats: &[f32]) -> Result<Dat
 
 #[class]
 impl SkRuntimeEffect {
-    pub fn make(sksl: String) -> Result<SkRuntimeEffect, String> {
-        let effect = RuntimeEffect::make_for_shader(&sksl, None)?;
+    pub fn make(sksl: String) -> Result<SkRuntimeEffect, JsError> {
+        let effect = RuntimeEffect::make_for_shader(&sksl, None).map_err(|text| errors::compilation(&text))?;
         Ok(SkRuntimeEffect { effect, source: sksl })
     }
     pub fn make_shader(&self, uniforms: Floats, local_matrix: Option<MatrixArg>) -> Result<SkShader, String> {
@@ -913,10 +1374,10 @@ pub(crate) fn set_uniform(
 pub struct Shaders(pub(crate) Vec<Shader>);
 
 impl JsValue for Shaders {
-    fn ts_type(_types: &mut nsh_core::element::TsTypes) -> String {
+    fn ts_type(_types: &mut TsTypes) -> String {
         "readonly SkShader[]".into()
     }
-    fn from_js(value: JsIn<'_>) -> Result<Self, nsh_core::element::PropError> {
+    fn from_js(value: JsIn<'_>) -> Result<Self, PropError> {
         let len = value.array_len()?.ok_or_else(|| value.expected("an array of shaders"))?;
         let mut out = Vec::with_capacity(len);
         for i in 0..len {
@@ -926,11 +1387,8 @@ impl JsValue for Shaders {
         }
         Ok(Self(out))
     }
-    fn to_js<'a>(
-        &self,
-        host: &'a dyn nsh_core::element::JsHost,
-    ) -> Result<nsh_core::element::JsOwned<'a>, nsh_core::element::PropError> {
-        Ok(nsh_core::element::JsOwned::new(host, host.null()))
+    fn to_js<'a>(&self, host: &'a dyn JsHost) -> Result<JsOwned<'a>, PropError> {
+        Ok(JsOwned::new(host, host.null()))
     }
 }
 

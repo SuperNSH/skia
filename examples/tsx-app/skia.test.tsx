@@ -1,9 +1,11 @@
 import { signal } from "nsh";
 import { expect, open, test } from "nsh/test";
 import {
-  AlphaType, BackdropBlur, BlendColor, Blur, BlurMask, BlurStyle, Box, BoxShadow, Circle, ColorType, createPicture, DashPathEffect, drawAsImage,
-  drawAsPicture, Fill, FillType, FitBox, Group, Image, ImageFormat, ImageSVG, Line, LinearGradient, Mask, matchFont, Paint, Paragraph, Path,
-  PathOp, Points, Rect, rect, RoundedRect, rrect, Shader, Shadow, Skia, Sksl, type SkImage, Text, TileMode, vec,
+  AlphaType, BackdropBlur, BlendColor, BlendMode, Blur, BlurMask, BlurStyle, Box, BoxShadow, Circle, ColorType, CornerPathEffect, createPicture, DashPathEffect, DisplacementMap, drawAsImage,
+  drawAsPicture, Fill, FillType, FitBox, Group, Image, ImageFormat, ImageSVG, interpolate, interpolateColors, interpolatePaths,
+  interpolateVector, isSkiaError, Line, listFontFamilies, loadAnimatedImage, loadImage, LinearGradient, Mask, matchFont, Paint, Paragraph, Path,
+  PathOp, Points, Rect, rect, RoundedRect, rrect, Shader, Shadow, Skia, SkiaDecodeError, SkiaError,
+  SkiaValidationError, SkSLCompilationError, Sksl, type SkImage, Text, TileMode, usePathValue, vec,
 } from "nsh-skia";
 
 const pixel = (image: SkImage, x: number, y: number) => {
@@ -14,7 +16,21 @@ const size = { width: 100, height: 100 };
 const draw = (element: any) => drawAsImage(element, size);
 const RED = "255,0,0,255";
 const WHITE = "255,255,255,255";
+const BLUE = "0,0,255,255";
 const CLEAR = "0,0,0,0";
+const bytes = (...list: number[]) => Skia.Data.fromBytes(new Uint8Array(list));
+const thrown = (f: () => unknown): any => {
+  try {
+    f();
+  } catch (e) {
+    return e;
+  }
+  throw new Error("it did not throw");
+};
+const rejected = (promise: Promise<unknown>): Promise<any> =>
+  promise.then(() => Promise.reject(new Error("it did not reject")), (e) => e);
+const redBlue = () =>
+  Skia.Image.MakeRaster({ width: 2, height: 1, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul }, bytes(255, 0, 0, 255, 0, 0, 255, 255), 8);
 
 test("the imperative API draws", () => {
   const surface = Skia.Surface.MakeOffscreen(100, 100)!;
@@ -26,9 +42,9 @@ test("the imperative API draws", () => {
   const image = surface.makeImageSnapshot();
   expect(pixel(image, 50, 50)).toBe(RED);
   expect(pixel(image, 5, 5)).toBe(WHITE);
-  const again = Skia.Image.MakeFromEncoded(Skia.Data.fromBytes(image.encode(ImageFormat.PNG)))!;
+  const again = Skia.Image.MakeFromEncoded(Skia.Data.fromBytes(image.encode(ImageFormat.PNG)));
   expect(pixel(again, 50, 50)).toBe(RED);
-  expect(Skia.Image.MakeFromEncoded(Skia.Data.fromBytes(new Uint8Array([1, 2, 3])))).toBe(null);
+  expect(pixel(surface.asImage(), 50, 50)).toBe(RED);
 });
 
 test("colors are react-native-skia's", () => {
@@ -43,7 +59,6 @@ test("paths: builder, SVG, operations, measure", () => {
   const p = Skia.PathBuilder.Make().moveTo(0, 0).lineTo(10, 0).lineTo(10, 10).close().build();
   expect(p.toSVGString()).toBe("M0 0L10 0L10 10L0 0Z");
   expect(JSON.stringify(p.toCmds())).toBe(JSON.stringify([[0, 0, 0], [1, 10, 0], [1, 10, 10], [1, 0, 0], [5]]));
-  expect(Skia.Path.MakeFromSVGString("not a path")).toBe(null);
   const both = Skia.Path.MakeFromOp(Skia.Path.Rect(rect(0, 0, 10, 10)), Skia.Path.Rect(rect(5, 0, 10, 10)), PathOp.Intersect)!;
   expect(JSON.stringify(both.getBounds())).toBe(JSON.stringify(rect(5, 0, 5, 10)));
   const line = Skia.Path.Line(vec(0, 0), vec(100, 0));
@@ -73,7 +88,12 @@ test("SkSL: shaders, uniforms by name, the compiler's errors", () => {
   const image = draw(<Fill><Shader source={source} uniforms={{ size: vec(100, 100), tint: [1, 0, 0, 1] }} /></Fill>);
   expect(pixel(image, 10, 50)).toBe(RED);
   expect(pixel(image, 90, 50)).toBe(CLEAR);
-  expect(Skia.RuntimeEffect.Make("half4 main(float2 p) { return nothing; }")).toBe(null);
+  const error = thrown(() => Skia.RuntimeEffect.Make("half4 main(float2 p) {\n  return nothing;\n}"));
+  expect(error instanceof SkSLCompilationError).toBe(true);
+  expect(error.message.startsWith("SkSL compilation failed:\n2: ")).toBe(true);
+  expect(error.messages[0].type).toBe("error");
+  expect(error.messages[0].lineNum).toBe(2);
+  expect(error.messages[0].linePos).toBe(10);
   expect(() => drawAsPicture(<Fill><Shader source={source} uniforms={{ size: vec(1, 1) }} /></Fill>, size)).toThrow("tint");
 });
 
@@ -228,6 +248,237 @@ test("text and paragraphs draw with the system's fonts", () => {
   expect(ink(draw(<Paragraph paragraph={paragraph} x={0} y={0} width={90} />)) > 100).toBe(true);
   expect(paragraph.getLineMetrics().length).toBe(2);
   expect(paragraph.getLongestLine() <= 90).toBe(true);
+});
+
+test("factories throw Skia's errors", async () => {
+  const bad = bytes(1, 2, 3);
+  const decodes: [() => unknown, string][] = [
+    [() => Skia.Image.MakeFromEncoded(bad), "image"],
+    [() => Skia.AnimatedImage.MakeFromEncoded(bad), "animated-image"],
+    [() => Skia.SVG.MakeFromString("not an svg"), "svg"],
+    [() => Skia.SVG.MakeFromData(bad), "svg"],
+    [() => Skia.Typeface.MakeFromData(bad), "typeface"],
+    [() => Skia.Picture.Make(bad), "picture"],
+    [() => Skia.Path.MakeFromSVGString("not a path"), "path"],
+  ];
+  for (const [make, format] of decodes) {
+    const error = thrown(make);
+    expect(error instanceof Error && error instanceof SkiaError && error instanceof SkiaDecodeError).toBe(true);
+    expect(error instanceof SkiaValidationError).toBe(false);
+    expect(error.format).toBe(format);
+  }
+  for (const make of [
+    () => Skia.Surface.MakeOffscreen(0, 10),
+    () => Skia.Image.MakeRaster({ width: 2, height: 2, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Opaque }, bad, 8),
+    () => Skia.PathEffect.MakeDash([1, 2, 3]),
+    () => Skia.PathEffect.MakeLine2D(1, [0, 0, 0, 0, 0, 0, 0, 0, 0]),
+    () => Skia.Surface.MakeOffscreen(10, 10).makeImageSnapshot(rect(20, 20, 5, 5)),
+    () => Skia.Data.fromBase64("*"),
+  ]) {
+    expect(thrown(make) instanceof SkiaValidationError).toBe(true);
+  }
+  const cmds = thrown(() => Skia.Path.MakeFromCmds([[0, 1]]));
+  expect(cmds instanceof TypeError).toBe(true);
+  expect(cmds.message).toBe("MakeFromCmds: command 0 (move) needs 2 numbers, got 1");
+  expect(isSkiaError(await rejected(Skia.Image.MakeFromEncodedAsync(bad)), "SkiaDecodeError")).toBe(true);
+  expect(await rejected(redBlue().encodeToBytes(99)) instanceof SkiaValidationError).toBe(true);
+  const own = new SkiaDecodeError("no", "svg");
+  expect(own instanceof SkiaError && own instanceof SkiaDecodeError && own.name).toBe("SkiaDecodeError");
+  expect(new Error("no") instanceof SkiaError).toBe(false);
+});
+
+test("images load, encode and read back in promises", async () => {
+  const image = redBlue();
+  const encoded = await image.encodeToBytes(ImageFormat.PNG);
+  expect(pixel((await loadImage(encoded))!, 1, 0)).toBe(BLUE);
+  expect(await loadImage(null)).toBe(null);
+  const text = await image.encodeToBase64();
+  expect(pixel(Skia.Image.MakeFromEncoded(Skia.Data.fromBase64(text)), 0, 0)).toBe(RED);
+  expect(pixel(await image.makeRasterImage(), 0, 0)).toBe(RED);
+  expect(Array.from(await image.readPixels()).join()).toBe(`${RED},${BLUE}`);
+  const info = (colorType: number, width = 1) => ({ width, height: 1, colorType, alphaType: AlphaType.Premul });
+  expect(Array.from(await image.readPixels(0, 0, info(ColorType.BGRA_8888))).join()).toBe(BLUE);
+  expect(Array.from(await image.readPixels(1, 0, info(ColorType.RGBA_8888, 2))).join()).toBe(`${BLUE},${CLEAR}`);
+  expect(Array.from(await image.readPixels(9, 9, info(ColorType.RGBA_8888))).join()).toBe(CLEAR);
+  expect(await rejected(image.readPixels(0, 0, info(0))) instanceof SkiaValidationError).toBe(true);
+  const surface = Skia.Surface.MakeOffscreen(10, 10);
+  surface.getCanvas().clear("red");
+  const pixels = surface.getCanvas().readPixels(2, 2, info(ColorType.RGBA_8888));
+  surface.getCanvas().clear("blue");
+  expect(Array.from(await pixels).join()).toBe(RED);
+  const recording = Skia.PictureRecorder().beginRecording();
+  expect(await rejected(Promise.resolve().then(() => recording.readPixels(0, 0, info(ColorType.RGBA_8888)))) instanceof SkiaValidationError).toBe(true);
+});
+
+// Two frames of one pixel, red for 100 ms and blue for 200 ms, repeated without end.
+const GIF = bytes(
+  0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0x80, 0, 0, 255, 0, 0, 0, 0, 255,
+  0x21, 0xff, 0x0b, 0x4e, 0x45, 0x54, 0x53, 0x43, 0x41, 0x50, 0x45, 0x32, 0x2e, 0x30, 3, 1, 0, 0, 0,
+  0x21, 0xf9, 4, 0, 10, 0, 0, 0, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0,
+  0x21, 0xf9, 4, 0, 20, 0, 0, 0, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x4c, 1, 0, 0x3b,
+);
+
+test("animated images go through their frames", async () => {
+  for (const image of [Skia.AnimatedImage.MakeFromEncoded(GIF), (await loadAnimatedImage(GIF))!]) {
+    expect(image.getFrameCount()).toBe(2);
+    expect(pixel(image.getCurrentFrame(), 0, 0)).toBe(RED);
+    expect(image.currentFrameDuration()).toBe(100);
+    expect(image.decodeNextFrame()).toBe(200);
+    expect(pixel(image.getCurrentFrame(), 0, 0)).toBe(BLUE);
+    expect(image.decodeNextFrame()).toBe(100);
+    expect(pixel(image.getCurrentFrame(), 0, 0)).toBe(RED);
+  }
+  const still = Skia.AnimatedImage.MakeFromEncoded(Skia.Data.fromBytes(redBlue().encode()));
+  expect(still.getFrameCount()).toBe(1);
+  expect(still.decodeNextFrame()).toBe(-1);
+  expect(pixel(still.getCurrentFrame(), 1, 0)).toBe(BLUE);
+});
+
+test("image filters of the imperative API draw", () => {
+  const filtered = (filter: any) => {
+    const surface = Skia.Surface.MakeOffscreen(100, 100);
+    const paint = Skia.Paint();
+    paint.setColor(Skia.Color("red"));
+    paint.setImageFilter(filter);
+    surface.getCanvas().drawRect(rect(0, 0, 50, 50), paint);
+    return surface.makeImageSnapshot();
+  };
+  const { ImageFilter } = Skia;
+  const image = filtered(ImageFilter.MakeImage(redBlue(), null, rect(0, 0, 100, 100)));
+  expect(pixel(image, 10, 50)).toBe(RED);
+  expect(pixel(image, 90, 50)).toBe(BLUE);
+  expect(pixel(filtered(ImageFilter.MakeMatrixTransform([1, 0, 40, 0, 1, 40, 0, 0, 1])), 80, 80)).toBe(RED);
+  const merged = filtered(ImageFilter.MakeMerge([null, ImageFilter.MakeOffset(50, 50)]));
+  expect(pixel(merged, 10, 10)).toBe(RED);
+  expect(pixel(merged, 90, 90)).toBe(RED);
+  const picture = createPicture((c) => c.clear("blue"), rect(0, 0, 100, 100));
+  expect(pixel(filtered(ImageFilter.MakePicture(picture, rect(0, 0, 100, 100))), 90, 90)).toBe(BLUE);
+  expect(pixel(filtered(ImageFilter.MakeTile(rect(0, 0, 50, 50), rect(0, 0, 100, 100))), 90, 90)).toBe(RED);
+  const same = [0, 0, 0, 0, 1, 0, 0, 0, 0];
+  expect(pixel(filtered(ImageFilter.MakeMatrixConvolution(3, 3, same, 1, 0, 1, 1, TileMode.Decal, true)), 25, 25)).toBe(RED);
+  expect(() => ImageFilter.MakeMatrixConvolution(3, 3, [1], 1, 0, 1, 1, TileMode.Decal, true)).toThrow("3x3");
+  const magnified = filtered(ImageFilter.MakeMagnifier(rect(0, 0, 60, 60), 2, 1));
+  expect(pixel(magnified, 55, 55)).toBe(RED);
+  const [up, at, white] = [{ x: 0, y: 0, z: 1 }, { x: 25, y: 25, z: 20 }, Skia.Color("white")];
+  expect(pixel(filtered(ImageFilter.MakeDistantLitDiffuse(up, white, 1, 1)), 25, 25)).toBe(WHITE);
+  for (const lit of [
+    ImageFilter.MakePointLitDiffuse(at, white, 1, 1),
+    ImageFilter.MakeSpotLitDiffuse(at, { x: 25, y: 25, z: 0 }, 1, 90, white, 1, 1),
+    ImageFilter.MakeDistantLitSpecular(up, white, 1, 1, 1),
+    ImageFilter.MakePointLitSpecular(at, white, 1, 1, 1),
+    ImageFilter.MakeSpotLitSpecular(at, { x: 25, y: 25, z: 0 }, 1, 90, white, 1, 1, 1),
+  ]) {
+    expect(pixel(filtered(lit), 25, 25)).not.toBe(RED);
+  }
+});
+
+test("plusLighter and plusDarker", () => {
+  const over = (below: string, above: string, blendMode: any) =>
+    draw(<Group><Fill color={below} /><Fill color={above} blendMode={blendMode} /></Group>);
+  const channel = (image: SkImage) => Number(pixel(image, 50, 50).split(",")[0]);
+  const near = (n: number, wanted: number) => expect(Math.abs(n - wanted) <= 1).toBe(true);
+  near(channel(over("#333333", "rgba(255,255,255,0.4)", "plusLighter")), 153);
+  near(channel(over("#999999", "rgba(0,0,0,0.4)", "plusDarker")), 51);
+  near(channel(over("#999999", "transparent", "plusDarker")), 153);
+  const surface = Skia.Surface.MakeOffscreen(100, 100);
+  const paint = Skia.Paint();
+  paint.setColor(Skia.Color("rgba(0,0,0,0.4)"));
+  paint.setBlendMode(BlendMode.PlusDarker);
+  surface.getCanvas().clear("#999999");
+  surface.getCanvas().drawPaint(paint);
+  near(channel(surface.makeImageSnapshot()), 51);
+});
+
+test("effects with nothing to do leave the drawing as it is", () => {
+  const image = draw(
+    <Group>
+      <Rect x={0} y={0} width={20} height={20} color="red"><CornerPathEffect r={0} /></Rect>
+      <Rect x={50} y={50} width={20} height={20} color="red"><DisplacementMap channelX="r" channelY="g" scale={5} /></Rect>
+    </Group>,
+  );
+  expect(pixel(image, 1, 1)).toBe(RED);
+  expect(pixel(image, 60, 60)).toBe(RED);
+});
+
+test("an SVG's images come from its assets, its text from a font manager", () => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="100" height="100"><image xlink:href="picture.png" width="100" height="100" preserveAspectRatio="none"/></svg>`;
+  const assets = { "picture.png": Skia.Data.fromBytes(redBlue().encode()), none: null };
+  expect(pixel(draw(<ImageSVG svg={Skia.SVG.MakeFromString(svg, null, assets)} x={0} y={0} width={100} height={100} />), 5, 50)).toBe(RED);
+  const data = Skia.Data.fromBytes(new Uint8Array(Array.from(svg, (c) => c.charCodeAt(0))));
+  expect(pixel(draw(<ImageSVG svg={Skia.SVG.MakeFromData(data, Skia.FontMgr.System(), assets)} x={0} y={0} width={100} height={100} />), 95, 50)).toBe(BLUE);
+  expect(pixel(draw(<ImageSVG svg={Skia.SVG.MakeFromString(svg, Skia.TypefaceFontProvider.Make())} x={0} y={0} width={100} height={100} />), 5, 50)).toBe(CLEAR);
+});
+
+test("fonts are matched by name and style, and glyphs measured", () => {
+  const families = listFontFamilies();
+  expect(families.length > 0).toBe(true);
+  expect(Skia.FontMgr.System().matchFamilyStyle("a\0b", { weight: 400 })).toBe(null);
+  const font = matchFont({ fontSize: 40, fontWeight: 700 });
+  const provider = Skia.TypefaceFontProvider.Make();
+  provider.registerFont(font.getTypeface()!, "Mine");
+  expect(listFontFamilies(provider).join()).toBe("Mine");
+  expect(provider.matchFamilyStyle("Mine", { weight: 700 })).not.toBe(null);
+  expect(matchFont({ fontFamily: "Mine", fontSize: 12 }, provider).getSize()).toBe(12);
+  const ids = font.getGlyphIDs("l");
+  expect(font.getGlyphIntercepts(ids, [vec(0, 0)], -20, -10).length).toBe(2);
+  expect(() => font.getGlyphIntercepts(ids, [], -20, -10)).toThrow("position");
+});
+
+test("paragraphs give their outlines and runs of glyphs", () => {
+  const paragraph = Skia.ParagraphBuilder.Make()
+    .pushStyle({ fontSize: 20, fontVariations: [{ axis: "wght", value: 700 }, { axis: "no axis", value: 1 }] })
+    .addText("ab\ncd")
+    .build();
+  paragraph.layout(90);
+  const [first, second] = [paragraph.getPath(0)!, paragraph.getPath(1)!];
+  expect(first.getBounds().width > 5).toBe(true);
+  expect(second.getBounds().y > first.getBounds().y).toBe(true);
+  expect(paragraph.getPath(2)).toBe(null);
+  expect(paragraph.getPath(-1)).toBe(null);
+  const ends: number[] = [];
+  let glyphs = 0;
+  paragraph.extendedVisit((line, run) => {
+    if (run) expect(run.positions.length === run.glyphs.length && run.bounds.length === run.glyphs.length && run.font.getSize() === 20).toBe(true);
+    if (run) glyphs += run.glyphs.length;
+    else ends.push(line);
+  });
+  expect(ends.join()).toBe("0,1");
+  expect(glyphs >= 4).toBe(true);
+});
+
+test("pictures: empty, and from their data", () => {
+  expect(Skia.Picture.MakeEmpty().serialize().length > 0).toBe(true);
+  const picture = createPicture((c) => c.clear("red"));
+  const again = Skia.Picture.Make(Skia.Data.fromBytes(picture.serialize()));
+  const surface = Skia.Surface.MakeOffscreen(10, 10);
+  surface.getCanvas().drawPicture(again);
+  expect(pixel(surface.makeImageSnapshot(), 5, 5)).toBe(RED);
+});
+
+test("interpolation", () => {
+  expect(interpolate(5, [0, 10], [0, 100])).toBe(50);
+  expect(interpolate(15, [0, 10, 20], [0, 100, 0])).toBe(50);
+  expect(interpolate(30, [0, 10], [0, 100])).toBe(300);
+  expect(interpolate(30, [0, 10], [0, 100], "clamp")).toBe(100);
+  expect(interpolate(-1, [0, 10], [100, 0], { extrapolateLeft: "clamp" })).toBe(100);
+  expect(interpolate(-1, [0, 10], [5, 100], "identity")).toBe(-1);
+  expect(interpolateColors(0.5, [0, 1], ["black", "red"]).join()).toBe("0.5,0,0,1");
+  expect(JSON.stringify(interpolateVector(0.5, [0, 1], [vec(0, 0), vec(10, 20)]))).toBe(JSON.stringify(vec(5, 10)));
+  const [small, large] = [Skia.Path.Circle(0, 0, 10), Skia.Path.Circle(0, 0, 20)];
+  const width = (x: number, how?: string) => interpolatePaths(x, [0, 1], [small, large], how).getBounds().width;
+  expect(width(0)).toBe(20);
+  expect(width(0.5)).toBe(30);
+  expect(width(2)).toBe(60);
+  expect(width(2, "clamp")).toBe(40);
+  expect(() => width(2, "identity")).toThrow("Identity");
+});
+
+test("usePathValue follows what it reads", () => {
+  const x = signal(10);
+  const path = usePathValue((p) => p.lineTo(x(), 0), Skia.Path.Rect(rect(0, 0, 5, 5)));
+  expect(path().getBounds().width).toBe(10);
+  x.set(30);
+  expect(path().getBounds().width).toBe(30);
 });
 
 test("a canvas of a finished recording refuses to draw", () => {

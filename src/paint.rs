@@ -1,9 +1,10 @@
 use nsh_core::prelude::*;
-use skia_safe::Paint;
+use skia_safe::{BlendMode, Blender, Data, Paint, RuntimeEffect, runtime_effect::ChildPtr};
 
 use crate::{
     args::{ColorArg, enums},
     objects::{SkColorFilter, SkImageFilter, SkMaskFilter, SkPathEffect, SkShader, inner},
+    path::done,
 };
 
 #[class]
@@ -13,6 +14,21 @@ pub(crate) fn new_paint() -> Paint {
     let mut paint = Paint::default();
     paint.set_anti_alias(true);
     paint
+}
+
+const PLUS_DARKER: &str = "vec4 main(vec4 src, vec4 dst) {
+    float outAlpha = min(1.0, src.a + dst.a);
+    vec3 c = max(vec3(0.0), outAlpha - ((dst.a - dst.rgb) + (src.a - src.rgb)));
+    return vec4(c, outAlpha);
+}";
+
+/// react-native-skia's `plusDarker`, which is none of Skia's blend modes.
+pub(crate) fn set_plus_darker(paint: &mut Paint) {
+    fn made() -> Option<Blender> {
+        RuntimeEffect::make_for_blender(PLUS_DARKER, None).ok()?.make_blender(Data::new_empty(), None::<&[ChildPtr]>)
+    }
+    thread_local!(static BLENDER: Option<Blender> = made());
+    paint.set_blender(BLENDER.with(Clone::clone));
 }
 
 #[class]
@@ -64,7 +80,11 @@ impl SkPaint {
         self.0.set_dither(on);
     }
     pub fn set_blend_mode(&mut self, mode: i32) -> Result<(), String> {
-        self.0.set_blend_mode(enums::blend(mode)?);
+        match mode {
+            1001 => set_plus_darker(&mut self.0),
+            1002 => done(self.0.set_blend_mode(BlendMode::Plus)),
+            _ => done(self.0.set_blend_mode(enums::blend(mode)?)),
+        }
         Ok(())
     }
     pub fn set_style(&mut self, style: i32) -> Result<(), String> {

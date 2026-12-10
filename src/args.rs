@@ -2,7 +2,7 @@ use nsh_core::{
     element::{JsHost, JsIn, JsKind, JsOwned, PropError, TsTypes},
     prelude::*,
 };
-use skia_safe::{Color4f, Matrix, Point, RRect, RSXform, Rect, Vector};
+use skia_safe::{Color4f, Matrix, Point, Point3, RRect, RSXform, Rect, Vector};
 
 use crate::{
     objects::{SkMatrix, get},
@@ -138,6 +138,20 @@ input! { MatrixArg(Matrix), "SkMatrix | readonly number[] | Float32Array", matri
 input! { Floats(Vec<f32>), "readonly number[] | Float32Array", |v| {
     floats(v)?.ok_or_else(|| v.expected("numbers"))
 } }
+input! { Cmds(Vec<Vec<f32>>), "readonly (readonly number[])[]", |v| {
+    list(v, |v| floats(v)?.ok_or_else(|| v.expected("numbers")))
+} }
+input! { Pt3(Point3), "{ readonly x: number; readonly y: number; readonly z: number }", |v| {
+    Ok(Point3::new(num(v, "x")?, num(v, "y")?, num(v, "z")?))
+} }
+input! { StyleArg([Option<i32>; 3]), "{ readonly weight?: number; readonly width?: number; readonly slant?: number }", |v| {
+    let int = |key| -> Result<Option<i32>, PropError> { Ok(v.field(key)?.get().as_number().map(|n| n as i32)) };
+    Ok([int("weight")?, int("width")?, int("slant")?])
+} }
+input! { InfoArg([i32; 4]), "{ readonly width: number; readonly height: number; readonly colorType: number; readonly alphaType: number }", |v| {
+    let int = |key| num(v, key).map(|n| n as i32);
+    Ok([int("width")?, int("height")?, int("colorType")?, int("alphaType")?])
+} }
 input! { Bytes(Vec<u8>), "ArrayBuffer | ArrayBufferView", |v| {
     v.as_buffer().ok_or_else(|| v.expected("an ArrayBuffer or a typed array"))
 } }
@@ -170,8 +184,9 @@ impl From<Rect> for RectOut {
 
 pub(crate) mod enums {
     use skia_safe::{
-        BlendMode, BlurStyle, ClipOp, ColorChannel, EncodedImageFormat, FilterMode, MipmapMode, PathFillType, PathOp,
-        SamplingOptions, TileMode, canvas::PointMode, paint, path_1d_path_effect, vertices::VertexMode,
+        AlphaType, BlendMode, BlurStyle, ClipOp, ColorChannel, EncodedImageFormat, FilterMode, MipmapMode,
+        PathFillType, PathOp, SamplingOptions, TileMode, canvas::PointMode, paint, path_1d_path_effect,
+        vertices::VertexMode,
     };
 
     macro_rules! by_number {
@@ -209,11 +224,20 @@ pub(crate) mod enums {
         }
     }
 
-    pub(crate) fn format(n: Option<i32>) -> EncodedImageFormat {
+    pub(crate) fn format(n: Option<i32>) -> Option<EncodedImageFormat> {
         match n {
-            Some(3) => EncodedImageFormat::JPEG,
-            Some(6) => EncodedImageFormat::WEBP,
-            _ => EncodedImageFormat::PNG,
+            Some(3) => Some(EncodedImageFormat::JPEG),
+            None | Some(4) => Some(EncodedImageFormat::PNG),
+            Some(6) => Some(EncodedImageFormat::WEBP),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn alpha(n: i32) -> AlphaType {
+        match n {
+            1 => AlphaType::Opaque,
+            3 => AlphaType::Unpremul,
+            _ => AlphaType::Premul,
         }
     }
 

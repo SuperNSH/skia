@@ -1,7 +1,11 @@
 #[cfg(not(target_arch = "wasm32"))]
+mod animated;
+#[cfg(not(target_arch = "wasm32"))]
 mod args;
 #[cfg(not(target_arch = "wasm32"))]
 mod canvas;
+#[cfg(not(target_arch = "wasm32"))]
+mod errors;
 #[cfg(not(target_arch = "wasm32"))]
 mod objects;
 #[cfg(not(target_arch = "wasm32"))]
@@ -29,6 +33,7 @@ pub use view::macos::*;
 #[native_module("nsh-skia/native")]
 fn native(registry: &mut Registry) {
     registry
+        .class::<animated::SkAnimatedImage>()
         .class::<canvas::SkCanvas>()
         .class::<canvas::SkPictureRecorder>()
         .class::<canvas::SkSurface>()

@@ -1,4 +1,5 @@
 import {
+  SkAnimatedImage,
   SkColorFilter,
   SkContourMeasureIter,
   SkData,
@@ -25,8 +26,10 @@ import {
   SkTypefaceFontProvider,
   SkVertices,
 } from "nsh-skia/native";
+import { SkiaError, SkiaValidationError } from "./errors";
 import type {
   Color,
+  FontSlant,
   FontStyle,
   ImageInfo,
   InputRRect,
@@ -45,8 +48,19 @@ import { ColorType } from "./types";
 const colorPaint = () => (paint ??= new SkPaint());
 let paint: SkPaint | undefined;
 
+const decoded = (base64: string): string => {
+  try {
+    return atob(base64);
+  } catch {
+    throw new SkiaValidationError("fromBase64: invalid base64 string");
+  }
+};
+
+type Fonts = SkFontMgr | SkTypefaceFontProvider;
+type Assets = Readonly<Record<string, SkData | null>>;
+
 const bytesOf = (base64: string): Uint8Array => {
-  const text = atob(base64);
+  const text = decoded(base64);
   const out = new Uint8Array(text.length);
   for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i);
   return out;
@@ -85,7 +99,7 @@ export const Skia = {
     Make: () => SkPath.make(),
     MakeFromSVGString: (svg: string) => SkPath.fromSvg(svg),
     MakeFromOp: (one: SkPath, two: SkPath, op: PathOp) => SkPath.fromOp(one, two, op),
-    MakeFromCmds: (cmds: readonly (readonly number[])[]) => SkPath.fromCmds(cmds.flat()),
+    MakeFromCmds: (cmds: readonly (readonly number[])[]) => SkPath.fromCmds(cmds),
     MakeFromText: (text: string, x: number, y: number, font: SkFont) => SkPath.fromText(text, x, y, font),
     Rect: (rect: SkRect, isCCW?: boolean) => SkPath.rect(rect, isCCW),
     Oval: (rect: SkRect, isCCW?: boolean, startIndex?: number) => SkPath.oval(rect, isCCW, startIndex),
@@ -152,28 +166,40 @@ export const Skia = {
     MakeCrop: SkImageFilter.makeCrop,
     MakeArithmetic: SkImageFilter.makeArithmetic,
     MakeRuntimeShader: SkImageFilter.makeRuntimeShader,
+    MakeImage: SkImageFilter.makeImage,
+    MakeMagnifier: SkImageFilter.makeMagnifier,
+    MakeMatrixConvolution: SkImageFilter.makeMatrixConvolution,
+    MakeMatrixTransform: SkImageFilter.makeMatrixTransform,
+    MakeMerge: SkImageFilter.makeMerge,
+    MakePicture: SkImageFilter.makePicture,
+    MakeTile: SkImageFilter.makeTile,
+    MakeDistantLitDiffuse: SkImageFilter.makeDistantLitDiffuse,
+    MakePointLitDiffuse: SkImageFilter.makePointLitDiffuse,
+    MakeSpotLitDiffuse: SkImageFilter.makeSpotLitDiffuse,
+    MakeDistantLitSpecular: SkImageFilter.makeDistantLitSpecular,
+    MakePointLitSpecular: SkImageFilter.makePointLitSpecular,
+    MakeSpotLitSpecular: SkImageFilter.makeSpotLitSpecular,
   },
   RuntimeEffect: {
-    Make: (sksl: string): SkRuntimeEffect | null => {
-      try {
-        return SkRuntimeEffect.make(sksl);
-      } catch (e) {
-        console.error(`SkSL: ${e instanceof Error ? e.message : String(e)}`);
-        return null;
-      }
-    },
+    Make: (sksl: string) => SkRuntimeEffect.make(sksl),
   },
   Data: {
     fromBytes: (bytes: Uint8Array) => SkData.fromBytes(bytes),
     fromBase64: (base64: string) => SkData.fromBytes(bytesOf(base64)),
     fromURI: async (uri: string) => {
-      const response = await fetch(uri);
-      if (!response.ok) throw new Error(`${uri}: ${response.status}`);
+      const response = await fetch(uri).catch((e: unknown) => {
+        throw new TypeError(`fromURI: could not load ${uri}: ${e instanceof Error ? e.message : String(e)}`);
+      });
+      if (response.status === 404 || response.status === 410) {
+        throw new SkiaError(`fromURI: no resource at ${uri}`, "NotFoundError");
+      }
+      if (!response.ok) throw new TypeError(`fromURI: could not load ${uri}: ${response.status}`);
       return SkData.fromBytes(new Uint8Array(await response.arrayBuffer()));
     },
   },
   Image: {
     MakeFromEncoded: (data: SkData) => SkImage.fromEncoded(data),
+    MakeFromEncodedAsync: (data: SkData) => SkImage.fromEncodedAsync(data),
     MakeRaster: (info: ImageInfo, data: SkData, bytesPerRow: number) =>
       SkImage.fromPixels(
         info.width,
@@ -184,8 +210,13 @@ export const Skia = {
         bytesPerRow,
       ),
   },
+  AnimatedImage: {
+    MakeFromEncoded: (data: SkData) => SkAnimatedImage.fromEncoded(data),
+    MakeFromEncodedAsync: (data: SkData) => SkAnimatedImage.fromEncodedAsync(data),
+  },
   SVG: {
-    MakeFromString: (svg: string) => SkSvg.fromText(svg),
+    MakeFromString: (svg: string, fontMgr?: Fonts | null, assets?: Assets) => SkSvg.fromText(svg, fontMgr, assets),
+    MakeFromData: (data: SkData, fontMgr?: Fonts | null, assets?: Assets) => SkSvg.fromData(data, fontMgr, assets),
   },
   Typeface: { MakeFromData: (data: SkData) => SkTypeface.fromData(data) },
   FontMgr: { System: () => SkFontMgr.system() },
@@ -201,23 +232,40 @@ export const Skia = {
     MakeFromRSXformGlyphs: (glyphs: readonly number[], transforms: readonly SkRSXform[], font: SkFont) =>
       SkTextBlob.fromRsXformGlyphs(glyphs, transforms, font),
   },
-  Picture: { Make: (bytes: Uint8Array | ArrayBuffer) => SkPicture.fromBytes(bytes) },
+  Picture: {
+    Make: (data: SkData | Uint8Array | ArrayBuffer) =>
+      SkPicture.fromBytes(data instanceof SkData ? data.bytes() : data),
+    MakeEmpty: () => SkPicture.makeEmpty(),
+  },
   Surface: {
     MakeRaster: (width: number, height: number) => SkSurface.make(width, height),
     MakeOffscreen: (width: number, height: number) => SkSurface.make(width, height),
   },
 };
 
+const slants = { normal: 0, italic: 1, oblique: 2 };
+
 export const matchFont = (
-  style: { fontFamily?: string; fontSize?: number; fontStyle?: "normal" | "italic" | "oblique"; fontWeight?: string } = {},
+  style: {
+    fontFamily?: string;
+    fontSize?: number;
+    fontStyle?: "normal" | "italic" | "oblique" | FontSlant;
+    fontWeight?: string | number;
+  } = {},
+  fontMgr: Fonts = SkFontMgr.system(),
 ): SkFont => {
-  const slant = { normal: 0, italic: 1, oblique: 2 }[style.fontStyle ?? "normal"];
-  const weight = { normal: 400, bold: 700 }[style.fontWeight ?? "normal"] ?? (Number(style.fontWeight) || 400);
+  const { fontStyle = "normal", fontWeight = "normal" } = style;
+  const slant = typeof fontStyle === "number" ? fontStyle : slants[fontStyle];
+  const weight = fontWeight === "bold" ? 700 : Number(fontWeight) || 400;
   const face = style.fontFamily
-    ? SkFontMgr.system().matchFamilyStyleNumbers(style.fontFamily, weight, 5, slant)
+    ? fontMgr.matchFamilyStyle(style.fontFamily, { weight, width: 5, slant })
     : SkTypeface.system(weight, 5, slant);
   return new SkFont(face, style.fontSize ?? 14);
 };
+
+export const listFontFamilies = (fontMgr: Fonts = SkFontMgr.system()): string[] => [
+  ...new Set(Array.from({ length: fontMgr.countFamilies() }, (_, i) => fontMgr.getFamilyName(i))),
+];
 
 export const matchTypeface = (family: string, style: FontStyle = {}): SkTypeface | null =>
   SkFontMgr.system().matchFamilyStyleNumbers(family, style.weight, style.width, style.slant);

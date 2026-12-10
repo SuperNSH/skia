@@ -1,6 +1,9 @@
 use std::{cell::RefCell, rc::Rc};
 
-use nsh_core::prelude::*;
+use nsh_core::{
+    element::{JsError, Later},
+    prelude::*,
+};
 use skia_safe::{
     AlphaType, Canvas, ColorType, CubicResampler, ImageInfo, Paint, Picture, PictureRecorder, Rect, Surface,
     canvas::{SaveLayerFlags, SaveLayerRec, SrcRectConstraint},
@@ -8,8 +11,12 @@ use skia_safe::{
 };
 
 use crate::{
-    args::{ColorArg, Colors, Floats, MatrixArg, Points, RRectArg, RectArg, Rects, Transforms, enums},
-    objects::{SkFont, SkImage, SkImageFilter, SkMatrix, SkPicture, SkSvg, SkTextBlob, SkVertices, inner, read_pixels},
+    args::{ColorArg, Colors, Floats, InfoArg, MatrixArg, Points, RRectArg, RectArg, Rects, Transforms, enums},
+    errors,
+    objects::{
+        SkFont, SkImage, SkImageFilter, SkMatrix, SkPicture, SkSvg, SkTextBlob, SkVertices, inner, pixels_later,
+        read_pixels,
+    },
     paint::SkPaint,
     path::{SkPath, bad},
     value::{Value, sampling_of},
@@ -351,6 +358,12 @@ impl SkCanvas {
             c.clip_path(&path.0, op, anti_alias);
         })
     }
+    pub fn read_pixels(&self, src_x: i32, src_y: i32, image_info: InfoArg) -> Result<Later<Vec<u8>>, JsError> {
+        match &mut *self.0.borrow_mut() {
+            Target::Surface(s) => Ok(pixels_later(s.image_snapshot(), (src_x, src_y), image_info)),
+            _ => Err(errors::validation("readPixels: this canvas has no pixels to read (it records a picture)")),
+        }
+    }
 }
 
 pub(crate) fn default_blend(colors: bool) -> skia_safe::BlendMode {
@@ -405,25 +418,47 @@ pub(crate) fn raster(width: i32, height: i32) -> Result<Surface, String> {
 
 #[class]
 impl SkSurface {
-    pub fn make(width: i32, height: i32) -> Option<Instance<SkSurface>> {
-        let surface = raster(width, height).ok()?;
-        Some(Instance::new(SkSurface { target: Rc::new(RefCell::new(Target::Surface(surface))), width, height }))
+    pub fn make(width: i32, height: i32) -> Result<SkSurface, JsError> {
+        if width < 1 || height < 1 {
+            return Err(errors::validation(format!("Surface: the size must be at least 1x1, got {width}x{height}")));
+        }
+        let surface = raster(width, height)
+            .map_err(|_| errors::out_of_memory(format!("Surface: no memory for a {width}x{height} surface")))?;
+        Ok(SkSurface { target: Rc::new(RefCell::new(Target::Surface(surface))), width, height })
     }
     pub fn get_canvas(&self) -> SkCanvas {
         SkCanvas(self.target.clone())
     }
-    pub fn make_image_snapshot(&self, bounds: Option<RectArg>) -> Result<SkImage, String> {
-        let Target::Surface(s) = &mut *self.target.borrow_mut() else { return Err("no surface".into()) };
-        match bounds {
-            None => Ok(s.image_snapshot().into()),
-            Some(b) => s.image_snapshot_with_bounds(b.0.round()).map(Into::into).ok_or_else(bad("snapshot")),
-        }
+    pub fn make_image_snapshot(
+        &self,
+        bounds: Option<RectArg>,
+        output_image: Option<Instance<SkImage>>,
+    ) -> Result<Instance<SkImage>, JsError> {
+        let Target::Surface(s) = &mut *self.target.borrow_mut() else { return Err(errors::internal("no surface")) };
+        let image = match bounds {
+            None => s.image_snapshot(),
+            Some(b) if !b.0.intersects(Rect::from_iwh(self.width, self.height)) => {
+                return Err(errors::validation("makeImageSnapshot: the bounds lie outside of the surface"));
+            }
+            Some(b) => s
+                .image_snapshot_with_bounds(b.0.round())
+                .ok_or_else(|| errors::out_of_memory("makeImageSnapshot: no memory for the snapshot"))?,
+        };
+        let Some(output) = output_image else { return Ok(Instance::new(image.into())) };
+        output.with_mut(|o| o.0 = image);
+        Ok(output)
+    }
+    pub fn as_image(&self) -> Result<Instance<SkImage>, JsError> {
+        self.make_image_snapshot(None, None)
     }
     pub fn pixels(&self) -> Result<Vec<u8>, String> {
         let Target::Surface(s) = &mut *self.target.borrow_mut() else { return Err("no surface".into()) };
         read_pixels(&s.image_snapshot())
     }
     pub fn flush(&self) {}
+    pub fn flush_async(&self) -> Later<()> {
+        Later::new(async { Ok::<_, JsError>(()) })
+    }
     pub fn width(&self) -> i32 {
         self.width
     }

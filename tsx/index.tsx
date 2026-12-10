@@ -1,9 +1,12 @@
+export * from "./animation";
 export * from "./Canvas";
 export * from "./components";
+export * from "./errors";
 export * from "./hooks";
-export { createPicture, matchFont, matchTypeface, Skia, Sksl } from "./Skia";
+export { createPicture, listFontFamilies, matchFont, matchTypeface, Skia, Sksl } from "./Skia";
 export * from "./types";
 export {
+  SkAnimatedImage,
   SkCanvas,
   SkColorFilter,
   SkContourMeasure,

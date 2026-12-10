@@ -15,7 +15,7 @@ use crate::{
     args::enums,
     canvas::{SkCanvas, atlas_on, default_blend, four_colors, raster, record, svg_on},
     objects::{SkImage, SkPicture, SkRuntimeEffect, get, noise, set_uniform, vertices, with_gradient},
-    paint::new_paint,
+    paint::{new_paint, set_plus_darker},
     path::{Stroke, done, stroked, trimmed},
     value::{Value, sampling_of},
 };
@@ -203,6 +203,9 @@ impl Node {
         make(at as i32).map(Some)
     }
     fn blend(&self, name: &str) -> Res<Option<BlendMode>> {
+        if self.text(name) == Some("plusLighter") {
+            return Ok(Some(BlendMode::Plus));
+        }
         self.one_of(name, BLENDS, enums::blend)
     }
     fn tile(&self, name: &str, default: skia_safe::TileMode) -> Res<skia_safe::TileMode> {
@@ -485,7 +488,10 @@ fn push_path_effects<'a>(nodes: impl Iterator<Item = &'a NodeRc>, stack: &mut Ve
                     node.floats("intervals")?.ok_or_else(|| node.missing("intervals", "a list of numbers"))?;
                 dash_path_effect::new(&intervals, node.num_or("phase", 0.))
             }
-            Kind::CornerPathEffect => PathEffect::corner_path(node.need("r")?),
+            Kind::CornerPathEffect => match node.need("r")? {
+                r if r <= 0. => continue,
+                r => PathEffect::corner_path(r),
+            },
             Kind::Line2DPathEffect => PathEffect::line_2d(node.need("width")?, &matrix()?),
             Kind::Path2DPathEffect => Some(path_2d_path_effect::new(&matrix()?, &node.path()?)),
             Kind::Path1DPathEffect => {
@@ -685,7 +691,7 @@ fn push_image_filters<'a>(
                     node.one_of(name, CHANNELS, enums::channel)?.ok_or_else(|| node.missing(name, "r, g, b or a"))
                 };
                 let channels = (channel("channelX")?, channel("channelY")?);
-                let map = shader_stack.pop().ok_or("<DisplacementMap> needs a shader as a child")?;
+                let Some(map) = shader_stack.pop() else { continue };
                 let map = image_filters::shader(map, None);
                 image_filters::displacement_map(channels, node.need("scale")?, map, None, None)
             }
@@ -767,7 +773,9 @@ fn set_paint(level: &mut Level, node: &Node, standalone: bool) -> Res<()> {
             paint.set_alpha_f((color.a * level.opacity).clamp(0., 1.));
         }
     }
-    if let Some(mode) = node.blend("blendMode")? {
+    if node.text("blendMode") == Some("plusDarker") {
+        set_plus_darker(paint);
+    } else if let Some(mode) = node.blend("blendMode")? {
         paint.set_blend_mode(mode);
     }
     if let Some(width) = node.num("strokeWidth") {

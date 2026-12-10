@@ -76,7 +76,7 @@ export enum PlaceholderAlignment { Baseline, AboveBaseline, BelowBaseline, Top, 
 export enum BlendMode {
   Clear, Src, Dst, SrcOver, DstOver, SrcIn, DstIn, SrcOut, DstOut, SrcATop, DstATop, Xor, Plus, Modulate, Screen,
   Overlay, Darken, Lighten, ColorDodge, ColorBurn, HardLight, SoftLight, Difference, Exclusion, Multiply, Hue,
-  Saturation, Color, Luminosity,
+  Saturation, Color, Luminosity, PlusDarker = 1001, PlusLighter = 1002,
 }
 
 export type SkEnum<T> = Uncapitalize<keyof T extends string ? keyof T : never>;
@@ -138,6 +138,7 @@ export interface SkTextStyle {
   fontFeatures?: { name: string; value: number }[];
   fontSize?: number;
   fontStyle?: FontStyle;
+  fontVariations?: { axis: string; value: number }[];
   foregroundColor?: Color;
   heightMultiplier?: number;
   halfLeading?: boolean;
