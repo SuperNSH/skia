@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.1] - 2026-12-10
+
+- First release on crates.io, with `nsh-skia-bindings` and `nsh-skia-safe` 0.157.1: rust-skia 0.157.0 with this repository's change, and with rust-skia's commit and release pinned in the build script, so the crate downloads rust-skia 0.157.0's prebuilt binaries wherever it is packaged.
+- 0.1.0 was tagged but is not on crates.io: crates.io refused `nsh-skia-safe` for the `.cargo_vcs_info.json` it still carried from rust-skia's package. `nsh-skia-bindings` 0.157.0 went out before that and looks for its binaries under this repository's commit, so it builds Skia from source; use 0.157.1.
+- CI run [48496376528](https://github.com/SuperNSH/skia/actions/runs/48496376528) passed every Linux, Windows, Android and web job, including packaging both vendored crates.
+
 ## [0.1.0] - 2026-12-10
 
 - The imperative `Skia` API and the declarative components of react-native-skia, on skia-safe 0.157.
