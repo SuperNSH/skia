@@ -40,14 +40,15 @@ vendored_version() {
   cargo metadata --no-deps --format-version 1 --manifest-path "$1/Cargo.toml" | jq -er --arg c "$2" '.packages[] | select(.name == $c) | .version'
 }
 
-# nsh-skia-safe and nsh-skia can only be packaged once the crates they depend on are on crates.io, so each crate is
-# packaged (and built from its package) when they are; publish builds the others from their packages.
+# nsh-skia-safe and nsh-skia can only be packaged once the crates they depend on are on crates.io. The vendored crates
+# are packaged without the build from the package: skia-bindings' build script writes Skia's source next to itself,
+# which cargo refuses in a verify build, so rust-skia publishes them the same way. CI's builds compile them from vendor/.
 verify() {
   local entry name dir ready=true
   for entry in "${VENDORED[@]}"; do
     read -r name dir <<< "$entry"
     if $ready; then
-      cargo package --allow-dirty --manifest-path "$dir/Cargo.toml"
+      cargo package --no-verify --allow-dirty --manifest-path "$dir/Cargo.toml"
     else
       echo "$name: its dependencies are not on crates.io yet; publish builds it from its package"
     fi
@@ -98,7 +99,7 @@ publish() {
       echo "$name $v is on crates.io already"
       continue
     fi
-    upload "$name" --manifest-path "$dir/Cargo.toml"
+    upload "$name" --no-verify --manifest-path "$dir/Cargo.toml"
     wait_for "$name" "$v"
     echo "published $name $v"
   done
