@@ -274,7 +274,7 @@ impl Node {
             family => family,
         }
     }
-    fn of(&self, family: Family) -> impl Iterator<Item = &NodeRc> {
+    fn of(&self, family: Family) -> impl Iterator<Item = &NodeRc> + Clone {
         self.children.iter().filter(move |c| c.borrow().family() == family)
     }
 }
@@ -853,17 +853,22 @@ struct Ctx<'a> {
 }
 
 impl Ctx<'_> {
-    fn children<'n>(&mut self, nodes: impl Iterator<Item = &'n NodeRc>, level: &Level) {
-        let mut nodes: Vec<(f32, &NodeRc)> = nodes.map(|n| (n.borrow().num_or("zIndex", 0.), n)).collect();
-        if nodes.iter().any(|(z, _)| *z != 0.0) {
-            nodes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    fn children<'n>(&mut self, nodes: impl Iterator<Item = &'n NodeRc> + Clone, level: &Level) {
+        let z = |n: &NodeRc| n.borrow().num_or("zIndex", 0.);
+        if nodes.clone().all(|n| z(n) == 0.0) {
+            nodes.for_each(|node| self.child(node, level));
+            return;
         }
-        for (_, node) in nodes {
-            let saves = self.canvas.save_count();
-            if let Err(e) = self.node(&node.borrow(), level) {
-                self.canvas.restore_to_count(saves);
-                self.errors.push(e);
-            }
+        let mut sorted: Vec<(f32, &NodeRc)> = nodes.map(|n| (z(n), n)).collect();
+        sorted.sort_by(|a, b| a.0.total_cmp(&b.0));
+        sorted.into_iter().for_each(|(_, node)| self.child(node, level));
+    }
+
+    fn child(&mut self, node: &NodeRc, level: &Level) {
+        let saves = self.canvas.save_count();
+        if let Err(e) = self.node(&node.borrow(), level) {
+            self.canvas.restore_to_count(saves);
+            self.errors.push(e);
         }
     }
 
