@@ -105,8 +105,8 @@ impl Gpu {
     }
 
     fn draw(&mut self, id: u32, layer: &CAMetalLayer, scale: f64) -> Option<()> {
-        let drawable = layer.nextDrawable()?;
         let picture = super::picture(id)?;
+        let drawable = layer.nextDrawable()?;
         let texture = drawable.texture();
         let size =
             (objc2_metal::MTLTexture::width(&*texture) as i32, objc2_metal::MTLTexture::height(&*texture) as i32);
@@ -198,6 +198,7 @@ impl CanvasView {
         let layer = CAMetalLayer::new();
         layer.setDevice(device());
         layer.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
+        // why: Ganesh copies the drawable for backdrop filters and dst-reading blends; framebufferOnly forbids it.
         layer.setFramebufferOnly(false);
         layer.setOpaque(false);
         // SAFETY: a constant of CoreGraphics.

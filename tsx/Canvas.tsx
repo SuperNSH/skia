@@ -59,14 +59,8 @@ export function Canvas(props: CanvasProps): JSX.Element {
     makeImageSnapshot: (rect) => {
       const { width, height } = untracked(size);
       const scale = untracked(pixelRatio);
-      const image = root.native.snapshot(width, height, scale);
-      if (!rect) return image;
-      const part = new SceneNode("Group");
-      const drawn = new SceneNode("Image");
-      drawn.set("image", image);
-      drawn.set("rect", { x: -rect.x, y: -rect.y, width, height });
-      part.setChildren([drawn]);
-      return part.native.snapshot(rect.width, rect.height, scale);
+      if (!rect) return root.native.snapshot(width, height, scale);
+      return root.native.snapshotRect(width, height, scale, rect.x, rect.y, rect.width, rect.height);
     },
     makePicture: () => {
       const { width, height } = untracked(size);

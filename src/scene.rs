@@ -159,6 +159,23 @@ impl SkNode {
         surface.canvas().scale((scale, scale)).draw_picture(&picture, None, None);
         Ok(surface.image_snapshot().into())
     }
+    pub fn snapshot_rect(
+        &self,
+        width: f32,
+        height: f32,
+        scale: f32,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+    ) -> Result<SkImage, String> {
+        let (picture, _) = picture_of(&self.0, width, height)?;
+        let mut surface = raster((w * scale).round().max(1.0) as i32, (h * scale).round().max(1.0) as i32)?;
+        let canvas = surface.canvas();
+        canvas.scale((scale, scale)).translate((-x, -y)).clip_rect(Rect::from_wh(width, height), None, None);
+        canvas.draw_picture(&picture, None, None);
+        Ok(surface.image_snapshot().into())
+    }
     pub fn present(&self, id: u32, width: f32, height: f32) -> Result<Vec<String>, String> {
         let (picture, errors) = picture_of(&self.0, width, height)?;
         crate::view::show(id, picture);
@@ -274,7 +291,7 @@ impl Node {
             family => family,
         }
     }
-    fn of(&self, family: Family) -> impl Iterator<Item = &NodeRc> {
+    fn of(&self, family: Family) -> impl Iterator<Item = &NodeRc> + Clone {
         self.children.iter().filter(move |c| c.borrow().family() == family)
     }
 }
@@ -853,17 +870,22 @@ struct Ctx<'a> {
 }
 
 impl Ctx<'_> {
-    fn children<'n>(&mut self, nodes: impl Iterator<Item = &'n NodeRc>, level: &Level) {
-        let mut nodes: Vec<(f32, &NodeRc)> = nodes.map(|n| (n.borrow().num_or("zIndex", 0.), n)).collect();
-        if nodes.iter().any(|(z, _)| *z != 0.0) {
-            nodes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    fn children<'n>(&mut self, nodes: impl Iterator<Item = &'n NodeRc> + Clone, level: &Level) {
+        let z = |n: &NodeRc| n.borrow().num_or("zIndex", 0.);
+        if nodes.clone().all(|n| z(n) == 0.0) {
+            nodes.for_each(|node| self.child(node, level));
+            return;
         }
-        for (_, node) in nodes {
-            let saves = self.canvas.save_count();
-            if let Err(e) = self.node(&node.borrow(), level) {
-                self.canvas.restore_to_count(saves);
-                self.errors.push(e);
-            }
+        let mut sorted: Vec<(f32, &NodeRc)> = nodes.map(|n| (z(n), n)).collect();
+        sorted.sort_by(|a, b| a.0.total_cmp(&b.0));
+        sorted.into_iter().for_each(|(_, node)| self.child(node, level));
+    }
+
+    fn child(&mut self, node: &NodeRc, level: &Level) {
+        let saves = self.canvas.save_count();
+        if let Err(e) = self.node(&node.borrow(), level) {
+            self.canvas.restore_to_count(saves);
+            self.errors.push(e);
         }
     }
 
@@ -1232,4 +1254,24 @@ fn text_on_path(text: &str, path: &skia_safe::Path, font: &skia_safe::Font, offs
         at += width / 2.;
     }
     TextBlob::from_rsxform(&ids[..transforms.len()], &transforms, font)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pixel(image: &SkImage, x: usize, y: usize) -> Vec<u8> {
+        let i = (y * image.0.width() as usize + x) * 4;
+        crate::objects::read_pixels(&image.0).unwrap()[i..i + 4].to_vec()
+    }
+
+    #[test]
+    fn a_rect_snapshot_is_the_canvas_moved_and_nothing_past_it() {
+        let root = SkNode::new("Group".into()).unwrap();
+        root.set_children(Nodes(vec![SkNode::new("Fill".into()).unwrap().0]));
+        let image = root.snapshot_rect(10., 10., 2., 5., 5., 10., 10.).unwrap();
+        assert_eq!((image.0.width(), image.0.height()), (20, 20));
+        assert_eq!(pixel(&image, 9, 9), [0, 0, 0, 255]);
+        assert_eq!(pixel(&image, 10, 10), [0, 0, 0, 0]);
+    }
 }
