@@ -1274,6 +1274,7 @@ impl SkSvg {
 pub struct SkRuntimeEffect {
     pub(crate) effect: RuntimeEffect,
     source: String,
+    integer_slots: Vec<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, JsObject)]
@@ -1301,29 +1302,21 @@ fn shape(ty: runtime_effect::uniform::Type) -> (i32, i32, bool) {
     }
 }
 
-pub(crate) fn uniform_data(effect: &RuntimeEffect, floats: &[f32]) -> Result<Data, String> {
-    let size = effect.uniform_size();
-    if floats.len() * 4 != size {
-        return Err(format!("the program's uniforms are {} numbers, not {}", size / 4, floats.len()));
-    }
-    let mut bytes = Vec::with_capacity(size);
-    let mut integer = vec![false; floats.len()];
+fn integer_slots(effect: &RuntimeEffect) -> Vec<bool> {
+    let mut integer = vec![false; effect.uniform_size() / 4];
     for u in effect.uniforms() {
         if shape(u.ty()).2 {
             integer[u.offset() / 4..(u.offset() + u.size_in_bytes()) / 4].fill(true);
         }
     }
-    for (f, int) in floats.iter().zip(integer) {
-        bytes.extend(if int { (*f as i32).to_ne_bytes() } else { f.to_ne_bytes() });
-    }
-    Ok(Data::new_copy(&bytes))
+    integer
 }
 
 #[class]
 impl SkRuntimeEffect {
     pub fn make(sksl: String) -> Result<SkRuntimeEffect, JsError> {
         let effect = RuntimeEffect::make_for_shader(&sksl, None).map_err(|text| errors::compilation(&text))?;
-        Ok(SkRuntimeEffect { effect, source: sksl })
+        Ok(SkRuntimeEffect { integer_slots: integer_slots(&effect), effect, source: sksl })
     }
     pub fn make_shader(&self, uniforms: Floats, local_matrix: Option<MatrixArg>) -> Result<SkShader, String> {
         self.shader(&uniforms.0, &[], local_matrix.map(|m| m.0).as_ref()).map(Into::into)
@@ -1368,8 +1361,23 @@ impl SkRuntimeEffect {
             return Err(format!("the program takes {wanted} child shaders, not {}", children.len()));
         }
         let children: Vec<_> = children.iter().cloned().map(runtime_effect::ChildPtr::Shader).collect();
-        let data = uniform_data(&self.effect, uniforms)?;
+        let data = self.uniform_data(uniforms)?;
         self.effect.make_shader(data, &children, matrix).ok_or_else(bad("shader"))
+    }
+
+    fn uniform_data(&self, floats: &[f32]) -> Result<Data, String> {
+        if floats.len() != self.integer_slots.len() {
+            return Err(format!(
+                "the program's uniforms are {} numbers, not {}",
+                self.integer_slots.len(),
+                floats.len()
+            ));
+        }
+        let mut bytes = Vec::with_capacity(floats.len() * 4);
+        for (f, int) in floats.iter().zip(&self.integer_slots) {
+            bytes.extend(if *int { (*f as i32).to_ne_bytes() } else { f.to_ne_bytes() });
+        }
+        Ok(Data::new_copy(&bytes))
     }
 }
 
