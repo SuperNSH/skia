@@ -10,6 +10,7 @@ use crate::{
     paint::SkPaint,
     paragraph::SkParagraph,
     prop::PropKey,
+    skottie::SkSkottie,
 };
 
 pub(crate) fn floats(value: JsIn<'_>) -> Result<Option<Vec<f32>>, PropError> {
@@ -75,6 +76,7 @@ pub(crate) enum Value {
     ImageFilter(Instance<SkImageFilter>),
     Matrix(Instance<SkMatrix>),
     Paragraph(Instance<SkParagraph>),
+    Skottie(Instance<SkSkottie>),
 }
 
 impl PartialEq for Value {
@@ -153,6 +155,8 @@ fn instance(v: JsIn<'_>, def: &ClassDef) -> Option<Value> {
         Value::Blob(take(v)?)
     } else if is(SkSvg::DEF) {
         Value::SvgDom(take(v)?)
+    } else if is(SkSkottie::DEF) {
+        Value::Skottie(take(v)?)
     } else {
         return None;
     })

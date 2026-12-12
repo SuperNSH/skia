@@ -50,7 +50,7 @@ macro_rules! kinds {
 kinds! {
     Drawing {
         Group Layer Circle Fill Image Points Path Rect RRect Oval Line Patch Vertices DiffRect Text TextPath TextBlob
-        Glyphs Picture ImageSVG Atlas Paragraph Box BoxShadow BackdropFilter
+        Glyphs Picture ImageSVG Atlas Paragraph Box BoxShadow BackdropFilter Skottie
     }
     Paints { Paint }
     Shaders {
@@ -1078,6 +1078,11 @@ impl Ctx<'_> {
                 };
                 p.with(|p| done(canvas.draw_picture(&p.0, None, None)));
             }
+            Kind::Skottie => {
+                let Some(Value::Skottie(animation)) = node.get(P::Animation) else { return Ok(()) };
+                let frame = node.need(P::Frame)?;
+                animation.with(|a| a.draw(canvas, frame.into()));
+            }
             Kind::Paragraph => {
                 let Some(Value::Paragraph(p)) = node.get(P::Paragraph) else { return Ok(()) };
                 let at = (node.num_or(P::X, 0.), node.num_or(P::Y, 0.));
@@ -1322,6 +1327,28 @@ mod tests {
         root.draw_on(Instance::new(surface.get_canvas()), 2., 2.).unwrap();
         assert_eq!(surface.pixels().unwrap(), [255, 0, 0, 255].repeat(4));
         interop::release();
+    }
+
+    #[cfg(all(feature = "skottie", target_os = "linux"))]
+    #[test]
+    fn a_skottie_node_draws_its_animation_with_the_image_assets_given() {
+        use crate::{objects::Assets, skottie::SkSkottie};
+        const LOTTIE: &str = r#"{"v":"5.7.0","fr":30,"ip":0,"op":30,"w":2,"h":2,
+            "assets":[{"id":"red","w":2,"h":2,"u":"","p":"red.png","e":0}],
+            "layers":[{"ty":2,"refId":"red","ind":1,"ip":0,"op":30,"st":0,"ks":{"o":{"a":0,"k":100},
+            "r":{"a":0,"k":0},"p":{"a":0,"k":[0,0,0]},"a":{"a":0,"k":[0,0,0]},"s":{"a":0,"k":[100,100,100]}}}]}"#;
+        let mut red = raster(2, 2).unwrap();
+        red.canvas().clear(skia_safe::Color::RED);
+        let png = red.image_snapshot().encode_to_data(skia_safe::EncodedImageFormat::PNG).unwrap();
+        let assets = Assets([("red.png".to_string(), png)].into());
+        let animation = SkSkottie::make(LOTTIE.into(), Some(assets)).unwrap();
+        let node = SkNode::new("Skottie".into()).unwrap();
+        node.set("animation".into(), Value::Skottie(Instance::new(animation))).unwrap();
+        node.set("frame".into(), Value::Number(0.)).unwrap();
+        let root = SkNode::new("Group".into()).unwrap();
+        root.set_children(Nodes(vec![node.0.clone()]));
+        let image = root.snapshot(2., 2., 1.).unwrap();
+        assert_eq!(crate::objects::read_pixels(&image.0).unwrap(), [255, 0, 0, 255].repeat(4));
     }
 
     #[test]

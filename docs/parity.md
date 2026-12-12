@@ -4,7 +4,7 @@ Against [react-native-skia v3.14.0, `f2d621a1`](https://github.com/wcandillon/re
 
 ## Components
 
-All of them, except `<Skottie>`. Differences:
+All of them. `<Skottie>` draws only where `Skia.Skottie.Make` works (below). Differences:
 
 | | |
 |---|---|

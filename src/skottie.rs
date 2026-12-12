@@ -1,6 +1,6 @@
 use nsh_core::{element::JsError, prelude::*};
 
-use crate::{args::RectArg, canvas::SkCanvas, errors};
+use crate::{args::RectArg, canvas::SkCanvas, errors, objects::Assets};
 
 #[cfg(all(feature = "skottie", target_os = "linux"))]
 use skia_safe::skottie::Animation;
@@ -8,11 +8,20 @@ use skia_safe::skottie::Animation;
 #[cfg(not(all(feature = "skottie", target_os = "linux")))]
 pub enum Animation {}
 
+#[cfg(all(feature = "skottie", target_os = "linux"))]
+fn animation(json: &str, assets: Option<Assets>) -> Option<Animation> {
+    let fonts = crate::objects::font_mgr();
+    let resources = crate::objects::Resources { assets: assets.unwrap_or_default(), fonts: fonts.clone() };
+    skia_safe::skottie::Builder::new().set_font_manager(fonts).set_resource_provider(resources).make(json)
+}
+
+#[cfg(not(all(feature = "skottie", target_os = "linux")))]
+fn animation(_: &str, _: Option<Assets>) -> Option<Animation> {
+    None
+}
+
 #[cfg(not(all(feature = "skottie", target_os = "linux")))]
 impl Animation {
-    fn from_str(_: &str) -> Option<Self> {
-        None
-    }
     fn duration(&self) -> f32 {
         match *self {}
     }
@@ -38,6 +47,13 @@ const SUPPORTED: bool = cfg!(all(feature = "skottie", target_os = "linux"));
 #[class]
 pub struct SkSkottie(Animation);
 
+impl SkSkottie {
+    pub(crate) fn draw(&self, canvas: &skia_safe::Canvas, frame: f64) {
+        self.0.seek_frame(frame);
+        self.0.render(canvas, None);
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct SizeOut {
     pub width: f32,
@@ -46,13 +62,13 @@ pub struct SizeOut {
 
 #[class]
 impl SkSkottie {
-    pub fn make(json: String) -> Result<SkSkottie, JsError> {
+    pub fn make(json: String, assets: Option<Assets>) -> Result<SkSkottie, JsError> {
         if !SUPPORTED {
             return Err(errors::internal(
                 "Skottie.Make: this build has no Skottie (rust-skia publishes it for Linux, with the `skottie` feature)",
             ));
         }
-        Animation::from_str(&json)
+        animation(&json, assets)
             .map(SkSkottie)
             .ok_or_else(|| errors::validation("Skottie.Make: the JSON is not a Lottie animation Skottie can read"))
     }

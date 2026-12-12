@@ -1209,9 +1209,9 @@ impl SkVertices {
     }
 }
 
-/// An SVG's images by the names it has for them.
+/// An SVG's or a Lottie animation's images, by the names it has for them.
 #[derive(Debug, Clone, Default)]
-pub struct Assets(HashMap<String, Data>);
+pub struct Assets(pub(crate) HashMap<String, Data>);
 
 impl JsValue for Assets {
     fn ts_type(_types: &mut TsTypes) -> String {
@@ -1232,12 +1232,12 @@ impl JsValue for Assets {
     }
 }
 
-struct SvgResources {
-    assets: Assets,
-    fonts: FontMgr,
+pub(crate) struct Resources {
+    pub(crate) assets: Assets,
+    pub(crate) fonts: FontMgr,
 }
 
-impl ResourceProvider for SvgResources {
+impl ResourceProvider for Resources {
     fn load(&self, path: &str, name: &str) -> Option<Data> {
         if let Some(data) = self.assets.0.get(name) {
             return Some(data.clone());
@@ -1259,7 +1259,7 @@ impl ResourceProvider for SvgResources {
 
 fn svg_document(text: &[u8], fonts: Option<Fonts>, assets: Option<Assets>) -> Result<SkSvg, JsError> {
     let fonts = fonts.map_or_else(font_mgr, |f| f.0);
-    svg::Dom::from_bytes(text, SvgResources { assets: assets.unwrap_or_default(), fonts })
+    svg::Dom::from_bytes(text, Resources { assets: assets.unwrap_or_default(), fonts })
         .map(Into::into)
         .map_err(|_| errors::decode("svg", "SVG: the document is not an SVG Skia can read"))
 }

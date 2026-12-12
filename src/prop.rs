@@ -46,6 +46,7 @@ macro_rules! keys {
 
 keys! {
     Advance = "advance",
+    Animation = "animation",
     AntiAlias = "antiAlias",
     BlendMode = "blendMode",
     Blob = "blob",
@@ -71,6 +72,7 @@ keys! {
     Fit = "fit",
     Flags = "flags",
     Font = "font",
+    Frame = "frame",
     FreqX = "freqX",
     FreqY = "freqY",
     Glyphs = "glyphs",
