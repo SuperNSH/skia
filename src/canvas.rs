@@ -52,6 +52,12 @@ impl SkCanvas {
     }
 }
 
+impl SkCanvas {
+    pub(crate) fn is_gpu(&self) -> bool {
+        matches!(&*self.0.borrow(), Target::Surface { gpu: true, .. })
+    }
+}
+
 type P = Option<Instance<SkPaint>>;
 
 fn paint_of(p: &P) -> Option<Paint> {

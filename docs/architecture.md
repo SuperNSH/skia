@@ -26,7 +26,7 @@ nsh-webgpu's views are not used. Its Linux canvas reads every frame back through
 
 ## GPU objects
 
-`Skia.getNativeDevice()` makes a Ganesh context for the JS thread, on Metal on Apple's platforms and on a Vulkan device of its own elsewhere. The context then lives as long as the thread, since GPU surfaces and images may outlive the device object; dropping the last device object frees its caches. While a device object is alive, `Surface.MakeOffscreen` makes a render target and `makeTextureImage` uploads. Each view draws on its own thread with its own context, which cannot read another context's textures, so a GPU image is read back to memory when a scene, `readPixels` or `encode` takes it.
+`Skia.getNativeDevice()` makes a Ganesh context for the JS thread, on Metal on Apple's platforms and on a Vulkan device of its own elsewhere. The context then lives as long as the thread, since GPU surfaces and images may outlive the device object; dropping the last device object frees its caches. While a device object is alive, `Surface.MakeOffscreen` makes a render target and `makeTextureImage` uploads. Each view draws on its own thread with its own context, which cannot read another context's textures, so a GPU image is read back to memory when a view's scene, a snapshot, `readPixels` or `encode` takes it. `drawOn` a GPU surface of the same context draws it as it is.
 
 ## Platforms
 

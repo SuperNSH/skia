@@ -206,6 +206,10 @@ pub(crate) fn check_async_work_completion() {
     });
 }
 
+pub(crate) fn is_on_active_gpu(image: &Image) -> bool {
+    image.is_texture_backed() && with_context(|context| image.is_valid(Some(context.as_recorder()))).unwrap_or(false)
+}
+
 pub fn raster(image: &Image) -> Option<Image> {
     if !image.is_texture_backed() {
         return Some(image.clone());
