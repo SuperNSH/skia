@@ -1,4 +1,4 @@
-use std::{cell::RefCell, collections::HashMap};
+use std::collections::HashMap;
 
 use nsh_core::{
     element::{Arg, Class, JsError, JsHost, JsIn, JsOwned, Later, PropError, TsTypes},
@@ -1323,6 +1323,14 @@ fn integer_slots(effect: &RuntimeEffect) -> Vec<bool> {
     integer
 }
 
+// why: clippy flags this const initializer on Android's TLS anyway.
+#[allow(clippy::missing_const_for_thread_local)]
+mod scratch {
+    thread_local! {
+        pub(super) static SCRATCH: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+}
+
 #[class]
 impl SkRuntimeEffect {
     pub fn make(sksl: String) -> Result<SkRuntimeEffect, JsError> {
@@ -1391,8 +1399,7 @@ impl SkRuntimeEffect {
             let bytes = unsafe { std::slice::from_raw_parts(floats.as_ptr().cast::<u8>(), size_of_val(floats)) };
             return Ok(Data::new_copy(bytes));
         }
-        thread_local!(static SCRATCH: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) });
-        SCRATCH.with_borrow_mut(|bytes| {
+        scratch::SCRATCH.with_borrow_mut(|bytes| {
             bytes.clear();
             for (f, int) in floats.iter().zip(&self.integer_slots) {
                 bytes.extend(if *int { (*f as i32).to_ne_bytes() } else { f.to_ne_bytes() });
