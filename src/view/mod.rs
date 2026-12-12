@@ -37,6 +37,24 @@ pub(crate) struct Frame {
 
 static PICTURES: Mutex<Option<FxHashMap<u32, Frame>>> = Mutex::new(None);
 
+#[cfg(any(target_os = "linux", test))]
+pub(crate) struct Pending(Mutex<Option<rustc_hash::FxHashSet<u32>>>);
+
+#[cfg(any(target_os = "linux", test))]
+impl Pending {
+    pub(crate) const fn new() -> Self {
+        Self(Mutex::new(None))
+    }
+    pub(crate) fn mark(&self, id: u32) -> bool {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(id)
+    }
+    pub(crate) fn clear(&self, id: u32) {
+        if let Some(ids) = self.0.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            ids.remove(&id);
+        }
+    }
+}
+
 pub(crate) fn frame(id: u32) -> Option<Frame> {
     PICTURES.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.get(&id).cloned()
 }
@@ -141,6 +159,16 @@ mod tests {
 
     fn put(id: u32, picture: Picture) {
         PICTURES.lock().unwrap().get_or_insert_default().insert(id, Frame { picture, reads_target: false });
+    }
+
+    #[test]
+    fn a_canvas_is_pending_once_until_its_redraw_runs() {
+        let pending = Pending::new();
+        assert!(pending.mark(1));
+        assert!(!pending.mark(1));
+        assert!(pending.mark(2));
+        pending.clear(1);
+        assert!(pending.mark(1));
     }
 
     #[test]
