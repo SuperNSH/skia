@@ -83,7 +83,7 @@ impl CanvasView {
         };
         let center = NSNotificationCenter::defaultCenter();
         for (name, selector) in names {
-            // SAFETY: this view's methods, which take a notification; the center forgets a view that goes.
+            // SAFETY: this view's methods, which take a notification; CanvasComponent's drop removes the observer.
             unsafe { center.addObserver_selector_name_object(&view, selector, Some(name), None) };
         }
         view
@@ -137,7 +137,10 @@ impl NativeComponent for CanvasComponent {
 
 impl Drop for CanvasComponent {
     fn drop(&mut self) {
-        apple::forget(self.0.ivars().id.get());
+        // SAFETY: the view was added as an observer in CanvasView::new; UIKit may keep the view after this.
+        unsafe { NSNotificationCenter::defaultCenter().removeObserver(&self.0) };
+        let id = self.0.ivars().id.replace(0);
+        apple::forget(id);
     }
 }
 
