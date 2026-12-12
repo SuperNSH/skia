@@ -1852,6 +1852,7 @@ version = "0.2.0"
 dependencies = [
  "ash",
  "base64",
+ "libc",
  "log",
  "nsh-core",
  "nsh-platform-android",

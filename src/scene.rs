@@ -146,16 +146,33 @@ impl JsValue for Nodes {
     }
 }
 
-fn picture_of(root: &NodeRc, width: f32, height: f32, on_active_gpu: bool) -> Res<(Picture, Vec<String>)> {
-    let mut errors = Vec::new();
+struct Drawn {
+    picture: Picture,
+    errors: Vec<String>,
+    reads_target: bool,
+}
+
+fn picture_of(root: &NodeRc, width: f32, height: f32, on_active_gpu: bool) -> Res<Drawn> {
+    let (mut errors, mut reads_target) = (Vec::new(), false);
     let picture = record(Rect::from_wh(width, height), |canvas| {
-        let mut ctx = Ctx { canvas, declarations: Vec::new(), errors: &mut errors, share_gpu: on_active_gpu };
+        let mut ctx = Ctx {
+            canvas,
+            declarations: Vec::new(),
+            errors: &mut errors,
+            share_gpu: on_active_gpu,
+            reads_target: false,
+        };
         let base = Level { paint: new_paint(), opacity: 1.0 };
         ctx.children(root.borrow().children.iter(), &base);
+        reads_target = ctx.reads_target;
         Ok(())
     })?;
     root.borrow_mut().errors.clone_from(&errors);
-    Ok((picture, errors))
+    Ok(Drawn { picture, errors, reads_target })
+}
+
+fn reads_target(paint: &Paint) -> bool {
+    paint.as_blend_mode() != Some(BlendMode::SrcOver)
 }
 
 #[class]
@@ -210,11 +227,11 @@ impl SkNode {
         node.families = families;
     }
     pub fn picture(&self, width: f32, height: f32) -> Result<SkPicture, String> {
-        let (picture, errors) = picture_of(&self.0, width, height, false)?;
+        let Drawn { picture, errors, .. } = picture_of(&self.0, width, height, false)?;
         errors.into_iter().next().map_or(Ok(picture.into()), Err)
     }
     pub fn draw_on(&self, canvas: Instance<SkCanvas>, width: f32, height: f32) -> Result<(), String> {
-        let (picture, errors) = picture_of(&self.0, width, height, canvas.with(|c| c.is_gpu()))?;
+        let Drawn { picture, errors, .. } = picture_of(&self.0, width, height, canvas.with(|c| c.is_gpu()))?;
         canvas.with(|c| {
             c.draw(|c| {
                 c.draw_picture(&picture, None, None);
@@ -227,7 +244,7 @@ impl SkNode {
         self.0.borrow().errors.clone()
     }
     pub fn snapshot(&self, width: f32, height: f32, scale: f32) -> Result<SkImage, String> {
-        let (picture, _) = picture_of(&self.0, width, height, false)?;
+        let picture = picture_of(&self.0, width, height, false)?.picture;
         let mut surface = raster((width * scale).round().max(1.0) as i32, (height * scale).round().max(1.0) as i32)?;
         surface.canvas().scale((scale, scale)).draw_picture(&picture, None, None);
         Ok(surface.image_snapshot().into())
@@ -242,7 +259,7 @@ impl SkNode {
         w: f32,
         h: f32,
     ) -> Result<SkImage, String> {
-        let (picture, _) = picture_of(&self.0, width, height, false)?;
+        let picture = picture_of(&self.0, width, height, false)?.picture;
         let mut surface = raster((w * scale).round().max(1.0) as i32, (h * scale).round().max(1.0) as i32)?;
         let canvas = surface.canvas();
         canvas.scale((scale, scale)).translate((-x, -y)).clip_rect(Rect::from_wh(width, height), None, None);
@@ -250,9 +267,9 @@ impl SkNode {
         Ok(surface.image_snapshot().into())
     }
     pub fn present(&self, id: u32, width: f32, height: f32) -> Result<Vec<String>, String> {
-        let (picture, errors) = picture_of(&self.0, width, height, false)?;
-        crate::view::show(id, picture);
-        Ok(errors)
+        let drawn = picture_of(&self.0, width, height, false)?;
+        crate::view::show(id, drawn.picture, drawn.reads_target);
+        Ok(drawn.errors)
     }
 }
 
@@ -1017,6 +1034,7 @@ struct Ctx<'a> {
     declarations: Vec<Paint>,
     errors: &'a mut Vec<String>,
     share_gpu: bool,
+    reads_target: bool,
 }
 
 impl Ctx<'_> {
@@ -1064,6 +1082,7 @@ impl Ctx<'_> {
         let saves = self.canvas.save_count();
         if node.kind == Kind::Layer {
             let paint = self.declarations.pop();
+            self.reads_target |= paint.as_ref().is_some_and(reads_target);
             save_layer(self.canvas, paint.as_ref());
         }
         self.ctm(node)?;
@@ -1073,18 +1092,19 @@ impl Ctx<'_> {
         Ok(())
     }
 
-    fn backdrop(&self, effects: &mut Effects) {
+    fn backdrop(&mut self, effects: &mut Effects) {
         let filter = effects
             .image_filters
             .pop()
             .or_else(|| image_filters::color_filter(effects.color_filters.pop()?, None, None));
         if let Some(filter) = filter {
+            self.reads_target = true;
             self.canvas.save_layer(&SaveLayerRec::default().backdrop(&filter));
             self.canvas.restore();
         }
     }
 
-    fn ctm(&self, node: &Node) -> Res<()> {
+    fn ctm(&mut self, node: &Node) -> Res<()> {
         let matrix = node.matrix()?;
         let clip = node.get(P::Clip).filter(|c| !matches!(c, Value::Bool(_)));
         let layer = match node.get(P::Layer) {
@@ -1094,6 +1114,7 @@ impl Ctx<'_> {
         };
         match &layer {
             Some(paint) => {
+                self.reads_target |= paint.as_ref().is_some_and(reads_target);
                 save_layer(self.canvas, paint.as_ref());
             }
             None if matrix.is_some() || clip.is_some() => {
@@ -1123,6 +1144,9 @@ impl Ctx<'_> {
             return Ok(());
         }
         let declarations = std::mem::take(&mut self.declarations);
+        self.reads_target |= matches!(node.kind, Kind::Picture | Kind::Skottie | Kind::Paragraph | Kind::ImageSVG)
+            || reads_target(&level.paint)
+            || declarations.iter().any(reads_target);
         self.draw(node, &level.paint)?;
         declarations.iter().try_for_each(|paint| self.draw(node, paint))
     }
@@ -1604,6 +1628,35 @@ mod tests {
         assert_eq!(pixel(&root.snapshot(10., 10., 1.).unwrap(), 5, 5), [0, 0, 255, 255]);
         assert_eq!(rect.0.borrow().drawing.len(), 0);
         assert_eq!(root.0.borrow().drawing.len(), 1);
+    }
+
+    #[test]
+    fn a_scene_reads_its_target_only_for_a_backdrop_or_a_blend_that_needs_it() {
+        let reads = |extra: &dyn Fn(&SkNode) -> Vec<NodeRc>| {
+            let rect = SkNode::new("Rect".into()).unwrap();
+            for (key, n) in [("width", 10.), ("height", 10.)] {
+                rect.set(key.into(), Value::Number(n)).unwrap();
+            }
+            let root = SkNode::new("Group".into()).unwrap();
+            root.set_children(Nodes([vec![rect.0.clone()], extra(&rect)].concat()));
+            picture_of(&root.0, 10., 10., false).unwrap().reads_target
+        };
+        assert!(!reads(&|_| vec![]));
+        assert!(!reads(&|rect| {
+            rect.set("blendMode".into(), Value::Text("srcOver".into())).unwrap();
+            vec![]
+        }));
+        assert!(reads(&|rect| {
+            rect.set("blendMode".into(), Value::Text("multiply".into())).unwrap();
+            vec![]
+        }));
+        assert!(reads(&|_| {
+            let blur = SkNode::new("BlurImageFilter".into()).unwrap();
+            blur.set("blur".into(), Value::Number(2.)).unwrap();
+            let backdrop = SkNode::new("BackdropFilter".into()).unwrap();
+            backdrop.set_children(Nodes(vec![blur.0.clone()]));
+            vec![backdrop.0.clone()]
+        }));
     }
 
     #[test]

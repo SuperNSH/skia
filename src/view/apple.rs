@@ -51,6 +51,8 @@ pub(crate) fn prepare(layer: &CAMetalLayer) {
 }
 
 fn render_loop() {
+    // SAFETY: sets the QoS class of the calling thread only.
+    unsafe { libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_USER_INTERACTIVE, 0) };
     let mut gpu = None;
     loop {
         let (_, Some((id, Layer(layer, scale)))) = work().next() else { continue };
@@ -96,7 +98,10 @@ impl Gpu {
     }
 
     fn draw(&mut self, id: u32, layer: &CAMetalLayer, scale: f64) -> Option<()> {
-        let picture = super::picture(id)?;
+        let super::Frame { picture, reads_target } = super::frame(id)?;
+        if layer.framebufferOnly() == reads_target {
+            layer.setFramebufferOnly(!reads_target);
+        }
         let drawable = layer.nextDrawable()?;
         let texture = drawable.texture();
         let size =
@@ -123,5 +128,30 @@ impl Gpu {
         commands.commit();
         super::FRAMES.fetch_add(1, Ordering::Relaxed);
         Some(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_layer_is_framebuffer_only_unless_its_picture_reads_it() {
+        let layer = CAMetalLayer::new();
+        prepare(&layer);
+        layer.setDrawableSize(CGSize::new(4.0, 4.0));
+        let mut gpu = Gpu::new().expect("a Metal device");
+        let picture = crate::canvas::record(skia_safe::Rect::from_wh(4., 4.), |c| {
+            c.clear(skia_safe::Color::RED);
+            Ok(())
+        })
+        .unwrap();
+        let id = u32::MAX - 1;
+        for reads in [false, true, false] {
+            super::super::show(id, picture.clone(), reads);
+            assert_eq!(objc2::rc::autoreleasepool(|_| gpu.draw(id, &layer, 1.0)), Some(()));
+            assert_eq!(layer.framebufferOnly(), !reads);
+        }
+        forget(id);
     }
 }
