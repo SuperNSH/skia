@@ -1,12 +1,13 @@
-use std::{collections::HashMap, ffi::CStr, sync::atomic::Ordering};
+use std::{ffi::CStr, sync::atomic::Ordering};
 
 use ash::{
     khr,
     prelude::VkResult,
     vk::{self, Handle},
 };
+use rustc_hash::FxHashMap;
 use skia_safe::{
-    Color4f, ColorType,
+    Color4f, ColorType, Surface,
     gpu::{self, DirectContext, FlushInfo, SurfaceOrigin, SyncCpu, backend_render_targets, vk as sk},
     surfaces,
 };
@@ -39,18 +40,23 @@ struct Chain<W> {
     in_flight: [vk::Fence; 2],
     slot: usize,
     render_finished: Vec<vk::Semaphore>,
+    canvases: Vec<Option<Surface>>,
     format: (sk::Format, ColorType),
     usage: vk::ImageUsageFlags,
     extent: (u32, u32),
     wanted: (u32, u32),
 }
 
-struct Gpu<W> {
+struct State {
     context: DirectContext,
     surfaces: khr::surface::Instance,
     swapchains: khr::swapchain::Device,
-    chains: HashMap<u32, Chain<W>>,
     vk: Vk,
+}
+
+struct Gpu<W> {
+    state: State,
+    chains: FxHashMap<u32, Chain<W>>,
 }
 
 const FORMATS: [(vk::Format, sk::Format, ColorType); 2] = [
@@ -71,24 +77,41 @@ impl<W: Window> Gpu<W> {
         let context = vk.context()?;
         let surfaces = khr::surface::Instance::new(&vk.entry, &vk.instance);
         let swapchains = khr::swapchain::Device::new(&vk.instance, &vk.device);
-        Some(Self { context, surfaces, swapchains, chains: HashMap::new(), vk })
+        Some(Self { state: State { context, surfaces, swapchains, vk }, chains: FxHashMap::default() })
     }
 
     fn drop_chain(&mut self, id: u32) {
         let Some(chain) = self.chains.remove(&id) else { return };
         // SAFETY: the device is idle, so nothing uses the chain.
         unsafe {
-            let _ = self.vk.device.device_wait_idle();
-            self.destroy(chain);
+            let _ = self.state.vk.device.device_wait_idle();
+            self.state.destroy(chain);
         }
     }
 
+    fn draw(&mut self, id: u32, target: &Target<W>) -> VkResult<()> {
+        if self.chains.get(&id).is_some_and(|c| c.window != target.window) {
+            self.drop_chain(id);
+        }
+        let chain = match self.chains.entry(id) {
+            std::collections::hash_map::Entry::Occupied(found) => found.into_mut(),
+            std::collections::hash_map::Entry::Vacant(slot) => {
+                slot.insert(self.state.make_chain(target.window.clone(), target.size)?)
+            }
+        };
+        self.state.present(id, chain, target).map(|()| {
+            super::FRAMES.fetch_add(1, Ordering::Relaxed);
+        })
+    }
+}
+
+impl State {
     fn semaphore(&self) -> VkResult<vk::Semaphore> {
         // SAFETY: a plain semaphore of the live device.
         unsafe { self.vk.device.create_semaphore(&vk::SemaphoreCreateInfo::default(), None) }
     }
 
-    fn make_chain(&self, window: W, wanted: (u32, u32)) -> VkResult<Chain<W>> {
+    fn make_chain<W: Window>(&self, window: W, wanted: (u32, u32)) -> VkResult<Chain<W>> {
         let surface = window.surface(&self.vk.entry, &self.vk.instance)?;
         let signaled = vk::FenceCreateInfo::default().flags(vk::FenceCreateFlags::SIGNALED);
         let mut chain = Chain {
@@ -100,6 +123,7 @@ impl<W: Window> Gpu<W> {
             in_flight: [vk::Fence::null(); 2],
             slot: 0,
             render_finished: Vec::new(),
+            canvases: Vec::new(),
             format: (sk::Format::UNDEFINED, ColorType::Unknown),
             usage: vk::ImageUsageFlags::empty(),
             extent: (0, 0),
@@ -127,7 +151,7 @@ impl<W: Window> Gpu<W> {
         }
     }
 
-    fn resize(&self, chain: &mut Chain<W>) -> VkResult<()> {
+    fn resize<W>(&self, chain: &mut Chain<W>) -> VkResult<()> {
         let (physical, surface) = (self.vk.physical, chain.surface);
         // SAFETY: plain queries of a live surface.
         let (caps, offered) = unsafe {
@@ -183,9 +207,11 @@ impl<W: Window> Gpu<W> {
             .old_swapchain(chain.swapchain);
         // SAFETY: the info names the live surface and the swapchain it replaces.
         let swapchain = unsafe { self.swapchains.create_swapchain(&info, None)? };
-        // SAFETY: the device is idle, so nothing uses the old swapchain or its semaphores.
+        // why: fences cover queue submits, not presents, and a present still waiting on a semaphore needs it alive.
+        // SAFETY: the device is idle, so nothing uses the old swapchain, its semaphores or Skia's surfaces of it.
         unsafe {
             let _ = self.vk.device.device_wait_idle();
+            chain.canvases.clear();
             if chain.swapchain != vk::SwapchainKHR::null() {
                 self.swapchains.destroy_swapchain(chain.swapchain, None);
             }
@@ -194,6 +220,7 @@ impl<W: Window> Gpu<W> {
         chain.swapchain = swapchain;
         // SAFETY: the swapchain just made.
         chain.images = unsafe { self.swapchains.get_swapchain_images(swapchain)? };
+        chain.canvases = chain.images.iter().map(|_| None).collect();
         for _ in 0..chain.images.len() {
             let semaphore = self.semaphore()?;
             chain.render_finished.push(semaphore);
@@ -204,30 +231,14 @@ impl<W: Window> Gpu<W> {
         Ok(())
     }
 
-    fn acquire(&self, chain: &Chain<W>) -> VkResult<u32> {
+    fn acquire<W>(&self, chain: &Chain<W>) -> VkResult<u32> {
         let available = chain.image_available[chain.slot];
         // SAFETY: the live swapchain; the slot's last submission is done (`in_flight`), so its semaphore is free.
         unsafe { self.swapchains.acquire_next_image(chain.swapchain, u64::MAX, available, vk::Fence::null()) }
             .map(|(index, _)| index)
     }
 
-    fn draw(&mut self, id: u32, target: &Target<W>) -> VkResult<()> {
-        if self.chains.get(&id).is_some_and(|c| c.window != target.window) {
-            self.drop_chain(id);
-        }
-        if !self.chains.contains_key(&id) {
-            let chain = self.make_chain(target.window.clone(), target.size)?;
-            self.chains.insert(id, chain);
-        }
-        let mut chain = self.chains.remove(&id).ok_or(vk::Result::ERROR_SURFACE_LOST_KHR)?;
-        let drawn = self.present(id, &mut chain, target);
-        self.chains.insert(id, chain);
-        drawn.map(|()| {
-            super::FRAMES.fetch_add(1, Ordering::Relaxed);
-        })
-    }
-
-    fn present(&mut self, id: u32, chain: &mut Chain<W>, target: &Target<W>) -> VkResult<()> {
+    fn present<W>(&mut self, id: u32, chain: &mut Chain<W>, target: &Target<W>) -> VkResult<()> {
         if chain.wanted != target.size {
             chain.wanted = target.size;
             self.resize(chain)?;
@@ -242,34 +253,12 @@ impl<W: Window> Gpu<W> {
             }
             other => other?,
         };
-        let image = chain.images[index as usize];
-        // SAFETY: the swapchain's image lives while the swapchain does, past this frame.
-        let mut info = unsafe {
-            sk::ImageInfo::new(
-                image.as_raw() as _,
-                sk::Alloc::default(),
-                sk::ImageTiling::OPTIMAL,
-                sk::ImageLayout::UNDEFINED,
-                chain.format.0,
-                1,
-                self.vk.family,
-                None,
-                None,
-                None,
-            )
-        };
-        info.image_usage_flags = chain.usage.as_raw();
-        let size = (chain.extent.0 as i32, chain.extent.1 as i32);
-        let rendered = backend_render_targets::make_vk(size, &info);
-        let mut surface = gpu::surfaces::wrap_backend_render_target(
-            &mut self.context,
-            &rendered,
-            SurfaceOrigin::TopLeft,
-            chain.format.1,
-            None,
-            None,
-        )
-        .ok_or(vk::Result::ERROR_INITIALIZATION_FAILED)?;
+        let image = *chain.images.get(index as usize).ok_or(vk::Result::ERROR_OUT_OF_DATE_KHR)?;
+        let held = chain.canvases.get_mut(index as usize).ok_or(vk::Result::ERROR_OUT_OF_DATE_KHR)?;
+        if held.is_none() {
+            *held = Some(self.wrap(image, chain.format, chain.usage, chain.extent)?);
+        }
+        let surface = held.as_mut().ok_or(vk::Result::ERROR_INITIALIZATION_FAILED)?;
         let (available, finished) = (chain.image_available[chain.slot], chain.render_finished[index as usize]);
         // SAFETY: the chain's semaphores, which live until the device is idle.
         let (wait, mut signal) = unsafe {
@@ -284,15 +273,15 @@ impl<W: Window> Gpu<W> {
         let canvas = surface.canvas();
         canvas.clear(Color4f::new(0.0, 0.0, 0.0, 0.0));
         if let Some(picture) = super::picture(id) {
+            canvas.save();
             canvas.scale((target.scale, target.scale));
             canvas.draw_picture(&picture, None, None);
+            canvas.restore();
         }
         let mut flush = FlushInfo::default();
         // SAFETY: `signal` outlives the flush.
         unsafe { flush.set_signal_semaphores(&mut signal) };
-        let flushed =
-            self.context.flush_surface_with_access(&mut surface, surfaces::BackendSurfaceAccess::Present, &flush);
-        drop(surface);
+        let flushed = self.context.flush_surface_with_access(surface, surfaces::BackendSurfaceAccess::Present, &flush);
         if flushed.is_err() || !self.context.submit(SyncCpu::No) {
             return Err(vk::Result::ERROR_DEVICE_LOST);
         }
@@ -309,12 +298,44 @@ impl<W: Window> Gpu<W> {
         // SAFETY: the image was acquired above; presenting waits for Skia's work through `finished`.
         unsafe { self.swapchains.queue_present(self.vk.queue, &info) }.map(drop)
     }
-}
 
-impl<W> Gpu<W> {
-    /// # Safety
-    /// Nothing on the GPU may still use the chain.
-    unsafe fn destroy(&self, chain: Chain<W>) {
+    fn wrap(
+        &mut self,
+        image: vk::Image,
+        format: (sk::Format, ColorType),
+        usage: vk::ImageUsageFlags,
+        extent: (u32, u32),
+    ) -> VkResult<Surface> {
+        // SAFETY: the swapchain's image lives while the swapchain does, and the chain drops its surface first.
+        let mut info = unsafe {
+            sk::ImageInfo::new(
+                image.as_raw() as _,
+                sk::Alloc::default(),
+                sk::ImageTiling::OPTIMAL,
+                sk::ImageLayout::UNDEFINED,
+                format.0,
+                1,
+                self.vk.family,
+                None,
+                None,
+                None,
+            )
+        };
+        info.image_usage_flags = usage.as_raw();
+        let rendered = backend_render_targets::make_vk((extent.0 as i32, extent.1 as i32), &info);
+        gpu::surfaces::wrap_backend_render_target(
+            &mut self.context,
+            &rendered,
+            SurfaceOrigin::TopLeft,
+            format.1,
+            None,
+            None,
+        )
+        .ok_or(vk::Result::ERROR_INITIALIZATION_FAILED)
+    }
+
+    unsafe fn destroy<W>(&self, mut chain: Chain<W>) {
+        chain.canvases.clear();
         let device = &self.vk.device;
         // SAFETY: the caller's.
         unsafe {
@@ -330,9 +351,9 @@ impl<W> Drop for Gpu<W> {
     fn drop(&mut self) {
         // SAFETY: the device is idle, so nothing uses what is destroyed here.
         unsafe {
-            let _ = self.vk.device.device_wait_idle();
+            let _ = self.state.vk.device.device_wait_idle();
             for (_, chain) in std::mem::take(&mut self.chains) {
-                self.destroy(chain);
+                self.state.destroy(chain);
             }
         }
     }

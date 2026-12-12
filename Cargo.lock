@@ -1851,6 +1851,8 @@ name = "nsh-skia"
 version = "0.2.0"
 dependencies = [
  "ash",
+ "base64",
+ "libc",
  "log",
  "nsh-core",
  "nsh-platform-android",
@@ -1868,6 +1870,7 @@ dependencies = [
  "objc2-quartz-core",
  "objc2-ui-kit",
  "pollster",
+ "rustc-hash 2.1.4",
  "wgpu",
 ]
 

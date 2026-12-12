@@ -1,6 +1,5 @@
 use std::{
     cell::{Cell, RefCell},
-    collections::HashMap,
     ffi::{CString, c_char, c_void},
     rc::Rc,
     sync::{OnceLock, atomic::Ordering},
@@ -11,17 +10,24 @@ use nsh_platform_linux::{
     ComponentContext, Components, NativeComponent,
     gtk4::{self as gtk, glib, prelude::*},
 };
+use rustc_hash::FxHashMap;
 use skia_safe::{
     Color4f, ColorType, Surface,
     gpu::{self, DirectContext, SurfaceOrigin, backend_render_targets, direct_contexts, gl},
 };
 
 thread_local! {
-    static AREAS: RefCell<HashMap<u32, gtk::GLArea>> = RefCell::default();
+    static AREAS: RefCell<FxHashMap<u32, gtk::GLArea>> = RefCell::default();
 }
 
+static PENDING: super::Pending = super::Pending::new();
+
 pub(crate) fn redraw(id: u32) {
+    if !PENDING.mark(id) {
+        return;
+    }
     glib::idle_add_full(glib::Priority::DEFAULT, move || {
+        PENDING.clear(id);
         AREAS.with_borrow(|a| {
             if let Some(area) = a.get(&id) {
                 area.queue_render();
@@ -94,6 +100,7 @@ fn draw(area: &gtk::GLArea, state: &mut Option<Gl>, id: u32) -> Option<()> {
         }
     }
     let Gl { surface, context } = state.as_mut()?;
+    // why: GTK4 draws its own widgets with this GL context, so the GL state Skia remembers is stale each frame.
     context.reset(None);
     let scale = area.scale_factor();
     let key = (gl_int(GL_DRAW_FRAMEBUFFER_BINDING)? as u32, (area.width() * scale, area.height() * scale));

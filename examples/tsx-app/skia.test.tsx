@@ -7,6 +7,7 @@ import {
   PathOp, Points, Rect, rect, RoundedRect, rrect, Shader, Shadow, Skia, SkiaDecodeError, SkiaError,
   SkiaValidationError, SkSLCompilationError, Sksl, type SkImage, Text, TileMode, usePathValue, vec,
 } from "nsh-skia";
+import { SkNode } from "nsh-skia/native";
 
 const pixel = (image: SkImage, x: number, y: number) => {
   const i = (y * image.width() + x) * 4;
@@ -53,6 +54,30 @@ test("colors are react-native-skia's", () => {
   expect(Array.from(Skia.Color([0, 0, 1, 0.5])).join()).toBe("0,0,1,0.5");
   for (const name of ["cyan", "lightblue", "rebeccapurple", "rgba(1, 2, 3, 0.5)", "hsl(120, 100%, 50%)", "transparent"]) Skia.Color(name);
   expect(() => Skia.Color("no color")).toThrow();
+});
+
+test("Skia.Color reads every color as the native parser does", () => {
+  const native = (color: any) => {
+    const paint = Skia.Paint();
+    paint.setColor(color);
+    return Array.from(new Float32Array(paint.getColor())).join();
+  };
+  const colors: any[] = [
+    "red", "Red", " RED ", "transparent", "rebeccapurple", "#f00", "#F00A", "#ff000080", "#12345678",
+    "rgb(255, 0, 0)", "rgba(1, 2, 3, 0.5)", "rgb(1 2 3 / 50%)", "rgb(10%, 20%, 30%)", "rgb(100.5, 254.5, 0.5)",
+    "RGB (1,2,3)", "rgb(-10, 300, 1e2)", "rgb(.5, 1., +3)", "rgba(0,0,0,150%)", "hsl(120, 100%, 50%)",
+    "hsl(120deg 100% 50%)", "hsl(0.5turn, 50%, 50%)", "hsl(1rad, 30%, 70%)", "hsl(200grad, 40%, 60%)",
+    "hsla(-30, 100%, 50%, 0.3)", "hsl(400, 100%, 25%)", "hsl(45, 120%, -5%)", "hsl(10 20% 30% / 40%)",
+    "oklch(0.7 0.1 200)", "color-mix(in srgb, red, blue)", 0, 0xff00ff00, 0x80123456, -1, 2 ** 40, 1.5, 2 ** 64,
+    [0, 0, 1, 0.5], [0.1, 0.2, 0.3], [1, 2, 3, 4], [0, 0, 0, -1], new Float32Array([0.25, 0.5, 0.75, 1]),
+    new Uint32Array([1, 0, 0, 1]),
+  ];
+  for (let i = 0; i <= 255; i++) {
+    const hex = i.toString(16).padStart(2, "0");
+    colors.push(`rgb(${i}, ${255 - i}, ${i / 2})`, `hsl(${i * 1.41}, ${i / 2.55}%, ${100 - i / 2.55}%)`, `#${hex.repeat(3)}`);
+  }
+  for (const color of colors) expect(Array.from(Skia.Color(color)).join()).toBe(native(color));
+  for (const color of ["no color", "#12", "rgb(1,2)", "hsl(abc, 1%, 1%)"]) expect(() => Skia.Color(color)).toThrow();
 });
 
 test("paths: builder, SVG, operations, measure", () => {
@@ -310,8 +335,7 @@ test("images load, encode and read back in promises", async () => {
   expect(await rejected(Promise.resolve().then(() => recording.readPixels(0, 0, info(ColorType.RGBA_8888)))) instanceof SkiaValidationError).toBe(true);
 });
 
-// Two frames of one pixel, red for 100 ms and blue for 200 ms, repeated without end.
-const GIF = bytes(
+const LOOPING_RED_100MS_THEN_BLUE_200MS_GIF = bytes(
   0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0x80, 0, 0, 255, 0, 0, 0, 0, 255,
   0x21, 0xff, 0x0b, 0x4e, 0x45, 0x54, 0x53, 0x43, 0x41, 0x50, 0x45, 0x32, 0x2e, 0x30, 3, 1, 0, 0, 0,
   0x21, 0xf9, 4, 0, 10, 0, 0, 0, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0,
@@ -319,7 +343,10 @@ const GIF = bytes(
 );
 
 test("animated images go through their frames", async () => {
-  for (const image of [Skia.AnimatedImage.MakeFromEncoded(GIF), (await loadAnimatedImage(GIF))!]) {
+  for (const image of [
+    Skia.AnimatedImage.MakeFromEncoded(LOOPING_RED_100MS_THEN_BLUE_200MS_GIF),
+    (await loadAnimatedImage(LOOPING_RED_100MS_THEN_BLUE_200MS_GIF))!,
+  ]) {
     expect(image.getFrameCount()).toBe(2);
     expect(pixel(image.getCurrentFrame(), 0, 0)).toBe(RED);
     expect(image.currentFrameDuration()).toBe(100);
@@ -495,6 +522,20 @@ test("a node that cannot be drawn is named, and its siblings draw", () => {
   const image = draw(<Group><Rect {...({} as any)} color="red" /><Circle cx={50} cy={50} r={10} color="red" /></Group>);
   expect(pixel(image, 50, 50)).toBe(RED);
   expect(() => draw(<Circle cx={0} cy={0} r={1} color="no color" />)).toThrow("color");
+});
+
+test("a prop set by id is the prop of that name", () => {
+  const names = SkNode.propNames();
+  expect(new Set(names).size).toBe(names.length);
+  const id = (name: string) => names.indexOf(name);
+  const rect = new SkNode("Rect");
+  rect.setId(id("width"), 100);
+  rect.setId(id("height"), 100);
+  rect.setId(id("color"), "red");
+  const root = new SkNode("Group");
+  root.setChildren([rect]);
+  expect(pixel(root.snapshot(100, 100, 1), 50, 50)).toBe(RED);
+  expect(() => rect.setId(names.length, 1)).toThrow("there is no prop");
 });
 
 test("accessors are props", () => {

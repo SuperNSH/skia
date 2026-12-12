@@ -26,7 +26,10 @@ use crate::{
 };
 
 pub(crate) fn get<C: Class>(value: JsIn<'_>) -> Option<Instance<C>> {
-    value.host().instance(value.raw())?;
+    let found = value.host().instance(value.raw())?;
+    if (found.def().type_id)() != (C::DEF.type_id)() {
+        return None;
+    }
     <Instance<C> as Arg>::from_js(value).ok()
 }
 
@@ -67,7 +70,7 @@ wrapper! { SkSvg(svg::Dom) }
 #[class]
 impl SkData {
     pub fn from_bytes(bytes: Bytes) -> SkData {
-        Data::new_copy(&bytes.0).into()
+        Data::new_with_owner(bytes.0).into()
     }
     pub fn bytes(&self) -> Vec<u8> {
         self.0.as_bytes().to_vec()
@@ -325,7 +328,7 @@ fn input(arg: &Input) -> Option<ImageFilter> {
     inner(arg, |f| &f.0)
 }
 
-/// How `MakeImage` and its like sample: nearest, where the others are linear.
+// why: react-native-skia's MakeImage and its like sample nearest where its other factories sample linear.
 fn nearest(filter: Option<i32>, mipmap: Option<i32>) -> Result<skia_safe::SamplingOptions, String> {
     enums::sampling(filter.or(Some(0)), mipmap)
 }
@@ -830,23 +833,25 @@ fn encoded(image: &Image, format: Option<i32>, quality: Option<u32>, method: &st
 }
 
 fn base64(bytes: &[u8]) -> String {
-    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let byte = |i: usize| u32::from(chunk.get(i).copied().unwrap_or(0));
-        let group = (byte(0) << 16) | (byte(1) << 8) | byte(2);
-        for i in 0..4 {
-            let digit = DIGITS[((group >> (18 - 6 * i)) & 63) as usize];
-            out.push(if i <= chunk.len() { char::from(digit) } else { '=' });
-        }
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+fn zeroed(len: usize) -> Option<Vec<u8>> {
+    if len == 0 {
+        return Some(Vec::new());
     }
-    out
+    let layout = std::alloc::Layout::array::<u8>(len).ok()?;
+    // SAFETY: the layout is not empty, and a non-null block of it is len initialized bytes the Vec then owns.
+    unsafe {
+        let ptr = std::alloc::alloc_zeroed(layout);
+        (!ptr.is_null()).then(|| Vec::from_raw_parts(ptr, len, len))
+    }
 }
 
 const RGBA_8888: i32 = ColorType::RGBA8888 as i32;
 const BGRA_8888: i32 = ColorType::BGRA8888 as i32;
 
-/// The pixels under `info` from `at` on, zero outside of the image.
 pub(crate) fn pixels_later(image: Image, at: (i32, i32), info: InfoArg) -> Later<Vec<u8>> {
     Later::new(errors::off_thread(move || {
         let [width, height, color, alpha] = info.0;
@@ -859,12 +864,10 @@ pub(crate) fn pixels_later(image: Image, at: (i32, i32), info: InfoArg) -> Later
         let color = if color == BGRA_8888 { ColorType::BGRA8888 } else { ColorType::RGBA8888 };
         let info = ImageInfo::new((width, height), color, enums::alpha(alpha), None);
         let row = info.min_row_bytes();
-        let mut out = Vec::new();
-        if out.try_reserve_exact(info.compute_byte_size(row)).is_err() {
+        let Some(mut out) = zeroed(info.compute_byte_size(row)) else {
             let size = format!("{width}x{height}");
             return Err(errors::out_of_memory(format!("readPixels: no memory for the pixels of {size}")));
-        }
-        out.resize(info.compute_byte_size(row), 0);
+        };
         let area = Rect::from_xywh(at.0 as f32, at.1 as f32, width as f32, height as f32);
         let outside = !area.intersects(Rect::from_iwh(image.width(), image.height()));
         if outside || image.read_pixels(&info, &mut out, row, at, skia_safe::image::CachingHint::Allow) {
@@ -878,11 +881,17 @@ pub(crate) fn read_pixels(image: &Image) -> Result<Vec<u8>, String> {
     let image = &crate::interop::raster(image).ok_or_else(bad("pixels"))?;
     let info = ImageInfo::new(image.dimensions(), ColorType::RGBA8888, AlphaType::Unpremul, None);
     let row = image.width() as usize * 4;
-    let mut out = vec![0u8; row * image.height() as usize];
+    let mut out = zeroed(row * image.height() as usize).ok_or_else(bad("pixels"))?;
     image
         .read_pixels(&info, &mut out, row, (0, 0), skia_safe::image::CachingHint::Allow)
         .then_some(out)
         .ok_or_else(bad("pixels"))
+}
+
+fn picture_from(bytes: &[u8]) -> Result<SkPicture, JsError> {
+    Picture::from_bytes(bytes)
+        .map(Into::into)
+        .ok_or_else(|| errors::decode("picture", "Picture.Make: the data is not a serialized picture"))
 }
 
 #[class]
@@ -891,9 +900,10 @@ impl SkPicture {
         crate::canvas::record(Rect::default(), |_| Ok(())).map(Into::into)
     }
     pub fn from_bytes(bytes: Bytes) -> Result<SkPicture, JsError> {
-        Picture::from_bytes(&bytes.0)
-            .map(Into::into)
-            .ok_or_else(|| errors::decode("picture", "Picture.Make: the data is not a serialized picture"))
+        picture_from(&bytes.0)
+    }
+    pub fn from_data(data: &SkData) -> Result<SkPicture, JsError> {
+        picture_from(data.0.as_bytes())
     }
     pub fn serialize(&self) -> Vec<u8> {
         self.0.serialize().as_bytes().to_vec()
@@ -951,7 +961,7 @@ pub(crate) fn family_name(fonts: &FontMgr, index: usize) -> Result<String, Strin
 }
 
 pub(crate) fn matched(fonts: &FontMgr, name: &str, style: Option<StyleArg>) -> Option<Instance<SkTypeface>> {
-    // Skia takes the name as a C string.
+    // why: Skia takes the name as a C string, which a NUL would cut short.
     if name.contains('\0') {
         return None;
     }
@@ -959,7 +969,6 @@ pub(crate) fn matched(fonts: &FontMgr, name: &str, style: Option<StyleArg>) -> O
     fonts.match_family_style(name, font_style(weight, width, slant)).map(|t| Instance::new(t.into()))
 }
 
-/// A font manager, or a provider in its place.
 #[derive(Debug, Clone)]
 pub struct Fonts(FontMgr);
 
@@ -1209,7 +1218,6 @@ impl SkVertices {
     }
 }
 
-/// An SVG's or a Lottie animation's images, by the names it has for them.
 #[derive(Debug, Clone, Default)]
 pub struct Assets(pub(crate) HashMap<String, Data>);
 
@@ -1242,7 +1250,7 @@ impl ResourceProvider for Resources {
         if let Some(data) = self.assets.0.get(name) {
             return Some(data.clone());
         }
-        // skia-safe panics at a `;base64` with no comma after it.
+        // why: skia-safe panics at a `;base64` with no comma after it.
         let embedded = path.is_empty() && name.starts_with("data:") && name.contains(',');
         match embedded.then(|| helpers::identify_resource_kind(path, name))? {
             helpers::ResourceKind::Base64(data) => Some(data),
@@ -1323,14 +1331,6 @@ fn integer_slots(effect: &RuntimeEffect) -> Vec<bool> {
     integer
 }
 
-// why: clippy flags this const initializer on Android's TLS anyway.
-#[allow(clippy::missing_const_for_thread_local)]
-mod scratch {
-    thread_local! {
-        pub(super) static SCRATCH: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
-    }
-}
-
 #[class]
 impl SkRuntimeEffect {
     pub fn make(sksl: String) -> Result<SkRuntimeEffect, JsError> {
@@ -1399,13 +1399,11 @@ impl SkRuntimeEffect {
             let bytes = unsafe { std::slice::from_raw_parts(floats.as_ptr().cast::<u8>(), size_of_val(floats)) };
             return Ok(Data::new_copy(bytes));
         }
-        scratch::SCRATCH.with_borrow_mut(|bytes| {
-            bytes.clear();
-            for (f, int) in floats.iter().zip(&self.integer_slots) {
-                bytes.extend(if *int { (*f as i32).to_ne_bytes() } else { f.to_ne_bytes() });
-            }
-            Ok(Data::new_copy(bytes))
-        })
+        let mut bytes = Vec::with_capacity(size_of_val(floats));
+        for (f, int) in floats.iter().zip(&self.integer_slots) {
+            bytes.extend(if *int { (*f as i32).to_ne_bytes() } else { f.to_ne_bytes() });
+        }
+        Ok(Data::new_with_owner(bytes))
     }
 }
 
@@ -1473,5 +1471,41 @@ mod tests {
         assert!(has);
         assert_eq!(data, [0.25f32.to_ne_bytes(), 3i32.to_ne_bytes()].concat());
         assert!(SkRuntimeEffect::make(floats.into()).unwrap().uniform_data(&[1.0]).is_err());
+    }
+
+    #[test]
+    fn data_from_bytes_keeps_the_bytes_it_is_given() {
+        let bytes = vec![1u8, 2, 3];
+        let at = bytes.as_ptr();
+        let data = SkData::from_bytes(Bytes(bytes));
+        assert_eq!(data.0.as_bytes(), [1, 2, 3]);
+        assert_eq!(data.0.as_bytes().as_ptr(), at);
+    }
+
+    #[test]
+    fn a_picture_comes_back_from_its_serialized_data() {
+        let picture = crate::canvas::record(Rect::from_wh(4., 4.), |c| {
+            c.clear(skia_safe::Color::RED);
+            Ok(())
+        })
+        .unwrap();
+        let back = SkPicture::from_data(&SkData(picture.serialize())).unwrap();
+        assert_eq!(back.0.cull_rect(), picture.cull_rect());
+        assert!(SkPicture::from_data(&SkData(Data::new_copy(&[1, 2, 3]))).is_err());
+    }
+
+    #[test]
+    fn base64_is_rfc_4648() {
+        let cases =
+            [("", ""), ("f", "Zg=="), ("fo", "Zm8="), ("foo", "Zm9v"), ("foob", "Zm9vYg=="), ("foobar", "Zm9vYmFy")];
+        for (text, encoded) in cases {
+            assert_eq!(base64(text.as_bytes()), encoded);
+        }
+    }
+
+    #[test]
+    fn zeroed_bytes_are_zero() {
+        assert_eq!(zeroed(0), Some(vec![]));
+        assert_eq!(zeroed(5), Some(vec![0; 5]));
     }
 }

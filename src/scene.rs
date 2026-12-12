@@ -1,4 +1,8 @@
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    borrow::Cow,
+    cell::{RefCell, RefMut},
+    rc::Rc,
+};
 
 use nsh_core::{
     element::{JsHost, JsIn, JsOwned, PropError, TsTypes},
@@ -17,7 +21,7 @@ use crate::{
     objects::{SkImage, SkPicture, SkRuntimeEffect, get, noise, set_uniform, vertices, with_gradient},
     paint::{new_paint, set_plus_darker},
     path::{Stroke, done, stroked, trimmed},
-    prop::{PAINT_MASK, PropKey as P},
+    prop::{KnownKey as P, PAINT_MASK},
     value::{Value, sampling_of},
 };
 
@@ -42,6 +46,12 @@ macro_rules! kinds {
                 match self {
                     $($(Kind::$kind => Family::$group,)*)*
                 }
+            }
+        }
+
+        impl Family {
+            const fn bit(self) -> u16 {
+                1 << self as u16
             }
         }
     };
@@ -76,13 +86,40 @@ kinds! {
 pub(crate) struct Node {
     kind: Kind,
     props: Vec<(P, Value)>,
+    custom: Vec<Custom>,
     present: u128,
     z_index: f32,
     children: Vec<NodeRc>,
+    drawing: Vec<NodeRc>,
+    families: u16,
+    cache: RefCell<Cache>,
     errors: Vec<String>,
 }
 
+#[derive(Default)]
+struct Cache {
+    path: Option<skia_safe::Path>,
+    glyphs: Option<(Vec<u16>, Vec<Point>)>,
+    atlas: Option<(Vec<Rect>, Vec<RSXform>)>,
+    mask: Option<Option<MaskFilter>>,
+}
+
+fn cached<'a, T>(
+    cache: &'a RefCell<Cache>,
+    slot: fn(&mut Cache) -> &mut Option<T>,
+    make: impl FnOnce() -> Res<T>,
+) -> Res<RefMut<'a, T>> {
+    let mut held = cache.borrow_mut();
+    if slot(&mut held).is_none() {
+        *slot(&mut held) = Some(make()?);
+    }
+    RefMut::filter_map(held, |c| slot(c).as_mut()).map_err(|_| "a cache lost its value".to_string())
+}
+
+const EFFECTS: u16 = !(Family::Drawing.bit() | Family::Paints.bit());
+
 pub(crate) type NodeRc = Rc<RefCell<Node>>;
+type Custom = (Box<str>, Value);
 
 #[class]
 pub struct SkNode(NodeRc);
@@ -109,16 +146,33 @@ impl JsValue for Nodes {
     }
 }
 
-fn picture_of(root: &NodeRc, width: f32, height: f32, on_active_gpu: bool) -> Res<(Picture, Vec<String>)> {
-    let mut errors = Vec::new();
+struct Drawn {
+    picture: Picture,
+    errors: Vec<String>,
+    reads_target: bool,
+}
+
+fn picture_of(root: &NodeRc, width: f32, height: f32, on_active_gpu: bool) -> Res<Drawn> {
+    let (mut errors, mut reads_target) = (Vec::new(), false);
     let picture = record(Rect::from_wh(width, height), |canvas| {
-        let mut ctx = Ctx { canvas, declarations: Vec::new(), errors: &mut errors, share_gpu: on_active_gpu };
+        let mut ctx = Ctx {
+            canvas,
+            declarations: Vec::new(),
+            errors: &mut errors,
+            share_gpu: on_active_gpu,
+            reads_target: false,
+        };
         let base = Level { paint: new_paint(), opacity: 1.0 };
         ctx.children(root.borrow().children.iter(), &base);
+        reads_target = ctx.reads_target;
         Ok(())
     })?;
     root.borrow_mut().errors.clone_from(&errors);
-    Ok((picture, errors))
+    Ok(Drawn { picture, errors, reads_target })
+}
+
+fn reads_target(paint: &Paint) -> bool {
+    paint.as_blend_mode() != Some(BlendMode::SrcOver)
 }
 
 #[class]
@@ -128,38 +182,56 @@ impl SkNode {
         Ok(SkNode(Rc::new(RefCell::new(Node {
             kind,
             props: Vec::new(),
+            custom: Vec::new(),
             present: 0,
             z_index: 0.0,
             children: Vec::new(),
+            drawing: Vec::new(),
+            families: 0,
+            cache: RefCell::default(),
             errors: Vec::new(),
         }))))
     }
     pub fn set(&self, name: String, value: Value) -> Result<(), String> {
-        let key = P::from(name);
-        let value = value.prepared(&key)?;
-        let mut node = self.0.borrow_mut();
-        node.props.retain(|(k, _)| *k != key);
-        let bit = key.bit();
-        if key == P::ZIndex {
-            node.z_index = value.number().unwrap_or(0.0);
+        match P::parse(&name) {
+            Some(key) => self.set_known(key, value),
+            None => {
+                self.0.borrow_mut().set_custom(name, value);
+                Ok(())
+            }
         }
-        if matches!(value, Value::Null) {
-            node.present &= !bit;
-        } else {
-            node.present |= bit;
-            node.props.push((key, value));
-        }
-        Ok(())
+    }
+    pub fn set_id(&self, id: u32, value: Value) -> Result<(), String> {
+        let key = P::from_id(id).ok_or_else(|| format!("there is no prop {id}"))?;
+        self.set_known(key, value)
+    }
+    pub fn prop_names() -> Vec<String> {
+        P::NAMES.iter().map(|n| n.to_string()).collect()
     }
     pub fn set_children(&self, children: Nodes) {
-        self.0.borrow_mut().children = children.0;
+        let mut families = 0;
+        let mut drawing = Vec::new();
+        for child in &children.0 {
+            let Ok(child_node) = child.try_borrow() else { continue };
+            families |= match child_node.kind.family() {
+                Family::Mixed => Family::Shaders.bit() | Family::ImageFilters.bit(),
+                family => family.bit(),
+            };
+            if child_node.kind.family() == Family::Drawing {
+                drawing.push(child.clone());
+            }
+        }
+        let mut node = self.0.borrow_mut();
+        node.children = children.0;
+        node.drawing = drawing;
+        node.families = families;
     }
     pub fn picture(&self, width: f32, height: f32) -> Result<SkPicture, String> {
-        let (picture, errors) = picture_of(&self.0, width, height, false)?;
+        let Drawn { picture, errors, .. } = picture_of(&self.0, width, height, false)?;
         errors.into_iter().next().map_or(Ok(picture.into()), Err)
     }
     pub fn draw_on(&self, canvas: Instance<SkCanvas>, width: f32, height: f32) -> Result<(), String> {
-        let (picture, errors) = picture_of(&self.0, width, height, canvas.with(|c| c.is_gpu()))?;
+        let Drawn { picture, errors, .. } = picture_of(&self.0, width, height, canvas.with(|c| c.is_gpu()))?;
         canvas.with(|c| {
             c.draw(|c| {
                 c.draw_picture(&picture, None, None);
@@ -172,7 +244,7 @@ impl SkNode {
         self.0.borrow().errors.clone()
     }
     pub fn snapshot(&self, width: f32, height: f32, scale: f32) -> Result<SkImage, String> {
-        let (picture, _) = picture_of(&self.0, width, height, false)?;
+        let picture = picture_of(&self.0, width, height, false)?.picture;
         let mut surface = raster((width * scale).round().max(1.0) as i32, (height * scale).round().max(1.0) as i32)?;
         surface.canvas().scale((scale, scale)).draw_picture(&picture, None, None);
         Ok(surface.image_snapshot().into())
@@ -187,7 +259,7 @@ impl SkNode {
         w: f32,
         h: f32,
     ) -> Result<SkImage, String> {
-        let (picture, _) = picture_of(&self.0, width, height, false)?;
+        let picture = picture_of(&self.0, width, height, false)?.picture;
         let mut surface = raster((w * scale).round().max(1.0) as i32, (h * scale).round().max(1.0) as i32)?;
         let canvas = surface.canvas();
         canvas.scale((scale, scale)).translate((-x, -y)).clip_rect(Rect::from_wh(width, height), None, None);
@@ -195,16 +267,58 @@ impl SkNode {
         Ok(surface.image_snapshot().into())
     }
     pub fn present(&self, id: u32, width: f32, height: f32) -> Result<Vec<String>, String> {
-        let (picture, errors) = picture_of(&self.0, width, height, false)?;
-        crate::view::show(id, picture);
-        Ok(errors)
+        let drawn = picture_of(&self.0, width, height, false)?;
+        crate::view::show(id, drawn.picture, drawn.reads_target);
+        Ok(drawn.errors)
+    }
+}
+
+impl SkNode {
+    fn set_known(&self, key: P, value: Value) -> Result<(), String> {
+        let value = value.prepared(key)?;
+        self.0.borrow_mut().put(key, value);
+        Ok(())
     }
 }
 
 impl Node {
+    fn put(&mut self, key: P, value: Value) {
+        *self.cache.get_mut() = Cache::default();
+        if key == P::ZIndex {
+            self.z_index = value.number().unwrap_or(0.0);
+        }
+        let at = if self.present & key.bit() == 0 { None } else { self.props.iter().position(|(k, _)| *k == key) };
+        match (at, value) {
+            (Some(i), Value::Null) => {
+                self.props.swap_remove(i);
+                self.present &= !key.bit();
+            }
+            (Some(i), value) => self.props[i].1 = value,
+            (None, Value::Null) => {}
+            (None, value) => {
+                self.props.push((key, value));
+                self.present |= key.bit();
+            }
+        }
+    }
+    fn set_custom(&mut self, name: String, value: Value) {
+        let custom = &mut self.custom;
+        let at = custom.iter().position(|(k, _)| **k == *name);
+        match (at, value) {
+            (Some(i), Value::Null) => {
+                custom.swap_remove(i);
+            }
+            (Some(i), value) => custom[i].1 = value,
+            (None, Value::Null) => {}
+            (None, value) => custom.push((name.into_boxed_str(), value)),
+        }
+    }
+    #[cfg(test)]
+    fn custom(&self, name: &str) -> Option<&Value> {
+        self.custom.iter().find(|(k, _)| **k == *name).map(|(_, v)| v)
+    }
     fn get(&self, key: P) -> Option<&Value> {
-        let bit = key.bit();
-        if bit != 0 && self.present & bit == 0 {
+        if self.present & key.bit() == 0 {
             return None;
         }
         self.props.iter().find(|(k, _)| *k == key).map(|(_, v)| v)
@@ -219,7 +333,7 @@ impl Node {
         self.num(key).unwrap_or(default)
     }
     fn need(&self, key: P) -> Res<f32> {
-        self.num(key.clone()).ok_or_else(|| self.missing(key, "a number"))
+        self.num(key).ok_or_else(|| self.missing(key, "a number"))
     }
     fn missing(&self, key: P, what: &str) -> String {
         format!("<{:?}>: `{}` must be {what}", self.kind, key.as_str())
@@ -234,10 +348,10 @@ impl Node {
         }
     }
     fn point(&self, key: P) -> Res<Point> {
-        self.get(key.clone()).and_then(Value::point).ok_or_else(|| self.missing(key, "a point"))
+        self.get(key).and_then(Value::point).ok_or_else(|| self.missing(key, "a point"))
     }
     fn one_of<T>(&self, key: P, names: &[&str], make: fn(i32) -> Result<T, String>) -> Res<Option<T>> {
-        let Some(text) = self.text(key.clone()) else { return Ok(None) };
+        let Some(text) = self.text(key) else { return Ok(None) };
         let at = names
             .iter()
             .position(|n| *n == text)
@@ -245,7 +359,12 @@ impl Node {
         make(at as i32).map(Some)
     }
     fn blend(&self, key: P) -> Res<Option<BlendMode>> {
-        if self.text(key.clone()) == Some("plusLighter") {
+        match self.get(key) {
+            Some(Value::Blend(Some(mode))) => return Ok(Some(*mode)),
+            Some(Value::Blend(None)) => return Err(self.missing(key, &format!("one of {}", BLENDS.join(", ")))),
+            _ => {}
+        }
+        if self.text(key) == Some("plusLighter") {
             return Ok(Some(BlendMode::Plus));
         }
         self.one_of(key, BLENDS, enums::blend)
@@ -270,20 +389,20 @@ impl Node {
     fn path(&self) -> Res<skia_safe::Path> {
         self.get(P::Path).and_then(Value::path).ok_or_else(|| self.missing(P::Path, "a path or an SVG path string"))
     }
-    fn colors(&self) -> Res<Option<Vec<Color4f>>> {
+    fn colors(&self) -> Res<Option<&[Color4f]>> {
         match self.get(P::Colors) {
             None => Ok(None),
-            Some(Value::Colors(c)) => Ok(Some(c.clone())),
+            Some(Value::Colors(c)) => Ok(Some(c)),
             Some(_) => Err(self.missing(P::Colors, "a list of colors")),
         }
     }
     fn color(&self) -> Option<Color4f> {
         self.get(P::Color).and_then(Value::color)
     }
-    fn floats(&self, key: P) -> Res<Option<Vec<f32>>> {
-        match self.get(key.clone()) {
+    fn floats(&self, key: P) -> Res<Option<&[f32]>> {
+        match self.get(key) {
             None => Ok(None),
-            Some(Value::Floats(f)) => Ok(Some(f.clone())),
+            Some(Value::Floats(f)) => Ok(Some(f)),
             Some(_) => Err(self.missing(key, "a list of numbers")),
         }
     }
@@ -317,7 +436,11 @@ impl Node {
         }
     }
     fn of(&self, family: Family) -> impl Iterator<Item = &NodeRc> + Clone {
-        self.children.iter().filter(move |c| c.borrow().family() == family)
+        let any = self.families & family.bit() != 0;
+        self.children.iter().filter(move |c| any && c.borrow().family() == family)
+    }
+    fn has(&self, family: Family) -> bool {
+        self.families & family.bit() != 0
     }
 }
 
@@ -352,6 +475,14 @@ const BLENDS: &[&str] = &[
     "color",
     "luminosity",
 ];
+pub(crate) fn blend_named(name: &str) -> Option<Option<BlendMode>> {
+    match name {
+        "plusDarker" => Some(None),
+        "plusLighter" => Some(Some(BlendMode::Plus)),
+        _ => enums::blend(BLENDS.iter().position(|n| *n == name)? as i32).ok().map(Some),
+    }
+}
+
 const TILES: &[&str] = &["clamp", "repeat", "mirror", "decal"];
 const BLURS: &[&str] = &["normal", "solid", "outer", "inner"];
 const CHANNELS: &[&str] = &["r", "g", "b", "a"];
@@ -393,7 +524,7 @@ pub(crate) fn transform(value: &Value) -> Option<Matrix> {
         let Value::Fields(fields) = item else { return None };
         for (key, v) in fields {
             let n = || v.number();
-            let step = match key.as_str() {
+            let step = match &**key {
                 "translateX" => translate4(n()?, 0., 0.),
                 "translateY" => translate4(0., n()?, 0.),
                 "translateZ" => translate4(0., 0., n()?),
@@ -528,7 +659,7 @@ fn push_path_effects<'a>(nodes: impl Iterator<Item = &'a NodeRc>, stack: &mut Ve
             Kind::DashPathEffect => {
                 let intervals =
                     node.floats(P::Intervals)?.ok_or_else(|| node.missing(P::Intervals, "a list of numbers"))?;
-                dash_path_effect::new(&intervals, node.num_or(P::Phase, 0.))
+                dash_path_effect::new(intervals, node.num_or(P::Phase, 0.))
             }
             Kind::CornerPathEffect => match node.need(P::R)? {
                 r if r <= 0. => continue,
@@ -557,10 +688,9 @@ fn push_shaders<'a>(nodes: impl Iterator<Item = &'a NodeRc>, stack: &mut Vec<Sha
         let node = node.borrow();
         let first = stack.len();
         push_shaders(node.children.iter(), stack, share_gpu)?;
-        let children = stack.split_off(first);
-        if let Some(shader) = shader(&node, children, share_gpu)? {
-            stack.push(shader);
-        }
+        let made = shader(&node, &stack[first..], share_gpu)?;
+        stack.truncate(first);
+        stack.extend(made);
     }
     Ok(())
 }
@@ -574,7 +704,7 @@ fn gradient_of(
     let mode = node.tile(P::Mode, skia_safe::TileMode::Clamp)?;
     let flags = node.num_or(P::Flags, 0.) as u32;
     let m = node.matrix()?;
-    with_gradient(&colors, positions.as_deref(), mode, flags, |g| make(g, m.as_ref()))
+    with_gradient(colors, positions, mode, flags, |g| make(g, m.as_ref()))
 }
 
 fn uniforms(effect: &SkRuntimeEffect, values: Option<&Value>) -> Res<Vec<f32>> {
@@ -588,7 +718,7 @@ fn uniforms(effect: &SkRuntimeEffect, values: Option<&Value>) -> Res<Vec<f32>> {
     Ok(out)
 }
 
-fn shader(node: &Node, children: Vec<Shader>, share_gpu: bool) -> Res<Option<Shader>> {
+fn shader(node: &Node, children: &[Shader], share_gpu: bool) -> Res<Option<Shader>> {
     let made = match node.kind {
         Kind::Shader => {
             let Some(Value::Effect(effect)) = node.get(P::Source) else {
@@ -597,7 +727,7 @@ fn shader(node: &Node, children: Vec<Shader>, share_gpu: bool) -> Res<Option<Sha
             let m = node.matrix()?;
             return effect.with(|e| {
                 let numbers = uniforms(e, node.get(P::Uniforms))?;
-                e.shader(&numbers, &children, m.as_ref()).map(Some)
+                e.shader(&numbers, children, m.as_ref()).map(Some)
             });
         }
         Kind::ColorShader => {
@@ -651,7 +781,7 @@ fn shader(node: &Node, children: Vec<Shader>, share_gpu: bool) -> Res<Option<Sha
         }
         Kind::Blend => {
             let mode = node.blend(P::Mode)?.ok_or_else(|| node.missing(P::Mode, "a blend mode"))?;
-            match fold(children, |outer, inner| Some(shaders::blend(mode, outer, inner))) {
+            match fold(children.to_vec(), |outer, inner| Some(shaders::blend(mode, outer, inner))) {
                 None => return Ok(None),
                 made => made,
             }
@@ -687,8 +817,9 @@ fn push_image_filters<'a>(
         if node.family() == Family::Shaders {
             let first = shader_stack.len();
             push_shaders(node.children.iter(), shader_stack, share_gpu)?;
-            let children = shader_stack.split_off(first);
-            shader_stack.extend(shader(&node, children, share_gpu)?);
+            let made = shader(&node, &shader_stack[first..], share_gpu)?;
+            shader_stack.truncate(first);
+            shader_stack.extend(made);
             continue;
         }
         push_image_filters(node.children.iter(), stack, shader_stack, share_gpu)?;
@@ -734,7 +865,7 @@ fn push_image_filters<'a>(
             }
             Kind::DisplacementMapImageFilter => {
                 let channel = |key: P| -> Res<_> {
-                    node.one_of(key.clone(), CHANNELS, enums::channel)?.ok_or_else(|| node.missing(key, "r, g, b or a"))
+                    node.one_of(key, CHANNELS, enums::channel)?.ok_or_else(|| node.missing(key, "r, g, b or a"))
                 };
                 let channels = (channel(P::ChannelX)?, channel(P::ChannelY)?);
                 let Some(map) = shader_stack.pop() else { continue };
@@ -774,9 +905,16 @@ fn push_image_filters<'a>(
 fn mask_filter(node: &Node) -> Res<Option<MaskFilter>> {
     let Some(mask) = node.of(Family::MaskFilters).last() else { return Ok(None) };
     let mask = mask.borrow();
-    let style = mask.one_of(P::Style, BLURS, enums::blur_style)?.unwrap_or(skia_safe::BlurStyle::Normal);
-    let respect = mask.flag(P::RespectCTM).unwrap_or(true);
-    Ok(MaskFilter::blur(style, mask.need(P::Blur)?, respect))
+    let made = cached(
+        &mask.cache,
+        |c| &mut c.mask,
+        || {
+            let style = mask.one_of(P::Style, BLURS, enums::blur_style)?.unwrap_or(skia_safe::BlurStyle::Normal);
+            let respect = mask.flag(P::RespectCTM).unwrap_or(true);
+            Ok(MaskFilter::blur(style, mask.need(P::Blur)?, respect))
+        },
+    )?;
+    Ok(made.clone())
 }
 
 #[derive(Clone)]
@@ -786,6 +924,9 @@ struct Level {
 }
 
 fn set_paint(level: &mut Level, node: &Node, standalone: bool) -> Res<()> {
+    if !node.has_paint() {
+        return Ok(());
+    }
     if let Some(Value::Paint(paint)) = node.get(P::Paint) {
         level.paint = paint.with(|p| p.0.clone());
         let alpha = level.paint.alpha_f();
@@ -805,7 +946,7 @@ fn set_paint(level: &mut Level, node: &Node, standalone: bool) -> Res<()> {
             paint.set_alpha_f((color.a * level.opacity).clamp(0., 1.));
         }
     }
-    if node.text(P::BlendMode) == Some("plusDarker") {
+    if let Some(Value::Blend(None)) = node.get(P::BlendMode) {
         set_plus_darker(paint);
     } else if let Some(mode) = node.blend(P::BlendMode)? {
         paint.set_blend_mode(mode);
@@ -851,11 +992,21 @@ impl Effects {
             shaders: Vec::new(),
             path_effects: Vec::new(),
         };
-        push_color_filters(node.of(Family::ColorFilters), &mut e.color_filters)?;
-        push_image_filters(node.of(Family::ImageFilters), &mut e.image_filters, &mut e.shaders, share_gpu)?;
-        e.mask = mask_filter(node)?;
-        push_shaders(node.of(Family::Shaders), &mut e.shaders, share_gpu)?;
-        push_path_effects(node.of(Family::PathEffects), &mut e.path_effects)?;
+        if node.has(Family::ColorFilters) {
+            push_color_filters(node.of(Family::ColorFilters), &mut e.color_filters)?;
+        }
+        if node.has(Family::ImageFilters) {
+            push_image_filters(node.of(Family::ImageFilters), &mut e.image_filters, &mut e.shaders, share_gpu)?;
+        }
+        if node.has(Family::MaskFilters) {
+            e.mask = mask_filter(node)?;
+        }
+        if node.has(Family::Shaders) {
+            push_shaders(node.of(Family::Shaders), &mut e.shaders, share_gpu)?;
+        }
+        if node.has(Family::PathEffects) {
+            push_path_effects(node.of(Family::PathEffects), &mut e.path_effects)?;
+        }
         Ok(e)
     }
 
@@ -883,6 +1034,7 @@ struct Ctx<'a> {
     declarations: Vec<Paint>,
     errors: &'a mut Vec<String>,
     share_gpu: bool,
+    reads_target: bool,
 }
 
 impl Ctx<'_> {
@@ -907,8 +1059,7 @@ impl Ctx<'_> {
 
     fn node(&mut self, node: &Node, parent: &Level) -> Res<()> {
         let mut own = None;
-        let has_effects =
-            node.children.iter().any(|c| !matches!(c.borrow().family(), Family::Drawing | Family::Paints));
+        let has_effects = node.families & EFFECTS != 0;
         if has_effects || node.has_paint() {
             let mut level = parent.clone();
             set_paint(&mut level, node, false)?;
@@ -931,27 +1082,29 @@ impl Ctx<'_> {
         let saves = self.canvas.save_count();
         if node.kind == Kind::Layer {
             let paint = self.declarations.pop();
+            self.reads_target |= paint.as_ref().is_some_and(reads_target);
             save_layer(self.canvas, paint.as_ref());
         }
         self.ctm(node)?;
         self.drawing(node, level)?;
-        self.children(node.of(Family::Drawing), level);
+        self.children(node.drawing.iter(), level);
         self.canvas.restore_to_count(saves);
         Ok(())
     }
 
-    fn backdrop(&self, effects: &mut Effects) {
+    fn backdrop(&mut self, effects: &mut Effects) {
         let filter = effects
             .image_filters
             .pop()
             .or_else(|| image_filters::color_filter(effects.color_filters.pop()?, None, None));
         if let Some(filter) = filter {
+            self.reads_target = true;
             self.canvas.save_layer(&SaveLayerRec::default().backdrop(&filter));
             self.canvas.restore();
         }
     }
 
-    fn ctm(&self, node: &Node) -> Res<()> {
+    fn ctm(&mut self, node: &Node) -> Res<()> {
         let matrix = node.matrix()?;
         let clip = node.get(P::Clip).filter(|c| !matches!(c, Value::Bool(_)));
         let layer = match node.get(P::Layer) {
@@ -961,6 +1114,7 @@ impl Ctx<'_> {
         };
         match &layer {
             Some(paint) => {
+                self.reads_target |= paint.as_ref().is_some_and(reads_target);
                 save_layer(self.canvas, paint.as_ref());
             }
             None if matrix.is_some() || clip.is_some() => {
@@ -990,6 +1144,9 @@ impl Ctx<'_> {
             return Ok(());
         }
         let declarations = std::mem::take(&mut self.declarations);
+        self.reads_target |= matches!(node.kind, Kind::Picture | Kind::Skottie | Kind::Paragraph | Kind::ImageSVG)
+            || reads_target(&level.paint)
+            || declarations.iter().any(reads_target);
         self.draw(node, &level.paint)?;
         declarations.iter().try_for_each(|paint| self.draw(node, paint))
     }
@@ -1020,7 +1177,7 @@ impl Ctx<'_> {
             Kind::Path => done(canvas.draw_path(&path_drawn(node)?, paint)),
             Kind::DiffRect => {
                 let rrect = |key: P| {
-                    node.get(key.clone()).and_then(Value::rrect).ok_or_else(|| node.missing(key, "a rounded rectangle"))
+                    node.get(key).and_then(Value::rrect).ok_or_else(|| node.missing(key, "a rounded rectangle"))
                 };
                 canvas.draw_drrect(rrect(P::Outer)?, rrect(P::Inner)?, paint);
             }
@@ -1034,12 +1191,12 @@ impl Ctx<'_> {
             }
             Kind::Text => {
                 let Some(Value::Font(font)) = node.get(P::Font) else { return Ok(()) };
-                let text = match node.get(P::Text) {
-                    Some(Value::Number(n)) => n.to_string(),
-                    v => v.and_then(Value::text).ok_or_else(|| node.missing(P::Text, "a string"))?.to_owned(),
+                let text: Cow<'_, str> = match node.get(P::Text) {
+                    Some(Value::Number(n)) => Cow::Owned(n.to_string()),
+                    v => Cow::Borrowed(v.and_then(Value::text).ok_or_else(|| node.missing(P::Text, "a string"))?),
                 };
                 let at = (node.num_or(P::X, 0.), node.num_or(P::Y, 0.));
-                font.with(|f| done(canvas.draw_str(text, at, &f.0, paint)));
+                font.with(|f| done(canvas.draw_str(&*text, at, &f.0, paint)));
             }
             Kind::TextPath => {
                 let Some(Value::Font(font)) = node.get(P::Font) else { return Ok(()) };
@@ -1064,13 +1221,20 @@ impl Ctx<'_> {
                     Some(Value::Floats(f)) if f.is_empty() => &[],
                     _ => return Err(node.missing(P::Glyphs, "a list of glyphs")),
                 };
-                let ids: Vec<u16> = glyphs.iter().filter_map(|g| g.num_field("id")).map(|g| g as u16).collect();
-                let at: Vec<Point> = glyphs.iter().filter_map(|g| g.field("pos")?.point()).collect();
-                if ids.len() != glyphs.len() || at.len() != glyphs.len() {
-                    return Err(node.missing(P::Glyphs, "a list of { id, pos }"));
-                }
+                let parsed = cached(
+                    &node.cache,
+                    |c| &mut c.glyphs,
+                    || {
+                        let ids: Vec<u16> = glyphs.iter().filter_map(|g| g.num_field("id")).map(|g| g as u16).collect();
+                        let at: Vec<Point> = glyphs.iter().filter_map(|g| g.field("pos")?.point()).collect();
+                        if ids.len() != glyphs.len() || at.len() != glyphs.len() {
+                            return Err(node.missing(P::Glyphs, "a list of { id, pos }"));
+                        }
+                        Ok((ids, at))
+                    },
+                )?;
                 let origin = (node.num_or(P::X, 0.), node.num_or(P::Y, 0.));
-                font.with(|f| canvas.draw_glyphs_at(&ids, &at[..], origin, &f.0, paint));
+                font.with(|f| canvas.draw_glyphs_at(&parsed.0, &parsed.1[..], origin, &f.0, paint));
             }
             Kind::Picture => {
                 let Some(Value::Picture(p)) = node.get(P::Picture) else {
@@ -1114,7 +1278,7 @@ impl Ctx<'_> {
                 let mode = node
                     .one_of(P::Mode, &["triangles", "trianglesStrip", "triangleFan"], enums::vertex_mode)?
                     .unwrap_or(skia_safe::vertices::VertexMode::Triangles);
-                let mesh = vertices(mode, &positions, textures.as_deref(), colors.as_deref(), indices.as_deref())?;
+                let mesh = vertices(mode, &positions, textures.as_deref(), colors, indices)?;
                 let blend = node.blend(P::BlendMode)?.unwrap_or(default_blend(colors.is_some()));
                 canvas.draw_vertices(&mesh, blend, paint);
             }
@@ -1142,10 +1306,10 @@ impl Ctx<'_> {
                     at(3, "c2")?,
                     at(0, "c1")?,
                 ];
-                let colors = node.colors()?.map(|c| four_colors(&c)).transpose()?;
+                let colors = node.colors()?.map(four_colors).transpose()?;
                 let texture: Option<[Point; 4]> = node
                     .get(P::Texture)
-                    .map(|t| t.points().and_then(|p| p.try_into().ok()))
+                    .map(|t| t.points().and_then(|p| <[Point; 4]>::try_from(&*p).ok()))
                     .map(|t| t.ok_or_else(|| node.missing(P::Texture, "4 points")))
                     .transpose()?;
                 let blend = node.blend(P::BlendMode)?.unwrap_or(default_blend(colors.is_some()));
@@ -1153,28 +1317,35 @@ impl Ctx<'_> {
             }
             Kind::Atlas => {
                 let Some(Value::Image(image)) = node.get(P::Image) else { return Ok(()) };
-                let list = |key: P| match node.get(key.clone()) {
+                let list = |key: P| match node.get(key) {
                     Some(Value::List(l)) => Ok(&l[..]),
                     Some(Value::Floats(f)) if f.is_empty() => Ok(&[][..]),
                     _ => Err(node.missing(key, "a list")),
                 };
-                let sprites: Option<Vec<Rect>> = list(P::Sprites)?.iter().map(Value::rect).collect();
-                let transforms: Option<Vec<RSXform>> = list(P::Transforms)?
-                    .iter()
-                    .map(|t| {
-                        let at = (t.num_field("tx")?, t.num_field("ty")?);
-                        Some(RSXform::new(t.num_field("scos")?, t.num_field("ssin")?, at))
-                    })
-                    .collect();
-                let sprites = sprites.ok_or_else(|| node.missing(P::Sprites, "a list of rectangles"))?;
-                let transforms = transforms.ok_or_else(|| node.missing(P::Transforms, "a list of RSXforms"))?;
+                let parsed = cached(
+                    &node.cache,
+                    |c| &mut c.atlas,
+                    || {
+                        let sprites: Option<Vec<Rect>> = list(P::Sprites)?.iter().map(Value::rect).collect();
+                        let transforms: Option<Vec<RSXform>> = list(P::Transforms)?
+                            .iter()
+                            .map(|t| {
+                                let at = (t.num_field("tx")?, t.num_field("ty")?);
+                                Some(RSXform::new(t.num_field("scos")?, t.num_field("ssin")?, at))
+                            })
+                            .collect();
+                        let sprites = sprites.ok_or_else(|| node.missing(P::Sprites, "a list of rectangles"))?;
+                        let transforms = transforms.ok_or_else(|| node.missing(P::Transforms, "a list of RSXforms"))?;
+                        Ok((sprites, transforms))
+                    },
+                )?;
                 let (colors, mode, sampling) = (node.colors()?, node.blend(P::ColorBlendMode)?, node.sampling()?);
                 atlas_on(
                     canvas,
                     &drawable(image, self.share_gpu),
-                    &sprites,
-                    &transforms,
-                    colors.as_deref(),
+                    &parsed.0,
+                    &parsed.1,
+                    colors,
                     mode,
                     sampling,
                     paint,
@@ -1186,8 +1357,8 @@ impl Ctx<'_> {
         Ok(())
     }
 
-    fn points(&self, node: &Node, key: P) -> Res<Option<Vec<Point>>> {
-        node.get(key.clone()).map(|v| v.points().ok_or_else(|| node.missing(key, "a list of points"))).transpose()
+    fn points<'n>(&self, node: &'n Node, key: P) -> Res<Option<Cow<'n, [Point]>>> {
+        node.get(key).map(|v| v.points().ok_or_else(|| node.missing(key, "a list of points"))).transpose()
     }
 
     fn draw_box(&self, node: &Node, paint: &Paint) -> Res<()> {
@@ -1213,7 +1384,12 @@ impl Ctx<'_> {
             let color = s.color().unwrap_or(Color4f::new(0., 0., 0., 1.));
             let mut p = new_paint();
             p.set_color4f(Color4f { a: color.a * paint.alpha_f(), ..color }, None);
-            p.set_mask_filter(MaskFilter::blur(skia_safe::BlurStyle::Normal, s.need(P::Blur)?, true));
+            let blur = cached(
+                &s.cache,
+                |c| &mut c.mask,
+                || Ok(MaskFilter::blur(skia_safe::BlurStyle::Normal, s.need(P::Blur)?, true)),
+            )?;
+            p.set_mask_filter(blur.clone());
             let (spread, at) = (s.num_or(P::Spread, 0.), (s.num_or(P::Dx, 0.), s.num_or(P::Dy, 0.)));
             if s.flag(P::Inner) == Some(true) {
                 inner.push((p, spread, at));
@@ -1250,6 +1426,13 @@ fn save_layer(canvas: &Canvas, paint: Option<&Paint>) {
 }
 
 fn path_drawn(node: &Node) -> Res<skia_safe::Path> {
+    if !matches!(node.get(P::Path), Some(Value::Svg(_))) {
+        return path_made(node);
+    }
+    Ok(cached(&node.cache, |c| &mut c.path, || path_made(node))?.clone())
+}
+
+fn path_made(node: &Node) -> Res<skia_safe::Path> {
     let mut path = node.path()?;
     let (start, end) = (node.num_or(P::Start, 0.).clamp(0., 1.), node.num_or(P::End, 1.).clamp(0., 1.));
     if (start != 0. || end != 1.)
@@ -1373,11 +1556,107 @@ mod tests {
         node.set("myProp".into(), Value::Number(7.)).unwrap();
         let read = |key: P| node.0.borrow().num(key);
         assert_eq!(read(P::Width), Some(4.));
-        assert_eq!(read(P::Custom("myProp".into())), Some(7.));
+        assert_eq!(node.0.borrow().custom("myProp").and_then(Value::number), Some(7.));
         assert_eq!(read(P::Height), None);
         node.set("myProp".into(), Value::Null).unwrap();
-        assert_eq!(read(P::Custom("myProp".into())), None);
+        assert!(node.0.borrow().custom("myProp").is_none());
+        assert!(node.0.borrow().custom.is_empty());
         assert_eq!(node.0.borrow().props.len(), 1);
+    }
+
+    #[test]
+    fn a_prop_set_by_id_is_the_prop_set_by_name() {
+        let node = SkNode::new("Rect".into()).unwrap();
+        node.set_id(P::Width as u32, Value::Number(4.)).unwrap();
+        assert_eq!(node.0.borrow().num(P::Width), Some(4.));
+        assert!(node.set_id(P::NAMES.len() as u32, Value::Number(1.)).is_err());
+        assert_eq!(SkNode::prop_names()[P::Width as usize], "width");
+    }
+
+    #[test]
+    fn a_known_prop_set_again_keeps_its_slot() {
+        let node = SkNode::new("Rect".into()).unwrap();
+        node.set("width".into(), Value::Number(1.)).unwrap();
+        node.set("height".into(), Value::Number(2.)).unwrap();
+        node.set("width".into(), Value::Number(3.)).unwrap();
+        let node = node.0.borrow();
+        let keys: Vec<P> = node.props.iter().map(|(k, _)| *k).collect();
+        assert_eq!(keys, [P::Width, P::Height]);
+        assert_eq!(node.num(P::Width), Some(3.));
+        assert_eq!(size_of::<P>(), 1);
+    }
+
+    #[test]
+    fn a_blend_mode_is_read_when_it_is_set() {
+        let node = SkNode::new("Rect".into()).unwrap();
+        let blend = |name: &str| {
+            node.set("blendMode".into(), Value::Text(name.into())).unwrap();
+            let node = node.0.borrow();
+            (matches!(node.get(P::BlendMode), Some(Value::Blend(_))), node.blend(P::BlendMode))
+        };
+        assert_eq!(blend("multiply"), (true, Ok(Some(BlendMode::Multiply))));
+        assert_eq!(blend("plusLighter"), (true, Ok(Some(BlendMode::Plus))));
+        assert!(matches!(blend("plusDarker"), (true, Err(_))));
+        assert!(matches!(blend("nope"), (false, Err(_))));
+    }
+
+    #[test]
+    fn a_drawn_path_follows_a_prop_set_after_it_was_cached() {
+        let path = SkNode::new("Path".into()).unwrap();
+        path.set("path".into(), Value::Text("M2 2 H8 V8 H2 Z".into())).unwrap();
+        path.set("color".into(), Value::Text("red".into())).unwrap();
+        let root = SkNode::new("Group".into()).unwrap();
+        root.set_children(Nodes(vec![path.0.clone()]));
+        let image = root.snapshot(10., 10., 1.).unwrap();
+        assert_eq!((pixel(&image, 5, 5), pixel(&image, 0, 0)), (vec![255, 0, 0, 255], vec![0, 0, 0, 0]));
+        path.set("fillType".into(), Value::Text("inverseWinding".into())).unwrap();
+        let image = root.snapshot(10., 10., 1.).unwrap();
+        assert_eq!((pixel(&image, 5, 5), pixel(&image, 0, 0)), (vec![0, 0, 0, 0], vec![255, 0, 0, 255]));
+    }
+
+    #[test]
+    fn a_node_draws_its_drawing_children_and_takes_effects_from_the_others() {
+        let shader = SkNode::new("ColorShader".into()).unwrap();
+        shader.set("color".into(), Value::Text("blue".into())).unwrap();
+        let rect = SkNode::new("Rect".into()).unwrap();
+        for (key, n) in [("width", 10.), ("height", 10.)] {
+            rect.set(key.into(), Value::Number(n)).unwrap();
+        }
+        rect.set_children(Nodes(vec![shader.0.clone()]));
+        let root = SkNode::new("Group".into()).unwrap();
+        root.set_children(Nodes(vec![rect.0.clone()]));
+        assert_eq!(pixel(&root.snapshot(10., 10., 1.).unwrap(), 5, 5), [0, 0, 255, 255]);
+        assert_eq!(rect.0.borrow().drawing.len(), 0);
+        assert_eq!(root.0.borrow().drawing.len(), 1);
+    }
+
+    #[test]
+    fn a_scene_reads_its_target_only_for_a_backdrop_or_a_blend_that_needs_it() {
+        let reads = |extra: &dyn Fn(&SkNode) -> Vec<NodeRc>| {
+            let rect = SkNode::new("Rect".into()).unwrap();
+            for (key, n) in [("width", 10.), ("height", 10.)] {
+                rect.set(key.into(), Value::Number(n)).unwrap();
+            }
+            let root = SkNode::new("Group".into()).unwrap();
+            root.set_children(Nodes([vec![rect.0.clone()], extra(&rect)].concat()));
+            picture_of(&root.0, 10., 10., false).unwrap().reads_target
+        };
+        assert!(!reads(&|_| vec![]));
+        assert!(!reads(&|rect| {
+            rect.set("blendMode".into(), Value::Text("srcOver".into())).unwrap();
+            vec![]
+        }));
+        assert!(reads(&|rect| {
+            rect.set("blendMode".into(), Value::Text("multiply".into())).unwrap();
+            vec![]
+        }));
+        assert!(reads(&|_| {
+            let blur = SkNode::new("BlurImageFilter".into()).unwrap();
+            blur.set("blur".into(), Value::Number(2.)).unwrap();
+            let backdrop = SkNode::new("BackdropFilter".into()).unwrap();
+            backdrop.set_children(Nodes(vec![blur.0.clone()]));
+            vec![backdrop.0.clone()]
+        }));
     }
 
     #[test]

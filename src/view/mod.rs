@@ -16,7 +16,8 @@ mod vulkan;
 pub(crate) mod windows;
 
 use std::{
-    collections::HashMap,
+    cell::RefCell,
+    rc::Rc,
     sync::{
         Arc, Mutex,
         atomic::{AtomicU32, Ordering},
@@ -24,16 +25,39 @@ use std::{
 };
 
 use nsh_core::{element::ImageSrc, geometry::Size, prelude::*};
-use skia_safe::Picture;
+use rustc_hash::FxHashMap;
+use skia_safe::{AlphaType, ColorType, ImageInfo, Picture, Surface};
 
-static PICTURES: Mutex<Option<HashMap<u32, Picture>>> = Mutex::new(None);
+static PICTURES: Mutex<Option<FxHashMap<u32, (Picture, bool)>>> = Mutex::new(None);
 
-pub(crate) fn picture(id: u32) -> Option<Picture> {
+#[cfg(any(target_os = "linux", test))]
+pub(crate) struct Pending(Mutex<Option<rustc_hash::FxHashSet<u32>>>);
+
+#[cfg(any(target_os = "linux", test))]
+impl Pending {
+    pub(crate) const fn new() -> Self {
+        Self(Mutex::new(None))
+    }
+    pub(crate) fn mark(&self, id: u32) -> bool {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(id)
+    }
+    pub(crate) fn clear(&self, id: u32) {
+        if let Some(ids) = self.0.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            ids.remove(&id);
+        }
+    }
+}
+
+pub(crate) fn frame(id: u32) -> Option<(Picture, bool)> {
     PICTURES.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.get(&id).cloned()
 }
 
-pub(crate) fn show(id: u32, picture: Picture) {
-    PICTURES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(id, picture);
+pub(crate) fn picture(id: u32) -> Option<Picture> {
+    frame(id).map(|(picture, _)| picture)
+}
+
+pub(crate) fn show(id: u32, picture: Picture, reads_target: bool) {
+    PICTURES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(id, (picture, reads_target));
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     apple::redraw(id);
     #[cfg(target_os = "linux")]
@@ -84,22 +108,34 @@ pub struct SkiaImageProps {
 
 #[component]
 pub fn SkiaImage(props: SkiaImageProps) -> impl IntoElement {
+    let held = Rc::new(RefCell::new(None));
     let src = move || {
         props.frame.get();
         let (w, h, scale) = (props.width.get() as f32, props.height.get() as f32, props.scale.get() as f32);
-        let (pw, ph, pixels) = pixels(props.canvas.get(), w, h, scale).unwrap_or((1, 1, vec![0; 4]));
+        let (pw, ph, pixels) = pixels(&held, props.canvas.get(), w, h, scale).unwrap_or((1, 1, vec![0; 4]));
         ImageSrc::rgba(pw, ph, Pixels(Arc::new(pixels))).size(Size::new(px(w), px(h)))
     };
     image(src)
 }
 
-fn pixels(id: u32, w: f32, h: f32, scale: f32) -> Option<(u32, u32, Vec<u8>)> {
+fn pixels(held: &RefCell<Option<Surface>>, id: u32, w: f32, h: f32, scale: f32) -> Option<(u32, u32, Vec<u8>)> {
     let picture = picture(id)?;
     let (pw, ph) = ((w * scale).round().max(1.0) as i32, (h * scale).round().max(1.0) as i32);
-    let mut surface = crate::canvas::raster(pw, ph).ok()?;
-    surface.canvas().scale((scale, scale)).draw_picture(&picture, None, None);
-    let pixels = crate::objects::read_pixels(&surface.image_snapshot()).ok()?;
-    Some((pw as u32, ph as u32, pixels))
+    let mut held = held.borrow_mut();
+    if held.as_ref().is_none_or(|s| (s.width(), s.height()) != (pw, ph)) {
+        *held = None;
+        *held = Some(crate::canvas::raster(pw, ph).ok()?);
+    }
+    let surface = held.as_mut()?;
+    let canvas = surface.canvas();
+    canvas.clear(skia_safe::Color::TRANSPARENT);
+    canvas.save();
+    canvas.scale((scale, scale)).draw_picture(&picture, None, None);
+    canvas.restore();
+    let info = ImageInfo::new((pw, ph), ColorType::RGBA8888, AlphaType::Unpremul, None);
+    let row = pw as usize * 4;
+    let mut out = vec![0; row * ph as usize];
+    surface.read_pixels(&info, &mut out, row, (0, 0)).then_some((pw as u32, ph as u32, out))
 }
 
 struct Pixels(Arc<Vec<u8>>);
@@ -107,5 +143,41 @@ struct Pixels(Arc<Vec<u8>>);
 impl AsRef<[u8]> for Pixels {
     fn as_ref(&self) -> &[u8] {
         &self.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn put(id: u32, picture: Picture) {
+        PICTURES.lock().unwrap().get_or_insert_default().insert(id, (picture, false));
+    }
+
+    #[test]
+    fn a_canvas_is_pending_once_until_its_redraw_runs() {
+        let pending = Pending::new();
+        assert!(pending.mark(1));
+        assert!(!pending.mark(1));
+        assert!(pending.mark(2));
+        pending.clear(1);
+        assert!(pending.mark(1));
+    }
+
+    #[test]
+    fn an_image_frame_drawn_again_at_its_size_starts_clear() {
+        let rect = skia_safe::Rect::from_wh(2., 2.);
+        let red = crate::canvas::record(rect, |c| {
+            c.clear(skia_safe::Color::RED);
+            Ok(())
+        })
+        .unwrap();
+        let empty = crate::canvas::record(rect, |_| Ok(())).unwrap();
+        let held = RefCell::new(None);
+        put(u32::MAX, red);
+        assert_eq!(pixels(&held, u32::MAX, 2., 2., 1.).unwrap().2, [255, 0, 0, 255].repeat(4));
+        put(u32::MAX, empty);
+        assert_eq!(pixels(&held, u32::MAX, 2., 2., 1.).unwrap().2, [0; 16]);
+        assert_eq!(held.borrow().as_ref().map(|s: &Surface| (s.width(), s.height())), Some((2, 2)));
     }
 }

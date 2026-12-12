@@ -18,7 +18,6 @@ const FINISHED: i32 = -1;
 struct Frames {
     codec: Codec<'static>,
     count: usize,
-    /// How many more times it starts again; `None`: without end.
     repeats: Option<usize>,
     index: usize,
     pixels: Option<Data>,
@@ -50,7 +49,7 @@ impl Frames {
         let index = (self.index + 1) % self.count;
         let info = self.codec.get_frame_info(index).filter(|i| i.fully_received)?;
         let shown = self.codec.get_frame_info(self.index)?;
-        // The codec takes the pixels as they are only for a frame that builds on the one in them.
+        // why: Skia's codec reuses the pixels given only for a frame that builds on the one in them.
         let over = self.pixels.is_some()
             && index > self.index
             && usize::try_from(info.required_frame).is_ok_and(|required| required <= self.index)
@@ -70,12 +69,15 @@ impl Frames {
     }
 }
 
-fn first_frame(data: &Data) -> Option<Image> {
-    let mut codec = Codec::from_data(data.clone())?;
-    if codec.get_frame_count() > 1 {
-        return decode_frame(&mut codec, 0, None).map(|(image, _)| image);
+fn first_frame(data: &Data) -> Option<(Image, Option<Codec<'static>>)> {
+    let mut codec = Codec::from_data(data.clone());
+    if let Some(animated) = codec.as_mut()
+        && animated.get_frame_count() > 1
+    {
+        let (image, _) = decode_frame(animated, 0, None)?;
+        return Some((image, codec));
     }
-    Image::from_encoded(data.clone())?.make_raster_image(None, None)
+    Some((Image::from_encoded(data.clone())?.make_raster_image(None, None)?, codec))
 }
 
 #[class]
@@ -87,9 +89,9 @@ pub struct SkAnimatedImage {
 }
 
 impl SkAnimatedImage {
-    fn starting(data: Data, image: Image) -> Self {
+    fn starting(codec: Option<Codec<'static>>, image: Image) -> Self {
         let mut made = Self { frames: None, count: 1, image, duration: FINISHED };
-        if let Some(mut codec) = Codec::from_data(data) {
+        if let Some(mut codec) = codec {
             made.count = codec.get_frame_count().max(1);
             if made.count > 1 {
                 made.duration = codec.get_frame_info(0).map_or(0, |i| i.duration);
@@ -104,20 +106,22 @@ impl SkAnimatedImage {
 #[class]
 impl SkAnimatedImage {
     pub fn from_encoded(data: &SkData) -> Result<SkAnimatedImage, JsError> {
-        let image = first_frame(&data.0).ok_or_else(|| {
+        let (image, codec) = first_frame(&data.0).ok_or_else(|| {
             decode("animated-image", "AnimatedImage.MakeFromEncoded: the data is not an image format Skia can decode")
         })?;
-        Ok(Self::starting(data.0.clone(), image))
+        Ok(Self::starting(codec, image))
     }
     pub fn from_encoded_async(data: &SkData) -> Later<Instance<SkAnimatedImage>> {
         let data = data.0.clone();
         Later::new(async move {
             let encoded = data.clone();
             let image = off_thread(move || {
-                first_frame(&encoded).ok_or_else(|| decode("animated-image", "Could not decode the animated image"))
+                first_frame(&encoded)
+                    .map(|(image, _)| image)
+                    .ok_or_else(|| decode("animated-image", "Could not decode the animated image"))
             })
             .await?;
-            Ok::<_, JsError>(Instance::new(Self::starting(data, image)))
+            Ok::<_, JsError>(Instance::new(Self::starting(Codec::from_data(data), image)))
         })
     }
     pub fn decode_next_frame(&mut self) -> i32 {
@@ -160,8 +164,15 @@ mod tests {
     }
 
     #[test]
+    fn the_first_frame_hands_on_the_codec_that_read_it() {
+        let (_, codec) = first_frame(&Data::new_copy(GIF)).unwrap();
+        assert_eq!(codec.map(|mut c| c.get_frame_count()), Some(2));
+    }
+
+    #[test]
     fn frames_follow_each_other_and_start_again() {
-        let mut image = SkAnimatedImage::starting(Data::new_copy(GIF), first_frame(&Data::new_copy(GIF)).unwrap());
+        let (first, codec) = first_frame(&Data::new_copy(GIF)).unwrap();
+        let mut image = SkAnimatedImage::starting(codec, first);
         let (red, blue) = (vec![255, 0, 0, 255], vec![0, 0, 255, 255]);
         assert_eq!(first_pixel(&image.get_current_frame()), red);
         assert_eq!(image.decode_next_frame(), 200);

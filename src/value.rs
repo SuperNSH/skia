@@ -2,20 +2,25 @@ use nsh_core::{
     element::{Class, ClassDef, JsClass, JsHost, JsIn, JsKind, JsOwned, PropError, TsTypes},
     prelude::*,
 };
-use skia_safe::{Color4f, Matrix, Point, RRect, Rect};
+use std::borrow::Cow;
+
+use skia_safe::{BlendMode, Color4f, Matrix, Point, RRect, Rect};
 
 use crate::{
     args,
     objects::{SkFont, SkImage, SkImageFilter, SkMatrix, SkPath, SkPicture, SkRuntimeEffect, SkSvg, SkTextBlob},
     paint::SkPaint,
     paragraph::SkParagraph,
-    prop::PropKey,
+    prop::KnownKey,
     skottie::SkSkottie,
 };
 
 pub(crate) fn floats(value: JsIn<'_>) -> Result<Option<Vec<f32>>, PropError> {
     match value.class() {
         Some(JsClass::Array) => {
+            if !matches!(value.index(0)?.get().kind(), JsKind::Number | JsKind::Undefined) {
+                return Ok(None);
+            }
             let Some(items) = value.primitives()? else { return Ok(None) };
             let mut out = Vec::with_capacity(items.len());
             for item in items {
@@ -57,15 +62,16 @@ pub(crate) enum Value {
     Null,
     Bool(bool),
     Number(f64),
-    Text(String),
-    Floats(Vec<f32>),
-    List(Vec<Value>),
-    Fields(Vec<(String, Value)>),
+    Text(Box<str>),
+    Floats(Box<[f32]>),
+    List(Box<[Value]>),
+    Fields(Box<[(Box<str>, Value)]>),
     Path(Instance<SkPath>),
-    Svg(skia_safe::Path),
+    Svg(Box<skia_safe::Path>),
     Color(Color4f),
-    Colors(Vec<Color4f>),
-    Points(Vec<Point>),
+    Blend(Option<BlendMode>),
+    Colors(Box<[Color4f]>),
+    Points(Box<[Point]>),
     Image(Instance<SkImage>),
     Font(Instance<SkFont>),
     Paint(Instance<SkPaint>),
@@ -95,27 +101,27 @@ impl JsValue for Value {
             JsKind::Undefined | JsKind::Null => Ok(Value::Null),
             JsKind::Bool => Ok(Value::Bool(value.as_bool().unwrap_or_default())),
             JsKind::Number => Ok(Value::Number(value.as_number().unwrap_or_default())),
-            JsKind::String => Ok(Value::Text(value.as_string().unwrap_or_default())),
+            JsKind::String => Ok(Value::Text(value.as_string().unwrap_or_default().into())),
             JsKind::Array => {
                 if let Some(f) = floats(value)? {
-                    return Ok(Value::Floats(f));
+                    return Ok(Value::Floats(f.into()));
                 }
                 let len = value.array_len()?.unwrap_or(0);
                 (0..len).map(|i| Value::from_js(value.index(i)?.get())).collect::<Result<_, _>>().map(Value::List)
             }
             JsKind::Object => {
-                if let Some(f) = floats(value)? {
-                    return Ok(Value::Floats(f));
-                }
                 if let Some(found) = value.host().instance(value.raw()) {
                     return instance(value, found.def()).ok_or_else(|| value.expected("a Skia object"));
+                }
+                if let Some(f) = floats(value)? {
+                    return Ok(Value::Floats(f.into()));
                 }
                 let mut fields = Vec::new();
                 for key in value.keys()? {
                     let field = Value::from_js(value.field(&key)?.get())?;
-                    fields.push((key, field));
+                    fields.push((key.into_boxed_str(), field));
                 }
-                Ok(Value::Fields(fields))
+                Ok(Value::Fields(fields.into()))
             }
             _ => Err(value.expected("a prop's value")),
         }
@@ -163,22 +169,28 @@ fn instance(v: JsIn<'_>, def: &ClassDef) -> Option<Value> {
 }
 
 impl Value {
-    pub(crate) fn prepared(self, key: &PropKey) -> Result<Self, String> {
+    pub(crate) fn prepared(self, key: KnownKey) -> Result<Self, String> {
         let bad = |what: &str| format!("`{}`: not {what}", key.as_str());
         Ok(match (key, self) {
             (_, Value::Null) => Value::Null,
-            (PropKey::Color, v) => Value::Color(v.color().ok_or_else(|| bad("a color"))?),
-            (PropKey::Colors, Value::List(list)) => Value::Colors(
+            (KnownKey::Color, v) => Value::Color(v.color().ok_or_else(|| bad("a color"))?),
+            (KnownKey::Colors, Value::List(list)) => Value::Colors(
                 list.iter().map(Value::color).collect::<Option<_>>().ok_or_else(|| bad("a list of colors"))?,
             ),
-            (PropKey::Colors, Value::Floats(list)) => {
+            (KnownKey::Colors, Value::Floats(list)) => {
                 Value::Colors(list.iter().map(|n| args::argb(*n as i64 as u32)).collect())
             }
-            (PropKey::Path | PropKey::Clip, Value::Text(text)) => {
-                Value::Svg(skia_safe::utils::parse_path::from_svg(&text).ok_or_else(|| bad("an SVG path"))?)
+            (KnownKey::Path | KnownKey::Clip, Value::Text(text)) => {
+                Value::Svg(Box::new(skia_safe::utils::parse_path::from_svg(&text).ok_or_else(|| bad("an SVG path"))?))
             }
-            (PropKey::Points | PropKey::Vertices | PropKey::Textures, v @ (Value::Floats(_) | Value::List(_))) => {
-                Value::Points(v.points().ok_or_else(|| bad("a list of points"))?)
+            (KnownKey::Points | KnownKey::Vertices | KnownKey::Textures, v @ (Value::Floats(_) | Value::List(_))) => {
+                Value::Points(v.points().ok_or_else(|| bad("a list of points"))?.into_owned().into())
+            }
+            (KnownKey::BlendMode | KnownKey::ColorBlendMode, Value::Text(text)) => {
+                match crate::scene::blend_named(&text) {
+                    Some(mode) => Value::Blend(mode),
+                    None => Value::Text(text),
+                }
             }
             (_, v) => v,
         })
@@ -200,7 +212,7 @@ impl Value {
 
     pub(crate) fn field(&self, key: &str) -> Option<&Value> {
         match self {
-            Value::Fields(f) => f.iter().find(|(k, _)| k == key).map(|(_, v)| v),
+            Value::Fields(f) => f.iter().find(|(k, _)| &**k == key).map(|(_, v)| v),
             _ => None,
         }
     }
@@ -227,11 +239,11 @@ impl Value {
         Some(Point::new(self.num_field("x")?, self.num_field("y")?))
     }
 
-    pub(crate) fn points(&self) -> Option<Vec<Point>> {
+    pub(crate) fn points(&self) -> Option<Cow<'_, [Point]>> {
         match self {
-            Value::Points(p) => Some(p.clone()),
-            Value::Floats(f) => Some(f.as_chunks::<2>().0.iter().map(|p| Point::new(p[0], p[1])).collect()),
-            Value::List(l) => l.iter().map(Value::point).collect(),
+            Value::Points(p) => Some(Cow::Borrowed(p)),
+            Value::Floats(f) => Some(Cow::Owned(f.as_chunks::<2>().0.iter().map(|p| Point::new(p[0], p[1])).collect())),
+            Value::List(l) => l.iter().map(Value::point).collect::<Option<Vec<_>>>().map(Cow::Owned),
             _ => None,
         }
     }
@@ -268,7 +280,7 @@ impl Value {
     pub(crate) fn path(&self) -> Option<skia_safe::Path> {
         match self {
             Value::Path(p) => Some(p.with(|p| p.0.clone())),
-            Value::Svg(p) => Some(p.clone()),
+            Value::Svg(p) => Some((**p).clone()),
             _ => None,
         }
     }
@@ -294,5 +306,15 @@ impl Value {
             Value::Color(c) => out.extend([c.r, c.g, c.b, c.a]),
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_value_fits_in_three_words() {
+        assert!(size_of::<Value>() <= 24, "a Value is {} bytes", size_of::<Value>());
     }
 }

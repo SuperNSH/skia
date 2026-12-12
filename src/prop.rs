@@ -1,44 +1,34 @@
-use std::sync::Arc;
-
 macro_rules! keys {
     ($($key:ident = $name:literal,)*) => {
-        #[derive(Debug, Clone, PartialEq, Eq)]
-        pub(crate) enum PropKey {
+        #[repr(u8)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub(crate) enum KnownKey {
             $($key,)*
-            Custom(Arc<str>),
         }
 
-        #[derive(Clone, Copy)]
-        #[allow(dead_code)]
-        enum Bit { $($key,)* }
+        const _: () = assert!([$(KnownKey::$key,)*].len() <= 128);
 
-        const _: () = assert!([$(Bit::$key,)*].len() <= 128);
+        impl KnownKey {
+            pub(crate) const NAMES: &[&str] = &[$($name,)*];
+            const ALL: &[KnownKey] = &[$(KnownKey::$key,)*];
 
-        impl PropKey {
-            #[cfg(test)]
-            const NAMES: &[&str] = &[$($name,)*];
-
-            pub(crate) fn bit(&self) -> u128 {
-                match self {
-                    $(PropKey::$key => 1 << Bit::$key as u32,)*
-                    PropKey::Custom(_) => 0,
-                }
+            pub(crate) const fn bit(self) -> u128 {
+                1 << self as u32
             }
 
-            pub(crate) fn as_str(&self) -> &str {
-                match self {
-                    $(PropKey::$key => $name,)*
-                    PropKey::Custom(name) => name,
-                }
+            pub(crate) fn as_str(self) -> &'static str {
+                Self::NAMES[self as usize]
             }
-        }
 
-        impl From<String> for PropKey {
-            fn from(name: String) -> Self {
-                match name.as_str() {
-                    $($name => PropKey::$key,)*
-                    _ => PropKey::Custom(name.into()),
-                }
+            pub(crate) fn from_id(id: u32) -> Option<Self> {
+                Self::ALL.get(id as usize).copied()
+            }
+
+            pub(crate) fn parse(name: &str) -> Option<Self> {
+                Some(match name {
+                    $($name => KnownKey::$key,)*
+                    _ => return None,
+                })
             }
         }
     };
@@ -140,74 +130,65 @@ keys! {
     ZIndex = "zIndex",
 }
 
-const fn mask(bits: &[Bit]) -> u128 {
+const fn mask(keys: &[KnownKey]) -> u128 {
     let (mut out, mut i) = (0, 0);
-    while i < bits.len() {
-        out |= 1 << bits[i] as u32;
+    while i < keys.len() {
+        out |= keys[i].bit();
         i += 1;
     }
     out
 }
 
 pub(crate) const PAINT_MASK: u128 = mask(&[
-    Bit::Opacity,
-    Bit::Color,
-    Bit::StrokeWidth,
-    Bit::BlendMode,
-    Bit::Style,
-    Bit::StrokeJoin,
-    Bit::StrokeCap,
-    Bit::StrokeMiter,
-    Bit::AntiAlias,
-    Bit::Dither,
-    Bit::Paint,
+    KnownKey::Opacity,
+    KnownKey::Color,
+    KnownKey::StrokeWidth,
+    KnownKey::BlendMode,
+    KnownKey::Style,
+    KnownKey::StrokeJoin,
+    KnownKey::StrokeCap,
+    KnownKey::StrokeMiter,
+    KnownKey::AntiAlias,
+    KnownKey::Dither,
+    KnownKey::Paint,
 ]);
-
-impl PropKey {
-    #[cfg(test)]
-    fn is_paint(&self) -> bool {
-        self.bit() & PAINT_MASK != 0
-    }
-}
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn every_known_name_is_its_own_key() {
-        for name in PropKey::NAMES {
-            let key = PropKey::from(name.to_string());
-            assert!(!matches!(key, PropKey::Custom(_)), "{name} fell back to a custom key");
+    fn every_known_name_is_its_own_key_and_id() {
+        for (id, name) in KnownKey::NAMES.iter().enumerate() {
+            let key = KnownKey::parse(name).unwrap_or_else(|| panic!("{name} is no known key"));
             assert_eq!(key.as_str(), *name);
+            assert_eq!(key as usize, id);
+            assert_eq!(KnownKey::from_id(id as u32), Some(key));
         }
+        assert_eq!(KnownKey::from_id(KnownKey::NAMES.len() as u32), None);
     }
 
     #[test]
-    fn an_unknown_name_is_a_custom_key() {
-        let key = PropKey::from("myOwnProp".to_string());
-        assert_eq!(key, PropKey::Custom("myOwnProp".into()));
-        assert_eq!(key.as_str(), "myOwnProp");
-        assert_ne!(key, PropKey::Custom("another".into()));
+    fn an_unknown_name_is_no_known_key() {
+        assert_eq!(KnownKey::parse("myOwnProp"), None);
     }
 
     #[test]
-    fn every_known_key_has_its_own_bit_and_a_custom_one_none() {
+    fn every_known_key_has_its_own_bit() {
         let mut seen = 0u128;
-        for name in PropKey::NAMES {
-            let bit = PropKey::from(name.to_string()).bit();
+        for name in KnownKey::NAMES {
+            let bit = KnownKey::parse(name).unwrap().bit();
             assert_eq!(bit.count_ones(), 1, "{name}");
             assert_eq!(seen & bit, 0, "{name} shares a bit");
             seen |= bit;
         }
-        assert_eq!(PropKey::Custom("x".into()).bit(), 0);
     }
 
     #[test]
     fn only_paint_props_are_paint_props() {
-        assert!(PropKey::StrokeWidth.is_paint());
-        assert!(PropKey::Opacity.is_paint());
-        assert!(!PropKey::ZIndex.is_paint());
-        assert!(!PropKey::Custom("color".into()).is_paint());
+        let is_paint = |key: KnownKey| key.bit() & PAINT_MASK != 0;
+        assert!(is_paint(KnownKey::StrokeWidth));
+        assert!(is_paint(KnownKey::Opacity));
+        assert!(!is_paint(KnownKey::ZIndex));
     }
 }
