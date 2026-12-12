@@ -41,4 +41,6 @@ nsh-webgpu's views are not used. Its Linux canvas reads every frame back through
 
 ## Pins
 
+What waits on upstream releases, and what to delete then: [upstream-todo.md](upstream-todo.md).
+
 Every `nsh-*` crate is the same NSH release, and so must the CLI be: two copies of `nsh-core` do not type-check. Moving NSH moves them together (`Cargo.toml`, `examples/*/native/Cargo.toml`, AGENTS.md, CI).
