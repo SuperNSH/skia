@@ -16,6 +16,9 @@ use crate::{
 pub(crate) fn floats(value: JsIn<'_>) -> Result<Option<Vec<f32>>, PropError> {
     match value.class() {
         Some(JsClass::Array) => {
+            if !matches!(value.index(0)?.get().kind(), JsKind::Number | JsKind::Undefined) {
+                return Ok(None);
+            }
             let Some(items) = value.primitives()? else { return Ok(None) };
             let mut out = Vec::with_capacity(items.len());
             for item in items {
@@ -104,11 +107,11 @@ impl JsValue for Value {
                 (0..len).map(|i| Value::from_js(value.index(i)?.get())).collect::<Result<_, _>>().map(Value::List)
             }
             JsKind::Object => {
-                if let Some(f) = floats(value)? {
-                    return Ok(Value::Floats(f.into()));
-                }
                 if let Some(found) = value.host().instance(value.raw()) {
                     return instance(value, found.def()).ok_or_else(|| value.expected("a Skia object"));
+                }
+                if let Some(f) = floats(value)? {
+                    return Ok(Value::Floats(f.into()));
                 }
                 let mut fields = Vec::new();
                 for key in value.keys()? {

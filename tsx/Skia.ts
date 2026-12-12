@@ -236,7 +236,7 @@ export const Skia = {
   },
   Picture: {
     Make: (data: SkData | Uint8Array | ArrayBuffer) =>
-      SkPicture.fromBytes(data instanceof SkData ? data.bytes() : data),
+      data instanceof SkData ? SkPicture.fromData(data) : SkPicture.fromBytes(data),
     MakeEmpty: () => SkPicture.makeEmpty(),
   },
   Surface: {
