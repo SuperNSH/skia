@@ -1,4 +1,13 @@
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::RefCell,
+    ffi::c_void,
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 use nsh_core::{
     element::{JsError, Later},
@@ -23,7 +32,7 @@ use crate::{
 };
 
 enum Target {
-    Surface(Surface),
+    Surface { surface: Surface, gpu: bool },
     Recorder(PictureRecorder),
     Done,
 }
@@ -36,10 +45,16 @@ pub struct SkCanvas(Shared);
 impl SkCanvas {
     pub(crate) fn draw<R>(&self, f: impl FnOnce(&Canvas) -> R) -> Result<R, String> {
         match &mut *self.0.borrow_mut() {
-            Target::Surface(s) => Ok(f(s.canvas())),
+            Target::Surface { surface, .. } => Ok(f(surface.canvas())),
             Target::Recorder(r) => r.recording_canvas().map(f).ok_or_else(|| "nothing is being recorded".into()),
             Target::Done => Err("the recording this canvas belongs to is finished".into()),
         }
+    }
+}
+
+impl SkCanvas {
+    pub(crate) fn is_gpu(&self) -> bool {
+        matches!(&*self.0.borrow(), Target::Surface { gpu: true, .. })
     }
 }
 
@@ -360,7 +375,7 @@ impl SkCanvas {
     }
     pub fn read_pixels(&self, src_x: i32, src_y: i32, image_info: InfoArg) -> Result<Later<Vec<u8>>, JsError> {
         match &mut *self.0.borrow_mut() {
-            Target::Surface(s) => Ok(pixels_later(s.image_snapshot(), (src_x, src_y), image_info)),
+            Target::Surface { surface, .. } => Ok(pixels_later(surface.image_snapshot(), (src_x, src_y), image_info)),
             _ => Err(errors::validation("readPixels: this canvas has no pixels to read (it records a picture)")),
         }
     }
@@ -431,12 +446,26 @@ impl SkSurface {
             })
             .flatten()
             .flatten();
+        let gpu = on_gpu.is_some();
         let surface = match on_gpu {
             Some(surface) => surface,
             None => raster(width, height)
                 .map_err(|_| errors::out_of_memory(format!("Surface: no memory for a {width}x{height} surface")))?,
         };
-        Ok(SkSurface { target: Rc::new(RefCell::new(Target::Surface(surface))), width, height })
+        Ok(SkSurface { target: Rc::new(RefCell::new(Target::Surface { surface, gpu })), width, height })
+    }
+
+    fn flush_gpu(&self) -> Option<Arc<AtomicBool>> {
+        let Target::Surface { surface, gpu: true } = &mut *self.target.borrow_mut() else { return None };
+        crate::interop::with_context(|context| {
+            let done = Arc::new(AtomicBool::new(false));
+            let mut info = gpu::FlushInfo::default();
+            // SAFETY: Skia calls on_finished once for this one flush, even when it fails or the context drops.
+            unsafe { info.set_finished_proc(Some(on_finished), Arc::into_raw(done.clone()) as *mut c_void) };
+            let _ = context.flush_surface_with_access(surface, surfaces::BackendSurfaceAccess::NoAccess, &info);
+            context.submit(gpu::SyncCpu::No);
+            done
+        })
     }
 }
 
@@ -456,7 +485,9 @@ impl SkSurface {
         bounds: Option<RectArg>,
         output_image: Option<Instance<SkImage>>,
     ) -> Result<Instance<SkImage>, JsError> {
-        let Target::Surface(s) = &mut *self.target.borrow_mut() else { return Err(errors::internal("no surface")) };
+        let Target::Surface { surface: s, .. } = &mut *self.target.borrow_mut() else {
+            return Err(errors::internal("no surface"));
+        };
         let image = match bounds {
             None => s.image_snapshot(),
             Some(b) if !b.0.intersects(Rect::from_iwh(self.width, self.height)) => {
@@ -474,17 +505,31 @@ impl SkSurface {
         self.make_image_snapshot(None, None)
     }
     pub fn pixels(&self) -> Result<Vec<u8>, String> {
-        let Target::Surface(s) = &mut *self.target.borrow_mut() else { return Err("no surface".into()) };
+        let Target::Surface { surface: s, .. } = &mut *self.target.borrow_mut() else {
+            return Err("no surface".into());
+        };
         read_pixels(&s.image_snapshot())
     }
     pub fn flush(&self) {
-        if let Target::Surface(s) = &mut *self.target.borrow_mut() {
+        if let Target::Surface { surface: s, .. } = &mut *self.target.borrow_mut() {
             crate::interop::with_context(|context| context.flush_and_submit_surface(s, None).is_ok());
         }
     }
     pub fn flush_async(&self) -> Later<()> {
-        self.flush();
-        Later::new(async { Ok::<_, JsError>(()) })
+        let Some(done) = self.flush_gpu() else {
+            self.flush();
+            return Later::new(async { Ok::<_, JsError>(()) });
+        };
+        Later::new(async move {
+            while !done.load(Ordering::Acquire) {
+                crate::interop::check_async_work_completion();
+                if done.load(Ordering::Acquire) || !crate::interop::has_context() {
+                    break;
+                }
+                timer(Duration::from_millis(1)).await;
+            }
+            Ok::<_, JsError>(())
+        })
     }
     pub fn width(&self) -> i32 {
         self.width
@@ -492,6 +537,12 @@ impl SkSurface {
     pub fn height(&self) -> i32 {
         self.height
     }
+}
+
+unsafe extern "C" fn on_finished(context: *mut c_void) {
+    // SAFETY: the pointer flush_gpu leaked with Arc::into_raw; Skia calls this once per flush.
+    let done = unsafe { Arc::from_raw(context as *const AtomicBool) };
+    done.store(true, Ordering::Release);
 }
 
 #[class]
@@ -521,5 +572,35 @@ impl SkPictureRecorder {
             Target::Recorder(mut r) => r.finish_recording_as_picture(None).map(Into::into).ok_or_else(bad("picture")),
             _ => Err("nothing is being recorded".into()),
         }
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use std::time::Instant;
+
+    use super::*;
+    use crate::interop;
+
+    #[test]
+    fn flush_async_waits_for_the_finished_proc_on_the_gpu() {
+        assert!(SkSurface::make(4, 4).unwrap().flush_gpu().is_none());
+        interop::activate().unwrap();
+        let surface = SkSurface::make_offscreen(4, 4).unwrap();
+        surface
+            .get_canvas()
+            .draw(|c| {
+                c.clear(skia_safe::Color::RED);
+            })
+            .unwrap();
+        let done = surface.flush_gpu().expect("a GPU surface");
+        let start = Instant::now();
+        while !done.load(Ordering::Acquire) && start.elapsed() < Duration::from_secs(5) {
+            interop::check_async_work_completion();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(done.load(Ordering::Acquire));
+        assert_eq!(Arc::strong_count(&done), 1);
+        interop::release();
     }
 }

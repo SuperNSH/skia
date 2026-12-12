@@ -80,6 +80,7 @@ mod native {
 
     pub(super) fn wgpu_context(device: &wgpu::Device, queue: &wgpu::Queue) -> Option<DirectContext> {
         let _ = queue;
+        // why: Skia submits to wgpu's raw queue without wgpu's lock; callers serialize (`GpuContext::new`).
         // SAFETY: wgpu's own device, which outlives the context (`GpuContext` holds both, context first).
         let hal = unsafe { device.as_hal::<Api>()? };
         let shared = hal.shared_instance();
@@ -194,6 +195,22 @@ pub fn with_context<R>(f: impl FnOnce(&mut DirectContext) -> R) -> Option<R> {
     ACTIVE.with_borrow_mut(|active| active.as_mut().filter(|a| a.users > 0).map(|a| f(&mut a.context)))
 }
 
+pub(crate) fn has_context() -> bool {
+    ACTIVE.with_borrow(Option::is_some)
+}
+
+pub(crate) fn check_async_work_completion() {
+    ACTIVE.with_borrow_mut(|active| {
+        if let Some(active) = active {
+            active.context.check_async_work_completion();
+        }
+    });
+}
+
+pub(crate) fn is_on_active_gpu(image: &Image) -> bool {
+    image.is_texture_backed() && with_context(|context| image.is_valid(Some(context.as_recorder()))).unwrap_or(false)
+}
+
 pub fn raster(image: &Image) -> Option<Image> {
     if !image.is_texture_backed() {
         return Some(image.clone());
@@ -208,6 +225,8 @@ pub struct GpuContext {
 }
 
 impl GpuContext {
+    /// On Vulkan, Skia submits to wgpu's `VkQueue` itself: keep wgpu's submits and presents off other threads while
+    /// this context flushes, since Vulkan requires the queue's use to be externally synchronized.
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Option<Self> {
         let context = native::wgpu_context(device, queue)?;
         Some(Self { context, _queue: queue.clone(), _device: device.clone() })
@@ -296,10 +315,7 @@ mod tests {
     use skia_safe::Color;
 
     use super::*;
-    use crate::{
-        canvas::SkSurface,
-        objects::{SkImage, read_pixels},
-    };
+    use crate::{canvas::SkSurface, objects::SkImage};
 
     const RED: [u8; 4] = [255, 0, 0, 255];
 
@@ -341,13 +357,19 @@ mod tests {
         assert_eq!(texture.pixels().unwrap(), RED.repeat(16));
         release();
     }
+}
 
-    fn wgpu_device() -> (wgpu::Device, wgpu::Queue) {
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod wgpu_tests {
+    use super::*;
+    use crate::objects::read_pixels;
+
+    fn wgpu_device() -> Option<(wgpu::Device, wgpu::Queue)> {
         let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
-        desc.backends = wgpu::Backends::METAL;
+        desc.backends = if native::BACKEND == Backend::Metal { wgpu::Backends::METAL } else { wgpu::Backends::VULKAN };
         let instance = wgpu::Instance::new(desc);
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).unwrap();
-        pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap()
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok()?;
+        pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).ok()
     }
 
     fn read_back(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture) -> Vec<u8> {
@@ -375,7 +397,10 @@ mod tests {
 
     #[test]
     fn a_wgpu_texture_becomes_a_skia_image_and_a_skia_image_a_wgpu_texture() {
-        let (device, queue) = wgpu_device();
+        let Some((device, queue)) = wgpu_device() else {
+            eprintln!("no {} adapter: skipped", native::BACKEND.name());
+            return;
+        };
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: None,
             size: wgpu::Extent3d { width: 4, height: 4, depth_or_array_layers: 1 },
@@ -393,7 +418,13 @@ mod tests {
             wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(16), rows_per_image: Some(4) },
             texture.size(),
         );
-        queue.submit([]);
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let state = wgpu::TextureUses::RESOURCE;
+        encoder.transition_resources(
+            std::iter::empty(),
+            [wgpu::TextureTransition { texture: &texture, selector: None, state }].into_iter(),
+        );
+        queue.submit([encoder.finish()]);
         let mut gpu = GpuContext::new(&device, &queue).unwrap();
         let image = borrow_wgpu_texture(gpu.context(), &texture, ColorType::RGBA8888, AlphaType::Unpremul).unwrap();
         assert!(image.is_texture_backed());

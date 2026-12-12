@@ -244,7 +244,7 @@ export const Skia = {
     MakeOffscreen: (width: number, height: number) => SkSurface.makeOffscreen(width, height),
   },
   Skottie: {
-    Make: (json: string) => SkSkottie.make(json),
+    Make: (json: string, assets?: Assets) => SkSkottie.make(json, assets),
   },
   getNativeDevice: () => SkNativeDevice.get(),
 };

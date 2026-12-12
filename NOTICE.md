@@ -22,14 +22,14 @@ in `src/paint.rs`) are copied or adapted from `packages/skia/src`.
 ## nsh-webgpu
 
 https://github.com/SuperNSH/webgpu (MIT, by the same author). The Android canvas (`src/view/android.rs`: a `TextureView`
-followed on each choreographer frame, its `Surface` turned into an `ANativeWindow`) and the Windows canvas window
+whose `Surface` is turned into an `ANativeWindow`) and the Windows canvas window
 (`src/view/windows.rs`: the window class and its procedure) are adapted from its `src/surface/android.rs` and
 `src/surface/windows.rs`; the iOS view (`src/view/ios.rs`) follows its `src/surface/ios.rs`.
 
 ## rust-skia
 
 `vendor/skia-bindings` and `vendor/skia-safe` are [rust-skia](https://github.com/rust-skia/rust-skia) 0.158.0 (MIT), without their tests and
-examples, with `build_support/private_symbols.rs` added, bindgen at 0.72, and no `wgpu` features. Their licence: `vendor/LICENSE-rust-skia`.
+examples, with `build_support/private_symbols.rs` added, `FlushInfo`'s callbacks (`src/gpu/ganesh/types.rs`, from rust-skia#1405), bindgen at 0.72, and no `wgpu` features. Their licence: `vendor/LICENSE-rust-skia`.
 
 ## Linked, not copied
 

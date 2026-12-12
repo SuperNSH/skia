@@ -1888,7 +1888,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-skia-safe"
-version = "0.158.0"
+version = "0.158.1"
 dependencies = [
  "base64",
  "bitflags 2.13.2",

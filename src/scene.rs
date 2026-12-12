@@ -17,7 +17,7 @@ use crate::{
     objects::{SkImage, SkPicture, SkRuntimeEffect, get, noise, set_uniform, vertices, with_gradient},
     paint::{new_paint, set_plus_darker},
     path::{Stroke, done, stroked, trimmed},
-    prop::PropKey as P,
+    prop::{PAINT_MASK, PropKey as P},
     value::{Value, sampling_of},
 };
 
@@ -50,7 +50,7 @@ macro_rules! kinds {
 kinds! {
     Drawing {
         Group Layer Circle Fill Image Points Path Rect RRect Oval Line Patch Vertices DiffRect Text TextPath TextBlob
-        Glyphs Picture ImageSVG Atlas Paragraph Box BoxShadow BackdropFilter
+        Glyphs Picture ImageSVG Atlas Paragraph Box BoxShadow BackdropFilter Skottie
     }
     Paints { Paint }
     Shaders {
@@ -76,6 +76,8 @@ kinds! {
 pub(crate) struct Node {
     kind: Kind,
     props: Vec<(P, Value)>,
+    present: u128,
+    z_index: f32,
     children: Vec<NodeRc>,
     errors: Vec<String>,
 }
@@ -107,10 +109,10 @@ impl JsValue for Nodes {
     }
 }
 
-fn picture_of(root: &NodeRc, width: f32, height: f32) -> Res<(Picture, Vec<String>)> {
+fn picture_of(root: &NodeRc, width: f32, height: f32, on_active_gpu: bool) -> Res<(Picture, Vec<String>)> {
     let mut errors = Vec::new();
     let picture = record(Rect::from_wh(width, height), |canvas| {
-        let mut ctx = Ctx { canvas, declarations: Vec::new(), errors: &mut errors };
+        let mut ctx = Ctx { canvas, declarations: Vec::new(), errors: &mut errors, share_gpu: on_active_gpu };
         let base = Level { paint: new_paint(), opacity: 1.0 };
         ctx.children(root.borrow().children.iter(), &base);
         Ok(())
@@ -123,14 +125,28 @@ fn picture_of(root: &NodeRc, width: f32, height: f32) -> Res<(Picture, Vec<Strin
 impl SkNode {
     pub fn new(kind: String) -> Result<SkNode, String> {
         let kind = Kind::parse(&kind).ok_or_else(|| format!("there is no node `{kind}`"))?;
-        Ok(SkNode(Rc::new(RefCell::new(Node { kind, props: Vec::new(), children: Vec::new(), errors: Vec::new() }))))
+        Ok(SkNode(Rc::new(RefCell::new(Node {
+            kind,
+            props: Vec::new(),
+            present: 0,
+            z_index: 0.0,
+            children: Vec::new(),
+            errors: Vec::new(),
+        }))))
     }
     pub fn set(&self, name: String, value: Value) -> Result<(), String> {
         let key = P::from(name);
         let value = value.prepared(&key)?;
         let mut node = self.0.borrow_mut();
         node.props.retain(|(k, _)| *k != key);
-        if !matches!(value, Value::Null) {
+        let bit = key.bit();
+        if key == P::ZIndex {
+            node.z_index = value.number().unwrap_or(0.0);
+        }
+        if matches!(value, Value::Null) {
+            node.present &= !bit;
+        } else {
+            node.present |= bit;
             node.props.push((key, value));
         }
         Ok(())
@@ -139,11 +155,11 @@ impl SkNode {
         self.0.borrow_mut().children = children.0;
     }
     pub fn picture(&self, width: f32, height: f32) -> Result<SkPicture, String> {
-        let (picture, errors) = picture_of(&self.0, width, height)?;
+        let (picture, errors) = picture_of(&self.0, width, height, false)?;
         errors.into_iter().next().map_or(Ok(picture.into()), Err)
     }
     pub fn draw_on(&self, canvas: Instance<SkCanvas>, width: f32, height: f32) -> Result<(), String> {
-        let (picture, errors) = picture_of(&self.0, width, height)?;
+        let (picture, errors) = picture_of(&self.0, width, height, canvas.with(|c| c.is_gpu()))?;
         canvas.with(|c| {
             c.draw(|c| {
                 c.draw_picture(&picture, None, None);
@@ -156,7 +172,7 @@ impl SkNode {
         self.0.borrow().errors.clone()
     }
     pub fn snapshot(&self, width: f32, height: f32, scale: f32) -> Result<SkImage, String> {
-        let (picture, _) = picture_of(&self.0, width, height)?;
+        let (picture, _) = picture_of(&self.0, width, height, false)?;
         let mut surface = raster((width * scale).round().max(1.0) as i32, (height * scale).round().max(1.0) as i32)?;
         surface.canvas().scale((scale, scale)).draw_picture(&picture, None, None);
         Ok(surface.image_snapshot().into())
@@ -171,7 +187,7 @@ impl SkNode {
         w: f32,
         h: f32,
     ) -> Result<SkImage, String> {
-        let (picture, _) = picture_of(&self.0, width, height)?;
+        let (picture, _) = picture_of(&self.0, width, height, false)?;
         let mut surface = raster((w * scale).round().max(1.0) as i32, (h * scale).round().max(1.0) as i32)?;
         let canvas = surface.canvas();
         canvas.scale((scale, scale)).translate((-x, -y)).clip_rect(Rect::from_wh(width, height), None, None);
@@ -179,7 +195,7 @@ impl SkNode {
         Ok(surface.image_snapshot().into())
     }
     pub fn present(&self, id: u32, width: f32, height: f32) -> Result<Vec<String>, String> {
-        let (picture, errors) = picture_of(&self.0, width, height)?;
+        let (picture, errors) = picture_of(&self.0, width, height, false)?;
         crate::view::show(id, picture);
         Ok(errors)
     }
@@ -187,7 +203,14 @@ impl SkNode {
 
 impl Node {
     fn get(&self, key: P) -> Option<&Value> {
+        let bit = key.bit();
+        if bit != 0 && self.present & bit == 0 {
+            return None;
+        }
         self.props.iter().find(|(k, _)| *k == key).map(|(_, v)| v)
+    }
+    fn has_paint(&self) -> bool {
+        self.present & PAINT_MASK != 0
     }
     fn num(&self, key: P) -> Option<f32> {
         self.get(key)?.number()
@@ -529,13 +552,13 @@ fn push_path_effects<'a>(nodes: impl Iterator<Item = &'a NodeRc>, stack: &mut Ve
     Ok(())
 }
 
-fn push_shaders<'a>(nodes: impl Iterator<Item = &'a NodeRc>, stack: &mut Vec<Shader>) -> Res<()> {
+fn push_shaders<'a>(nodes: impl Iterator<Item = &'a NodeRc>, stack: &mut Vec<Shader>, share_gpu: bool) -> Res<()> {
     for node in nodes {
         let node = node.borrow();
         let first = stack.len();
-        push_shaders(node.children.iter(), stack)?;
+        push_shaders(node.children.iter(), stack, share_gpu)?;
         let children = stack.split_off(first);
-        if let Some(shader) = shader(&node, children)? {
+        if let Some(shader) = shader(&node, children, share_gpu)? {
             stack.push(shader);
         }
     }
@@ -565,7 +588,7 @@ fn uniforms(effect: &SkRuntimeEffect, values: Option<&Value>) -> Res<Vec<f32>> {
     Ok(out)
 }
 
-fn shader(node: &Node, children: Vec<Shader>) -> Res<Option<Shader>> {
+fn shader(node: &Node, children: Vec<Shader>, share_gpu: bool) -> Res<Option<Shader>> {
     let made = match node.kind {
         Kind::Shader => {
             let Some(Value::Effect(effect)) = node.get(P::Source) else {
@@ -609,7 +632,7 @@ fn shader(node: &Node, children: Vec<Shader>) -> Res<Option<Shader>> {
         }
         Kind::ImageShader => {
             let Some(Value::Image(image)) = node.get(P::Image) else { return Ok(None) };
-            let image = drawable(image);
+            let image = drawable(image, share_gpu);
             let mut m = Matrix::default();
             let has_rect =
                 node.get(P::Rect).is_some() || (node.num(P::Width).is_some() && node.num(P::Height).is_some());
@@ -657,17 +680,18 @@ fn push_image_filters<'a>(
     nodes: impl Iterator<Item = &'a NodeRc>,
     stack: &mut Vec<ImageFilter>,
     shader_stack: &mut Vec<Shader>,
+    share_gpu: bool,
 ) -> Res<()> {
     for node in nodes {
         let node = node.borrow();
         if node.family() == Family::Shaders {
             let first = shader_stack.len();
-            push_shaders(node.children.iter(), shader_stack)?;
+            push_shaders(node.children.iter(), shader_stack, share_gpu)?;
             let children = shader_stack.split_off(first);
-            shader_stack.extend(shader(&node, children)?);
+            shader_stack.extend(shader(&node, children, share_gpu)?);
             continue;
         }
-        push_image_filters(node.children.iter(), stack, shader_stack)?;
+        push_image_filters(node.children.iter(), stack, shader_stack, share_gpu)?;
         let made = match node.kind {
             Kind::ImageFilter => {
                 let Some(Value::ImageFilter(f)) = node.get(P::Filter) else {
@@ -819,7 +843,7 @@ struct Effects {
 }
 
 impl Effects {
-    fn of(node: &Node) -> Res<Self> {
+    fn of(node: &Node, share_gpu: bool) -> Res<Self> {
         let mut e = Effects {
             color_filters: Vec::new(),
             image_filters: Vec::new(),
@@ -828,9 +852,9 @@ impl Effects {
             path_effects: Vec::new(),
         };
         push_color_filters(node.of(Family::ColorFilters), &mut e.color_filters)?;
-        push_image_filters(node.of(Family::ImageFilters), &mut e.image_filters, &mut e.shaders)?;
+        push_image_filters(node.of(Family::ImageFilters), &mut e.image_filters, &mut e.shaders, share_gpu)?;
         e.mask = mask_filter(node)?;
-        push_shaders(node.of(Family::Shaders), &mut e.shaders)?;
+        push_shaders(node.of(Family::Shaders), &mut e.shaders, share_gpu)?;
         push_path_effects(node.of(Family::PathEffects), &mut e.path_effects)?;
         Ok(e)
     }
@@ -858,11 +882,12 @@ struct Ctx<'a> {
     canvas: &'a Canvas,
     declarations: Vec<Paint>,
     errors: &'a mut Vec<String>,
+    share_gpu: bool,
 }
 
 impl Ctx<'_> {
     fn children<'n>(&mut self, nodes: impl Iterator<Item = &'n NodeRc> + Clone, level: &Level) {
-        let z = |n: &NodeRc| n.borrow().num_or(P::ZIndex, 0.);
+        let z = |n: &NodeRc| n.borrow().z_index;
         if nodes.clone().all(|n| z(n) == 0.0) {
             nodes.for_each(|node| self.child(node, level));
             return;
@@ -884,10 +909,10 @@ impl Ctx<'_> {
         let mut own = None;
         let has_effects =
             node.children.iter().any(|c| !matches!(c.borrow().family(), Family::Drawing | Family::Paints));
-        if has_effects || node.props.iter().any(|(k, _)| k.is_paint()) {
+        if has_effects || node.has_paint() {
             let mut level = parent.clone();
             set_paint(&mut level, node, false)?;
-            let mut effects = Effects::of(node)?;
+            let mut effects = Effects::of(node, self.share_gpu)?;
             if node.kind == Kind::BackdropFilter {
                 self.backdrop(&mut effects);
             } else {
@@ -900,7 +925,7 @@ impl Ctx<'_> {
             let paint = paint.borrow();
             let mut declared = Level { paint: new_paint(), opacity: level.opacity };
             set_paint(&mut declared, &paint, true)?;
-            Effects::of(&paint)?.apply(&mut declared.paint);
+            Effects::of(&paint, self.share_gpu)?.apply(&mut declared.paint);
             self.declarations.push(declared.paint);
         }
         let saves = self.canvas.save_count();
@@ -1001,7 +1026,7 @@ impl Ctx<'_> {
             }
             Kind::Image => {
                 let Some(Value::Image(image)) = node.get(P::Image) else { return Ok(()) };
-                let image = drawable(image);
+                let image = drawable(image, self.share_gpu);
                 let bounds = Rect::from_iwh(image.width(), image.height());
                 let (src, dst) = fit_rects(node.text(P::Fit).unwrap_or("contain"), bounds, node.rect()?)?;
                 let src = Some((&src, SrcRectConstraint::Strict));
@@ -1052,6 +1077,11 @@ impl Ctx<'_> {
                     return Err(node.missing(P::Picture, "a picture"));
                 };
                 p.with(|p| done(canvas.draw_picture(&p.0, None, None)));
+            }
+            Kind::Skottie => {
+                let Some(Value::Skottie(animation)) = node.get(P::Animation) else { return Ok(()) };
+                let frame = node.need(P::Frame)?;
+                animation.with(|a| a.draw(canvas, frame.into()));
             }
             Kind::Paragraph => {
                 let Some(Value::Paragraph(p)) = node.get(P::Paragraph) else { return Ok(()) };
@@ -1139,7 +1169,16 @@ impl Ctx<'_> {
                 let sprites = sprites.ok_or_else(|| node.missing(P::Sprites, "a list of rectangles"))?;
                 let transforms = transforms.ok_or_else(|| node.missing(P::Transforms, "a list of RSXforms"))?;
                 let (colors, mode, sampling) = (node.colors()?, node.blend(P::ColorBlendMode)?, node.sampling()?);
-                atlas_on(canvas, &drawable(image), &sprites, &transforms, colors.as_deref(), mode, sampling, paint)?;
+                atlas_on(
+                    canvas,
+                    &drawable(image, self.share_gpu),
+                    &sprites,
+                    &transforms,
+                    colors.as_deref(),
+                    mode,
+                    sampling,
+                    paint,
+                )?;
             }
             Kind::Box => self.draw_box(node, paint)?,
             _ => {}
@@ -1194,8 +1233,11 @@ impl Ctx<'_> {
     }
 }
 
-fn drawable(image: &Instance<SkImage>) -> skia_safe::Image {
+fn drawable(image: &Instance<SkImage>, share_gpu: bool) -> skia_safe::Image {
     let image = image.with(|i| i.0.clone());
+    if share_gpu && crate::interop::is_on_active_gpu(&image) {
+        return image;
+    }
     crate::interop::raster(&image).unwrap_or(image)
 }
 
@@ -1263,6 +1305,65 @@ mod tests {
     fn pixel(image: &SkImage, x: usize, y: usize) -> Vec<u8> {
         let i = (y * image.0.width() as usize + x) * 4;
         crate::objects::read_pixels(&image.0).unwrap()[i..i + 4].to_vec()
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_gpu_canvas_draws_a_texture_image_as_it_is() {
+        use crate::{canvas::SkSurface, interop};
+        interop::activate().unwrap();
+        let mut red = raster(2, 2).unwrap();
+        red.canvas().clear(skia_safe::Color::RED);
+        let texture = Instance::new(SkImage(red.image_snapshot()).make_texture_image());
+        assert!(drawable(&texture, true).is_texture_backed());
+        assert!(!drawable(&texture, false).is_texture_backed());
+        let image = SkNode::new("Image".into()).unwrap();
+        image.set("image".into(), Value::Image(texture)).unwrap();
+        image.set("width".into(), Value::Number(2.)).unwrap();
+        image.set("height".into(), Value::Number(2.)).unwrap();
+        let root = SkNode::new("Group".into()).unwrap();
+        root.set_children(Nodes(vec![image.0.clone()]));
+        let surface = SkSurface::make_offscreen(2, 2).unwrap();
+        root.draw_on(Instance::new(surface.get_canvas()), 2., 2.).unwrap();
+        assert_eq!(surface.pixels().unwrap(), [255, 0, 0, 255].repeat(4));
+        interop::release();
+    }
+
+    #[cfg(all(feature = "skottie", target_os = "linux"))]
+    #[test]
+    fn a_skottie_node_draws_its_animation_with_the_image_assets_given() {
+        use crate::{objects::Assets, skottie::SkSkottie};
+        const LOTTIE: &str = r#"{"v":"5.7.0","fr":30,"ip":0,"op":30,"w":2,"h":2,
+            "assets":[{"id":"red","w":2,"h":2,"u":"","p":"red.png","e":0}],
+            "layers":[{"ty":2,"refId":"red","ind":1,"ip":0,"op":30,"st":0,"ks":{"o":{"a":0,"k":100},
+            "r":{"a":0,"k":0},"p":{"a":0,"k":[0,0,0]},"a":{"a":0,"k":[0,0,0]},"s":{"a":0,"k":[100,100,100]}}}]}"#;
+        let mut red = raster(2, 2).unwrap();
+        red.canvas().clear(skia_safe::Color::RED);
+        let png = red.image_snapshot().encode(None, skia_safe::EncodedImageFormat::PNG, None).unwrap();
+        let assets = Assets([("red.png".to_string(), png)].into());
+        let animation = SkSkottie::make(LOTTIE.into(), Some(assets)).unwrap();
+        let node = SkNode::new("Skottie".into()).unwrap();
+        node.set("animation".into(), Value::Skottie(Instance::new(animation))).unwrap();
+        node.set("frame".into(), Value::Number(0.)).unwrap();
+        let root = SkNode::new("Group".into()).unwrap();
+        root.set_children(Nodes(vec![node.0.clone()]));
+        let image = root.snapshot(2., 2., 1.).unwrap();
+        assert_eq!(crate::objects::read_pixels(&image.0).unwrap(), [255, 0, 0, 255].repeat(4));
+    }
+
+    #[test]
+    fn z_index_and_paint_props_follow_set_and_null() {
+        let node = SkNode::new("Rect".into()).unwrap();
+        node.set("zIndex".into(), Value::Number(2.)).unwrap();
+        node.set("color".into(), Value::Text("red".into())).unwrap();
+        assert_eq!(node.0.borrow().z_index, 2.);
+        assert!(node.0.borrow().has_paint());
+        node.set("zIndex".into(), Value::Null).unwrap();
+        node.set("color".into(), Value::Null).unwrap();
+        let node = node.0.borrow();
+        assert_eq!(node.z_index, 0.);
+        assert!(!node.has_paint());
+        assert!(node.get(P::ZIndex).is_none());
     }
 
     #[test]

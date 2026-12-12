@@ -8,9 +8,22 @@ macro_rules! keys {
             Custom(Arc<str>),
         }
 
+        #[derive(Clone, Copy)]
+        #[allow(dead_code)]
+        enum Bit { $($key,)* }
+
+        const _: () = assert!([$(Bit::$key,)*].len() <= 128);
+
         impl PropKey {
             #[cfg(test)]
             const NAMES: &[&str] = &[$($name,)*];
+
+            pub(crate) fn bit(&self) -> u128 {
+                match self {
+                    $(PropKey::$key => 1 << Bit::$key as u32,)*
+                    PropKey::Custom(_) => 0,
+                }
+            }
 
             pub(crate) fn as_str(&self) -> &str {
                 match self {
@@ -33,6 +46,7 @@ macro_rules! keys {
 
 keys! {
     Advance = "advance",
+    Animation = "animation",
     AntiAlias = "antiAlias",
     BlendMode = "blendMode",
     Blob = "blob",
@@ -58,6 +72,7 @@ keys! {
     Fit = "fit",
     Flags = "flags",
     Font = "font",
+    Frame = "frame",
     FreqX = "freqX",
     FreqY = "freqY",
     Glyphs = "glyphs",
@@ -125,22 +140,33 @@ keys! {
     ZIndex = "zIndex",
 }
 
+const fn mask(bits: &[Bit]) -> u128 {
+    let (mut out, mut i) = (0, 0);
+    while i < bits.len() {
+        out |= 1 << bits[i] as u32;
+        i += 1;
+    }
+    out
+}
+
+pub(crate) const PAINT_MASK: u128 = mask(&[
+    Bit::Opacity,
+    Bit::Color,
+    Bit::StrokeWidth,
+    Bit::BlendMode,
+    Bit::Style,
+    Bit::StrokeJoin,
+    Bit::StrokeCap,
+    Bit::StrokeMiter,
+    Bit::AntiAlias,
+    Bit::Dither,
+    Bit::Paint,
+]);
+
 impl PropKey {
-    pub(crate) fn is_paint(&self) -> bool {
-        matches!(
-            self,
-            PropKey::Opacity
-                | PropKey::Color
-                | PropKey::StrokeWidth
-                | PropKey::BlendMode
-                | PropKey::Style
-                | PropKey::StrokeJoin
-                | PropKey::StrokeCap
-                | PropKey::StrokeMiter
-                | PropKey::AntiAlias
-                | PropKey::Dither
-                | PropKey::Paint
-        )
+    #[cfg(test)]
+    fn is_paint(&self) -> bool {
+        self.bit() & PAINT_MASK != 0
     }
 }
 
@@ -163,6 +189,18 @@ mod tests {
         assert_eq!(key, PropKey::Custom("myOwnProp".into()));
         assert_eq!(key.as_str(), "myOwnProp");
         assert_ne!(key, PropKey::Custom("another".into()));
+    }
+
+    #[test]
+    fn every_known_key_has_its_own_bit_and_a_custom_one_none() {
+        let mut seen = 0u128;
+        for name in PropKey::NAMES {
+            let bit = PropKey::from(name.to_string()).bit();
+            assert_eq!(bit.count_ones(), 1, "{name}");
+            assert_eq!(seen & bit, 0, "{name} shares a bit");
+            seen |= bit;
+        }
+        assert_eq!(PropKey::Custom("x".into()).bit(), 0);
     }
 
     #[test]

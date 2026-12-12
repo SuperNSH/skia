@@ -9,6 +9,7 @@ import type {
   SkPath,
   SkPicture,
   SkRuntimeEffect,
+  SkSkottie,
   SkSvg,
   SkTextBlob,
 } from "nsh-skia/native";
@@ -298,6 +299,7 @@ export const Image = make<
 >("Image", { fit: "contain" });
 export const ImageSVG = make<DrawingNodeProps & RectCtor & { svg: SkSvg | null }>("ImageSVG");
 export const Picture = make<DrawingNodeProps & { picture: SkPicture }>("Picture");
+export const Skottie = make<DrawingNodeProps & { animation: SkSkottie | null; frame: number }>("Skottie");
 
 interface GradientProps extends TransformProps {
   colors: readonly Color[];

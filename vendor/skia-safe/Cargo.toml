@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.87"
 name = "nsh-skia-safe"
-version = "0.158.0"
+version = "0.158.1"
 authors = ["Armin Sander <armin@replicator.org>"]
 build = false
 autolib = false
@@ -21,7 +21,7 @@ autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "rust-skia's skia-safe 0.158.0 for nsh-skia, on nsh-skia-bindings"
+description = "rust-skia's skia-safe 0.158.0 for nsh-skia, on nsh-skia-bindings, with FlushInfo's callbacks"
 homepage = "https://github.com/rust-skia/rust-skia"
 documentation = "https://docs.rs/skia-safe/0.158.0"
 readme = "README.md"

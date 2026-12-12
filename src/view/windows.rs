@@ -14,10 +14,11 @@ use nsh_platform_windows::{
             UI::{
                 HiDpi::GetDpiForWindow,
                 WindowsAndMessaging::{
-                    CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DestroyWindow, GWLP_USERDATA,
-                    GetClientRect, GetWindowLongPtrW, HTTRANSPARENT, IDC_ARROW, LoadCursorW, RegisterClassW,
-                    SetWindowLongPtrW, WM_ERASEBKGND, WM_NCHITTEST, WM_SIZE, WNDCLASSW, WS_CLIPCHILDREN,
-                    WS_CLIPSIBLINGS, WS_EX_NOPARENTNOTIFY, WS_POPUP,
+                    CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DestroyWindow, GA_ROOT, GWLP_USERDATA,
+                    GetAncestor, GetClientRect, GetWindowLongPtrW, HTTRANSPARENT, IDC_ARROW, IsIconic, IsWindowVisible,
+                    LoadCursorW, RegisterClassW, SetWindowLongPtrW, WM_ERASEBKGND, WM_NCHITTEST, WM_SHOWWINDOW,
+                    WM_SIZE, WM_WINDOWPOSCHANGED, WNDCLASSW, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_NOPARENTNOTIFY,
+                    WS_POPUP,
                 },
             },
         },
@@ -66,22 +67,44 @@ fn show(hwnd: HWND, id: u32) {
         return;
     }
     let mut rect = RECT::default();
-    // SAFETY: plain calls on a live window of ours.
-    let dpi = unsafe {
+    // SAFETY: plain calls on a live window of ours and its top-level window.
+    let (iconic, visible, dpi) = unsafe {
         let _ = GetClientRect(hwnd, &mut rect);
-        GetDpiForWindow(hwnd)
+        // A child is never iconic itself: minimizing sets WS_MINIMIZE on the top-level window.
+        let root = GetAncestor(hwnd, GA_ROOT);
+        let root = if root.is_invalid() { hwnd } else { root };
+        (IsIconic(root).as_bool(), IsWindowVisible(hwnd).as_bool(), GetDpiForWindow(hwnd))
     };
+    if iconic || !visible || rect.right <= rect.left || rect.bottom <= rect.top {
+        work().forget(id);
+        return;
+    }
     let scale = if dpi == 0 { 1.0 } else { dpi as f32 / 96.0 };
-    let size = ((rect.right - rect.left).max(1) as u32, (rect.bottom - rect.top).max(1) as u32);
+    let size = ((rect.right - rect.left) as u32, (rect.bottom - rect.top) as u32);
     work().show(id, Target { window: Hwnd(hwnd.0 as isize), size, scale });
 }
 
 unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    // SAFETY: a plain call on the window this procedure serves.
+    let id = || unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as u32;
     match msg {
         WM_SIZE => {
-            // SAFETY: a plain call on the window this procedure serves.
-            show(hwnd, unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as u32);
+            show(hwnd, id());
             LRESULT(0)
+        }
+        WM_SHOWWINDOW => {
+            if wparam.0 == 0 {
+                work().forget(id());
+            } else {
+                show(hwnd, id());
+            }
+            LRESULT(0)
+        }
+        WM_WINDOWPOSCHANGED => {
+            // SAFETY: the default procedure, with what this one was given.
+            let result = unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) };
+            show(hwnd, id());
+            result
         }
         WM_NCHITTEST => LRESULT(HTTRANSPARENT as isize),
         WM_ERASEBKGND => LRESULT(1),
