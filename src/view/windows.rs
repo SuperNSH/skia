@@ -15,7 +15,7 @@ use nsh_platform_windows::{
                 HiDpi::GetDpiForWindow,
                 WindowsAndMessaging::{
                     CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DestroyWindow, GWLP_USERDATA,
-                    GetClientRect, GetWindowLongPtrW, HTTRANSPARENT, IDC_ARROW, LoadCursorW, RegisterClassW,
+                    GetClientRect, GetWindowLongPtrW, HTTRANSPARENT, IDC_ARROW, IsIconic, LoadCursorW, RegisterClassW,
                     SetWindowLongPtrW, WM_ERASEBKGND, WM_NCHITTEST, WM_SIZE, WNDCLASSW, WS_CLIPCHILDREN,
                     WS_CLIPSIBLINGS, WS_EX_NOPARENTNOTIFY, WS_POPUP,
                 },
@@ -67,12 +67,16 @@ fn show(hwnd: HWND, id: u32) {
     }
     let mut rect = RECT::default();
     // SAFETY: plain calls on a live window of ours.
-    let dpi = unsafe {
+    let (iconic, dpi) = unsafe {
         let _ = GetClientRect(hwnd, &mut rect);
-        GetDpiForWindow(hwnd)
+        (IsIconic(hwnd).as_bool(), GetDpiForWindow(hwnd))
     };
+    if iconic || rect.right <= rect.left || rect.bottom <= rect.top {
+        work().forget(id);
+        return;
+    }
     let scale = if dpi == 0 { 1.0 } else { dpi as f32 / 96.0 };
-    let size = ((rect.right - rect.left).max(1) as u32, (rect.bottom - rect.top).max(1) as u32);
+    let size = ((rect.right - rect.left) as u32, (rect.bottom - rect.top) as u32);
     work().show(id, Target { window: Hwnd(hwnd.0 as isize), size, scale });
 }
 
