@@ -15,6 +15,8 @@ mod paragraph;
 #[cfg(not(target_arch = "wasm32"))]
 mod path;
 #[cfg(not(target_arch = "wasm32"))]
+mod prop;
+#[cfg(not(target_arch = "wasm32"))]
 mod scene;
 #[cfg(not(target_arch = "wasm32"))]
 mod value;

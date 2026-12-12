@@ -35,6 +35,7 @@ export function Canvas(props: CanvasProps): JSX.Element {
   const size = signal<SkSize>({ width: 0, height: 0 });
   const frame = signal(0);
   const warned = new Set<string>();
+  const hasGpuView = SkiaHost.hasGpuView();
   let queued = false;
   let gone = false;
 
@@ -47,7 +48,7 @@ export function Canvas(props: CanvasProps): JSX.Element {
       warned.add(error);
       console.warn(`<Canvas>: ${error}`);
     }
-    frame.update((n) => n + 1);
+    if (!hasGpuView) frame.update((n) => n + 1);
   };
   const request = () => {
     if (queued || gone) return;
@@ -93,7 +94,7 @@ export function Canvas(props: CanvasProps): JSX.Element {
           request();
         }}
       >
-        {SkiaHost.hasGpuView() ? (
+        {hasGpuView ? (
           <SkiaView canvas={id} style={{ flex: 1 }} />
         ) : (
           <SkiaImage canvas={id} frame={frame()} width={size().width} height={size().height} scale={pixelRatio()} />
