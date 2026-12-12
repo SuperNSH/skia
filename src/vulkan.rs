@@ -74,6 +74,30 @@ impl Vk {
     }
 
     pub(crate) fn context(&self) -> Option<DirectContext> {
+        let text = |list: &[&'static CStr]| list.iter().filter_map(|n| n.to_str().ok()).collect::<Vec<_>>();
+        let parts = Parts {
+            entry: &self.entry,
+            instance: &self.instance,
+            physical: self.physical,
+            device: &self.device,
+            queue: self.queue,
+            family: self.family,
+        };
+        parts.context(&text(&self.instance_extensions), &text(&self.device_extensions))
+    }
+}
+
+pub(crate) struct Parts<'a> {
+    pub(crate) entry: &'a ash::Entry,
+    pub(crate) instance: &'a ash::Instance,
+    pub(crate) physical: vk::PhysicalDevice,
+    pub(crate) device: &'a ash::Device,
+    pub(crate) queue: vk::Queue,
+    pub(crate) family: u32,
+}
+
+impl Parts<'_> {
+    pub(crate) fn context(&self, instance_extensions: &[&str], device_extensions: &[&str]) -> Option<DirectContext> {
         let get_proc = |of: sk::GetProcOf| -> sk::GetProcResult {
             // SAFETY: Skia asks for functions by name, of the instance and device below.
             let found = unsafe {
@@ -88,8 +112,6 @@ impl Vk {
             };
             found.map_or(std::ptr::null(), |f| f as sk::GetProcResult)
         };
-        let text = |list: &[&'static CStr]| list.iter().filter_map(|n| n.to_str().ok()).collect::<Vec<_>>();
-        let (instance_extensions, device_extensions) = (text(&self.instance_extensions), text(&self.device_extensions));
         let backend = sk::BackendContext::new_builder(
             self.instance.handle().as_raw() as _,
             self.physical.as_raw() as _,
@@ -98,8 +120,8 @@ impl Vk {
             &get_proc,
             Some(sk::Version::new(1, 1, 0)),
         )
-        .with_extensions(&instance_extensions, &device_extensions);
-        // SAFETY: the handles outlive the context: its owners drop it before `Vk`.
+        .with_extensions(instance_extensions, device_extensions);
+        // SAFETY: the handles outlive the context: its owners drop it before the device.
         let backend = unsafe { backend.build() };
         direct_contexts::make_vulkan(&backend, None)
     }

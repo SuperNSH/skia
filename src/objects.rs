@@ -765,14 +765,14 @@ impl SkImage {
         }
     }
     pub fn encode(&self, format: Option<i32>, quality: Option<u32>) -> Result<Vec<u8>, JsError> {
-        encoded(&self.0, format, quality, "encode")
+        encoded(&self.readable(), format, quality, "encode")
     }
     pub fn encode_to_bytes(&self, format: Option<i32>, quality: Option<u32>) -> Later<Vec<u8>> {
-        let image = self.0.clone();
+        let image = self.readable();
         Later::new(errors::off_thread(move || encoded(&image, format, quality, "encodeToBytes")))
     }
     pub fn encode_to_base64(&self, format: Option<i32>, quality: Option<u32>) -> Later<String> {
-        let image = self.0.clone();
+        let image = self.readable();
         Later::new(errors::off_thread(move || {
             encoded(&image, format, quality, "encodeToBase64").map(|bytes| base64(&bytes))
         }))
@@ -783,10 +783,10 @@ impl SkImage {
     pub fn read_pixels(&self, src_x: Option<i32>, src_y: Option<i32>, image_info: Option<InfoArg>) -> Later<Vec<u8>> {
         let own = || InfoArg([self.0.width(), self.0.height(), RGBA_8888, self.0.alpha_type() as i32]);
         let info = image_info.unwrap_or_else(own);
-        pixels_later(self.0.clone(), (src_x.unwrap_or(0), src_y.unwrap_or(0)), info)
+        pixels_later(self.readable(), (src_x.unwrap_or(0), src_y.unwrap_or(0)), info)
     }
     pub fn make_raster_image(&self) -> Later<Instance<SkImage>> {
-        let image = self.0.clone();
+        let image = self.readable();
         Later::new(async move {
             let made = errors::off_thread(move || {
                 image
@@ -795,6 +795,15 @@ impl SkImage {
             });
             Ok::<_, JsError>(Instance::new(SkImage(made.await?)))
         })
+    }
+    pub fn make_texture_image(&self) -> SkImage {
+        SkImage(crate::interop::texture_image(&self.0).unwrap_or_else(|| self.0.clone()))
+    }
+}
+
+impl SkImage {
+    fn readable(&self) -> Image {
+        crate::interop::raster(&self.0).unwrap_or_else(|| self.0.clone())
     }
 }
 
@@ -866,6 +875,7 @@ pub(crate) fn pixels_later(image: Image, at: (i32, i32), info: InfoArg) -> Later
 }
 
 pub(crate) fn read_pixels(image: &Image) -> Result<Vec<u8>, String> {
+    let image = &crate::interop::raster(image).ok_or_else(bad("pixels"))?;
     let info = ImageInfo::new(image.dimensions(), ColorType::RGBA8888, AlphaType::Unpremul, None);
     let row = image.width() as usize * 4;
     let mut out = vec![0u8; row * image.height() as usize];

@@ -609,7 +609,7 @@ fn shader(node: &Node, children: Vec<Shader>) -> Res<Option<Shader>> {
         }
         Kind::ImageShader => {
             let Some(Value::Image(image)) = node.get(P::Image) else { return Ok(None) };
-            let image = image.with(|i| i.0.clone());
+            let image = drawable(image);
             let mut m = Matrix::default();
             let has_rect =
                 node.get(P::Rect).is_some() || (node.num(P::Width).is_some() && node.num(P::Height).is_some());
@@ -1001,7 +1001,7 @@ impl Ctx<'_> {
             }
             Kind::Image => {
                 let Some(Value::Image(image)) = node.get(P::Image) else { return Ok(()) };
-                let image = image.with(|i| i.0.clone());
+                let image = drawable(image);
                 let bounds = Rect::from_iwh(image.width(), image.height());
                 let (src, dst) = fit_rects(node.text(P::Fit).unwrap_or("contain"), bounds, node.rect()?)?;
                 let src = Some((&src, SrcRectConstraint::Strict));
@@ -1139,9 +1139,7 @@ impl Ctx<'_> {
                 let sprites = sprites.ok_or_else(|| node.missing(P::Sprites, "a list of rectangles"))?;
                 let transforms = transforms.ok_or_else(|| node.missing(P::Transforms, "a list of RSXforms"))?;
                 let (colors, mode, sampling) = (node.colors()?, node.blend(P::ColorBlendMode)?, node.sampling()?);
-                image.with(|i| {
-                    atlas_on(canvas, &i.0, &sprites, &transforms, colors.as_deref(), mode, sampling, paint)
-                })?;
+                atlas_on(canvas, &drawable(image), &sprites, &transforms, colors.as_deref(), mode, sampling, paint)?;
             }
             Kind::Box => self.draw_box(node, paint)?,
             _ => {}
@@ -1194,6 +1192,11 @@ impl Ctx<'_> {
         }
         Ok(())
     }
+}
+
+fn drawable(image: &Instance<SkImage>) -> skia_safe::Image {
+    let image = image.with(|i| i.0.clone());
+    crate::interop::raster(&image).unwrap_or(image)
 }
 
 fn save_layer(canvas: &Canvas, paint: Option<&Paint>) {

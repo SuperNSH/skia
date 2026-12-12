@@ -7,7 +7,7 @@ use nsh_core::{
 use skia_safe::{
     AlphaType, Canvas, ColorType, CubicResampler, ImageInfo, Paint, Picture, PictureRecorder, Rect, Surface,
     canvas::{SaveLayerFlags, SaveLayerRec, SrcRectConstraint},
-    surfaces,
+    gpu, surfaces,
 };
 
 use crate::{
@@ -416,15 +416,37 @@ pub(crate) fn raster(width: i32, height: i32) -> Result<Surface, String> {
     surfaces::raster(&info, None, None).ok_or_else(bad("surface"))
 }
 
-#[class]
 impl SkSurface {
-    pub fn make(width: i32, height: i32) -> Result<SkSurface, JsError> {
+    fn made(width: i32, height: i32, gpu: bool) -> Result<SkSurface, JsError> {
         if width < 1 || height < 1 {
             return Err(errors::validation(format!("Surface: the size must be at least 1x1, got {width}x{height}")));
         }
-        let surface = raster(width, height)
-            .map_err(|_| errors::out_of_memory(format!("Surface: no memory for a {width}x{height} surface")))?;
+        let info = ImageInfo::new((width, height), ColorType::RGBA8888, AlphaType::Premul, None);
+        let on_gpu = gpu
+            .then(|| {
+                crate::interop::with_context(|context| {
+                    let origin = gpu::SurfaceOrigin::TopLeft;
+                    gpu::surfaces::render_target(context, gpu::Budgeted::Yes, &info, None, origin, None, false, None)
+                })
+            })
+            .flatten()
+            .flatten();
+        let surface = match on_gpu {
+            Some(surface) => surface,
+            None => raster(width, height)
+                .map_err(|_| errors::out_of_memory(format!("Surface: no memory for a {width}x{height} surface")))?,
+        };
         Ok(SkSurface { target: Rc::new(RefCell::new(Target::Surface(surface))), width, height })
+    }
+}
+
+#[class]
+impl SkSurface {
+    pub fn make(width: i32, height: i32) -> Result<SkSurface, JsError> {
+        Self::made(width, height, false)
+    }
+    pub fn make_offscreen(width: i32, height: i32) -> Result<SkSurface, JsError> {
+        Self::made(width, height, true)
     }
     pub fn get_canvas(&self) -> SkCanvas {
         SkCanvas(self.target.clone())
@@ -455,8 +477,13 @@ impl SkSurface {
         let Target::Surface(s) = &mut *self.target.borrow_mut() else { return Err("no surface".into()) };
         read_pixels(&s.image_snapshot())
     }
-    pub fn flush(&self) {}
+    pub fn flush(&self) {
+        if let Target::Surface(s) = &mut *self.target.borrow_mut() {
+            crate::interop::with_context(|context| context.flush_and_submit_surface(s, None).is_ok());
+        }
+    }
     pub fn flush_async(&self) -> Later<()> {
+        self.flush();
         Later::new(async { Ok::<_, JsError>(()) })
     }
     pub fn width(&self) -> i32 {

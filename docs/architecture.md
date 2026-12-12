@@ -22,7 +22,11 @@ What a node cannot draw (a missing prop, a program's missing uniform) is left ou
 
 `vendor/skia-bindings` and `vendor/skia-safe` are 0.158.0 with one change, published as `nsh-skia-bindings` and `nsh-skia-safe`. rust-skia's Linux archives hold Skia's own HarfBuzz and libwebp under their public names. NSH's Linux text code calls HarfBuzz itself (`hb_ot_metrics_get_position`), so with Skia's `textlayout` linked those calls went to Skia's copy with a font of the system's HarfBuzz, and the app crashed when it first measured text. `vendor/skia-bindings/build_support/private_symbols.rs` renames them in the archives on Linux. An app can hold one copy of `skia-bindings` only (`links = "skia"`), so it cannot also depend on rust-skia from crates.io. rust-skia's `wgpu` features are left out for that reason: they take `skia-wgpu`, which depends on it.
 
-nsh-webgpu is not used. Its Linux canvas reads every frame back through the CPU, and Skia's own GL draws straight into a `GLArea`. Sharing a device would need rust-skia's `skia-wgpu` (wgpu 30), which is left out above.
+nsh-webgpu's views are not used. Its Linux canvas reads every frame back through the CPU, and Skia's own GL draws straight into a `GLArea`. wgpu 30 is a dependency of its own instead (`src/interop.rs`): `GpuContext` makes Skia's context on wgpu's Metal or Vulkan device and queue (`as_hal`), `borrow_wgpu_texture` wraps a wgpu texture as an `SkImage`, and `export_image_to_wgpu_texture` draws an image into a new wgpu texture, all without a copy through memory. On Vulkan, wgpu does not say what layout a texture is in: a borrowed one must be in `SHADER_READ_ONLY_OPTIMAL` (last used as a `TEXTURE_BINDING`), and an exported one is handed back in `COLOR_ATTACHMENT_OPTIMAL`.
+
+## GPU objects
+
+`Skia.getNativeDevice()` makes a Ganesh context for the JS thread, on Metal on Apple's platforms and on a Vulkan device of its own elsewhere. The context then lives as long as the thread, since GPU surfaces and images may outlive the device object; dropping the last device object frees its caches. While a device object is alive, `Surface.MakeOffscreen` makes a render target and `makeTextureImage` uploads. Each view draws on its own thread with its own context, which cannot read another context's textures, so a GPU image is read back to memory when a scene, `readPixels` or `encode` takes it.
 
 ## Platforms
 

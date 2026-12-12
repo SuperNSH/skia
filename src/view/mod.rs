@@ -1,7 +1,7 @@
 #[cfg(target_os = "android")]
 pub(crate) mod android;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
-mod apple;
+pub(crate) mod apple;
 #[cfg(target_os = "ios")]
 pub(crate) mod ios;
 #[cfg(target_os = "linux")]

@@ -17,24 +17,25 @@ All of them, except `<Skottie>`. Differences:
 
 ## `Skia`
 
-Here: `Point`, `XYWHRect`, `RRectXY`, `RSXform`, `RSXformFromRadians`, `Color`, `Paint`, `Matrix`, `PictureRecorder`, `Picture`, `Path`, `PathBuilder`, `PathEffect`, `ContourMeasureIter`, `Shader`, `ColorFilter`, `MaskFilter`, `ImageFilter` (below), `RuntimeEffect`, `RuntimeShaderBuilder`, `MakeVertices`, `Data`, `Image`, `AnimatedImage`, `SVG`, `Font`, `FontMgr`, `Typeface`, `TypefaceFontProvider`, `ParagraphBuilder`, `TextBlob`, `Surface`.
+Here: `Point`, `XYWHRect`, `RRectXY`, `RSXform`, `RSXformFromRadians`, `Color`, `Paint`, `Matrix`, `PictureRecorder`, `Picture`, `Path`, `PathBuilder`, `PathEffect`, `ContourMeasureIter`, `Shader`, `ColorFilter`, `MaskFilter`, `ImageFilter` (below), `RuntimeEffect`, `RuntimeShaderBuilder`, `MakeVertices`, `Data`, `Image`, `AnimatedImage`, `SVG`, `Font`, `FontMgr`, `Typeface`, `TypefaceFontProvider`, `ParagraphBuilder`, `TextBlob`, `Surface`, `Skottie` (below), `getNativeDevice` (below).
 
 Not here:
 
 | Left out | Why |
 |---|---|
-| `Skottie` | rust-skia publishes no Skottie binaries for Apple's platforms; its properties need bindings skia-safe has not |
+| `Skottie` outside Linux | rust-skia publishes Skottie binaries for Linux only. `Skia.Skottie.Make` throws elsewhere, and on Linux without the crate's `skottie` feature |
+| Skottie's properties (`getColorProps` and the rest) | They need bindings skia-safe has not. An animation has `duration`, `fps`, `version`, `size`, `seekFrame` and `render` |
 | `ShapeBlob`, `drawShapes` | react-native-skia's own; not ported |
-| `Recorder`, `getNativeDevice`, `gpu` (budgets, purging, device loss, feature level), `MakeFromGPUTexture`, `MakeGPUTextureFromImage`, `makeTextureImage` | Dawn's and Graphite's. To map on nsh-webgpu by a shared device |
+| `Recorder`, `gpu` (budgets, purging, device loss, feature level), `MakeFromGPUTexture`, `MakeGPUTextureFromImage` | Dawn's and Graphite's. A Rust app passes wgpu textures with `nsh_skia::interop` |
 | `MakeFromNativeBuffer` | Not in skia-safe |
 | `ImageFilter.MakeRuntimeShaderWithChildren` | skia-safe's `runtime_shader` takes one child |
 | `readPixels` in color types other than `RGBA_8888` and `BGRA_8888` | Rust gives JavaScript bytes, not a `Float32Array` |
-| `Surface.MakeOffscreen` on the GPU | It is in memory |
 
 Other differences:
 
 - Added: `SkImage.encode()` and `pixels()`, which are synchronous, and `FontMgr.matchFamilyStyleNumbers(name, weight, width, slant)`.
 - Rust throws an `Error` with the name and fields of one of react-native-skia's; `instanceof SkiaError` and its subclasses, and `isSkiaError()`, go by those. The errors of its GPU are not here.
+- `getNativeDevice()` gives `{ backend }`, `"metal"` or `"vulkan"`, not a WebGPU device. While one is alive on the JS thread, `Surface.MakeOffscreen` and `makeTextureImage` make Ganesh objects on the GPU; with none, or no GPU, they are in memory. A `<Canvas>` draws a GPU image read back to memory.
 - `SkSVG` is `SkSvg`.
 - Every object has `dispose()`, and goes when it is collected.
 

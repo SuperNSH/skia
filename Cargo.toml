@@ -32,8 +32,17 @@ new_without_default = "allow"
 name = "nsh_skia"
 path = "src/lib.rs"
 
+[features]
+skottie = []
+
 [dependencies]
 nsh-core = "0.9.0"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+wgpu = { version = "30", default-features = false, features = ["std", "metal", "vulkan"] }
+
+[dev-dependencies]
+pollster = "0.4"
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 skia-safe = { package = "nsh-skia-safe", version = "=0.158.0", path = "vendor/skia-safe", features = ["ganesh", "metal", "svg", "textlayout", "webp"] }
@@ -47,6 +56,7 @@ objc2-quartz-core = { version = "0.3", default-features = false, features = ["st
 [target.'cfg(target_os = "linux")'.dependencies]
 skia-safe = { package = "nsh-skia-safe", version = "=0.158.0", path = "vendor/skia-safe", features = ["ganesh", "gl", "egl", "wayland", "x11", "vulkan", "skottie", "svg", "textlayout", "webp"] }
 nsh-platform-linux = { version = "0.9.0", default-features = false }
+ash = "0.38"
 
 [target.'cfg(any(target_os = "android", windows))'.dependencies]
 skia-safe = { package = "nsh-skia-safe", version = "=0.158.0", path = "vendor/skia-safe", features = ["ganesh", "vulkan", "svg", "textlayout", "webp"] }
