@@ -56,6 +56,30 @@ test("colors are react-native-skia's", () => {
   expect(() => Skia.Color("no color")).toThrow();
 });
 
+test("Skia.Color reads every color as the native parser does", () => {
+  const native = (color: any) => {
+    const paint = Skia.Paint();
+    paint.setColor(color);
+    return Array.from(new Float32Array(paint.getColor())).join();
+  };
+  const colors: any[] = [
+    "red", "Red", " RED ", "transparent", "rebeccapurple", "#f00", "#F00A", "#ff000080", "#12345678",
+    "rgb(255, 0, 0)", "rgba(1, 2, 3, 0.5)", "rgb(1 2 3 / 50%)", "rgb(10%, 20%, 30%)", "rgb(100.5, 254.5, 0.5)",
+    "RGB (1,2,3)", "rgb(-10, 300, 1e2)", "rgb(.5, 1., +3)", "rgba(0,0,0,150%)", "hsl(120, 100%, 50%)",
+    "hsl(120deg 100% 50%)", "hsl(0.5turn, 50%, 50%)", "hsl(1rad, 30%, 70%)", "hsl(200grad, 40%, 60%)",
+    "hsla(-30, 100%, 50%, 0.3)", "hsl(400, 100%, 25%)", "hsl(45, 120%, -5%)", "hsl(10 20% 30% / 40%)",
+    "oklch(0.7 0.1 200)", "color-mix(in srgb, red, blue)", 0, 0xff00ff00, 0x80123456, -1, 2 ** 40, 1.5, 2 ** 64,
+    [0, 0, 1, 0.5], [0.1, 0.2, 0.3], [1, 2, 3, 4], [0, 0, 0, -1], new Float32Array([0.25, 0.5, 0.75, 1]),
+    new Uint32Array([1, 0, 0, 1]),
+  ];
+  for (let i = 0; i <= 255; i++) {
+    const hex = i.toString(16).padStart(2, "0");
+    colors.push(`rgb(${i}, ${255 - i}, ${i / 2})`, `hsl(${i * 1.41}, ${i / 2.55}%, ${100 - i / 2.55}%)`, `#${hex.repeat(3)}`);
+  }
+  for (const color of colors) expect(Array.from(Skia.Color(color)).join()).toBe(native(color));
+  for (const color of ["no color", "#12", "rgb(1,2)", "hsl(abc, 1%, 1%)"]) expect(() => Skia.Color(color)).toThrow();
+});
+
 test("paths: builder, SVG, operations, measure", () => {
   const p = Skia.PathBuilder.Make().moveTo(0, 0).lineTo(10, 0).lineTo(10, 10).close().build();
   expect(p.toSVGString()).toBe("M0 0L10 0L10 10L0 0Z");

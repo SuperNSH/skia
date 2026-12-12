@@ -28,6 +28,7 @@ import {
   SkTypefaceFontProvider,
   SkVertices,
 } from "nsh-skia/native";
+import { parseColor } from "./color";
 import { SkiaError, SkiaValidationError } from "./errors";
 import type {
   Color,
@@ -79,6 +80,8 @@ export const Skia = {
     return { scos, ssin, tx: tx - scos * px + ssin * py, ty: ty - ssin * px - scos * py };
   },
   Color: (color: Color): SkColor => {
+    const parsed = parseColor(color);
+    if (parsed) return parsed;
     const p = colorPaint();
     p.setColor(color);
     return new Float32Array(p.getColor());

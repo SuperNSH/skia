@@ -15,12 +15,14 @@ export interface ExtrapolationConfig {
 
 export type ExtrapolationType = ExtrapolationConfig | Extrapolate | string | undefined;
 
+const EXTRAPOLATIONS: ReadonlySet<string> = new Set(Object.values(Extrapolate));
+
 const extrapolations = (type: ExtrapolationType): { left: string; right: string } => {
   const config = typeof type === "string" ? { extrapolateLeft: type, extrapolateRight: type } : (type ?? {});
   const left = config.extrapolateLeft ?? Extrapolate.EXTEND;
   const right = config.extrapolateRight ?? Extrapolate.EXTEND;
   for (const one of [left, right]) {
-    if (!(Object.values(Extrapolate) as string[]).includes(one)) {
+    if (!EXTRAPOLATIONS.has(one)) {
       throw new Error(`no extrapolation "${one}": "extend", "clamp" or "identity"`);
     }
   }
@@ -51,14 +53,13 @@ export function interpolate(
 
 export const interpolateColors = (value: number, inputRange: readonly number[], outputRange: readonly Color[]) => {
   const colors = outputRange.map((c) => Skia.Color(c));
-  return [0, 1, 2, 3].map((part) =>
-    interpolate(
-      value,
-      inputRange,
-      colors.map((c) => c[part]),
-      "clamp",
-    ),
-  );
+  const channel = new Array<number>(colors.length);
+  const out = new Array<number>(4);
+  for (let part = 0; part < 4; part++) {
+    for (let i = 0; i < colors.length; i++) channel[i] = colors[i][part];
+    out[part] = interpolate(value, inputRange, channel, "clamp");
+  }
+  return out;
 };
 
 export const mixColors = (value: number, x: Color, y: Color): Float32Array => {
