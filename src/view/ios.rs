@@ -5,18 +5,23 @@ use nsh_platform_ios::{ComponentContext, Components, NativeComponent};
 use objc2::{
     ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
     rc::{Allocated, Retained},
-    runtime::AnyClass,
+    runtime::{AnyClass, Sel},
+    sel,
 };
 use objc2_core_foundation::CGRect;
-use objc2_foundation::{NSObject, NSObjectProtocol};
+use objc2_foundation::{NSNotification, NSNotificationCenter, NSNotificationName, NSObject, NSObjectProtocol};
 use objc2_quartz_core::CAMetalLayer;
-use objc2_ui_kit::{UIResponder, UITraitEnvironment, UIView};
+use objc2_ui_kit::{
+    UIApplicationDidEnterBackgroundNotification, UIApplicationWillEnterForegroundNotification, UIResponder,
+    UITraitEnvironment, UIView,
+};
 
 use super::apple;
 
 #[derive(Default)]
 struct Ivars {
     id: Cell<u32>,
+    background: Cell<bool>,
 }
 
 define_class!(
@@ -45,6 +50,16 @@ define_class!(
             let _: () = unsafe { msg_send![super(self), didMoveToWindow] };
             self.changed();
         }
+        #[unsafe(method(enteredBackground:))]
+        fn entered_background(&self, _: &NSNotification) {
+            self.ivars().background.set(true);
+            self.changed();
+        }
+        #[unsafe(method(enteringForeground:))]
+        fn entering_foreground(&self, _: &NSNotification) {
+            self.ivars().background.set(false);
+            self.changed();
+        }
     }
 );
 
@@ -59,6 +74,18 @@ impl CanvasView {
         if let Some(layer) = view.metal_layer() {
             apple::prepare(&layer);
         }
+        // SAFETY: UIKit's own names, which live as long as the process.
+        let names: [(&NSNotificationName, Sel); 2] = unsafe {
+            [
+                (UIApplicationDidEnterBackgroundNotification, sel!(enteredBackground:)),
+                (UIApplicationWillEnterForegroundNotification, sel!(enteringForeground:)),
+            ]
+        };
+        let center = NSNotificationCenter::defaultCenter();
+        for (name, selector) in names {
+            // SAFETY: this view's methods, which take a notification; the center forgets a view that goes.
+            unsafe { center.addObserver_selector_name_object(&view, selector, Some(name), None) };
+        }
         view
     }
 
@@ -69,7 +96,11 @@ impl CanvasView {
     fn changed(&self) {
         let id = self.ivars().id.get();
         let size = self.bounds().size;
-        let shown = id != 0 && self.window().is_some() && size.width >= 1.0 && size.height >= 1.0;
+        let shown = id != 0
+            && !self.ivars().background.get()
+            && self.window().is_some()
+            && size.width >= 1.0
+            && size.height >= 1.0;
         let layer = self.metal_layer();
         let (Some(layer), true) = (layer, shown) else {
             apple::forget(id);

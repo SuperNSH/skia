@@ -69,7 +69,7 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 
 [target.'cfg(target_os = "ios")'.dependencies]
 nsh-platform-ios = { version = "0.9.0", default-features = false }
-objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIResponder", "UIView", "UITraitCollection", "objc2-core-foundation", "objc2-quartz-core"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIApplication", "UIResponder", "UIView", "UITraitCollection", "objc2-core-foundation", "objc2-quartz-core"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 nsh-platform-android = { version = "0.9.0", default-features = false }
