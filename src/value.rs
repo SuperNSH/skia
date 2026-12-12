@@ -2,7 +2,9 @@ use nsh_core::{
     element::{Class, ClassDef, JsClass, JsHost, JsIn, JsKind, JsOwned, PropError, TsTypes},
     prelude::*,
 };
-use skia_safe::{Color4f, Matrix, Point, RRect, Rect};
+use std::borrow::Cow;
+
+use skia_safe::{BlendMode, Color4f, Matrix, Point, RRect, Rect};
 
 use crate::{
     args,
@@ -67,6 +69,7 @@ pub(crate) enum Value {
     Path(Instance<SkPath>),
     Svg(Box<skia_safe::Path>),
     Color(Color4f),
+    Blend(Option<BlendMode>),
     Colors(Box<[Color4f]>),
     Points(Box<[Point]>),
     Image(Instance<SkImage>),
@@ -181,7 +184,13 @@ impl Value {
                 Value::Svg(Box::new(skia_safe::utils::parse_path::from_svg(&text).ok_or_else(|| bad("an SVG path"))?))
             }
             (KnownKey::Points | KnownKey::Vertices | KnownKey::Textures, v @ (Value::Floats(_) | Value::List(_))) => {
-                Value::Points(v.points().ok_or_else(|| bad("a list of points"))?.into())
+                Value::Points(v.points().ok_or_else(|| bad("a list of points"))?.into_owned().into())
+            }
+            (KnownKey::BlendMode | KnownKey::ColorBlendMode, Value::Text(text)) => {
+                match crate::scene::blend_named(&text) {
+                    Some(mode) => Value::Blend(mode),
+                    None => Value::Text(text),
+                }
             }
             (_, v) => v,
         })
@@ -230,11 +239,11 @@ impl Value {
         Some(Point::new(self.num_field("x")?, self.num_field("y")?))
     }
 
-    pub(crate) fn points(&self) -> Option<Vec<Point>> {
+    pub(crate) fn points(&self) -> Option<Cow<'_, [Point]>> {
         match self {
-            Value::Points(p) => Some(p.to_vec()),
-            Value::Floats(f) => Some(f.as_chunks::<2>().0.iter().map(|p| Point::new(p[0], p[1])).collect()),
-            Value::List(l) => l.iter().map(Value::point).collect(),
+            Value::Points(p) => Some(Cow::Borrowed(p)),
+            Value::Floats(f) => Some(Cow::Owned(f.as_chunks::<2>().0.iter().map(|p| Point::new(p[0], p[1])).collect())),
+            Value::List(l) => l.iter().map(Value::point).collect::<Option<Vec<_>>>().map(Cow::Owned),
             _ => None,
         }
     }
