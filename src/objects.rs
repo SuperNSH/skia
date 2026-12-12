@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::{cell::RefCell, collections::HashMap};
 
 use nsh_core::{
     element::{Arg, Class, JsError, JsHost, JsIn, JsOwned, Later, PropError, TsTypes},
@@ -1285,6 +1285,7 @@ pub struct SkRuntimeEffect {
     pub(crate) effect: RuntimeEffect,
     source: String,
     integer_slots: Vec<bool>,
+    has_integers: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, JsObject)]
@@ -1326,7 +1327,9 @@ fn integer_slots(effect: &RuntimeEffect) -> Vec<bool> {
 impl SkRuntimeEffect {
     pub fn make(sksl: String) -> Result<SkRuntimeEffect, JsError> {
         let effect = RuntimeEffect::make_for_shader(&sksl, None).map_err(|text| errors::compilation(&text))?;
-        Ok(SkRuntimeEffect { integer_slots: integer_slots(&effect), effect, source: sksl })
+        let integer_slots = integer_slots(&effect);
+        let has_integers = integer_slots.contains(&true);
+        Ok(SkRuntimeEffect { integer_slots, has_integers, effect, source: sksl })
     }
     pub fn make_shader(&self, uniforms: Floats, local_matrix: Option<MatrixArg>) -> Result<SkShader, String> {
         self.shader(&uniforms.0, &[], local_matrix.map(|m| m.0).as_ref()).map(Into::into)
@@ -1383,11 +1386,19 @@ impl SkRuntimeEffect {
                 floats.len()
             ));
         }
-        let mut bytes = Vec::with_capacity(floats.len() * 4);
-        for (f, int) in floats.iter().zip(&self.integer_slots) {
-            bytes.extend(if *int { (*f as i32).to_ne_bytes() } else { f.to_ne_bytes() });
+        if !self.has_integers {
+            // SAFETY: f32 has no padding and u8 no alignment, so the floats' memory reads as their bytes.
+            let bytes = unsafe { std::slice::from_raw_parts(floats.as_ptr().cast::<u8>(), size_of_val(floats)) };
+            return Ok(Data::new_copy(bytes));
         }
-        Ok(Data::new_copy(&bytes))
+        thread_local!(static SCRATCH: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) });
+        SCRATCH.with_borrow_mut(|bytes| {
+            bytes.clear();
+            for (f, int) in floats.iter().zip(&self.integer_slots) {
+                bytes.extend(if *int { (*f as i32).to_ne_bytes() } else { f.to_ne_bytes() });
+            }
+            Ok(Data::new_copy(bytes))
+        })
     }
 }
 
@@ -1434,3 +1445,26 @@ impl JsValue for Shaders {
 }
 
 pub use crate::path::SkPath;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bytes(sksl: &str, floats: &[f32]) -> (bool, Vec<u8>) {
+        let effect = SkRuntimeEffect::make(sksl.into()).unwrap();
+        (effect.has_integers, effect.uniform_data(floats).unwrap().as_bytes().to_vec())
+    }
+
+    #[test]
+    fn uniform_data_writes_floats_as_they_are_and_integers_as_integers() {
+        let floats = "uniform float2 a; half4 main(float2 p) { return half4(a, 0, 1); }";
+        let (has, data) = bytes(floats, &[1.5, -2.0]);
+        assert!(!has);
+        assert_eq!(data, [1.5f32.to_ne_bytes(), (-2.0f32).to_ne_bytes()].concat());
+        let mixed = "uniform float a; uniform int b; half4 main(float2 p) { return half4(a, half(b), 0, 1); }";
+        let (has, data) = bytes(mixed, &[0.25, 3.0]);
+        assert!(has);
+        assert_eq!(data, [0.25f32.to_ne_bytes(), 3i32.to_ne_bytes()].concat());
+        assert!(SkRuntimeEffect::make(floats.into()).unwrap().uniform_data(&[1.0]).is_err());
+    }
+}

@@ -17,7 +17,7 @@ use crate::{
     objects::{SkImage, SkPicture, SkRuntimeEffect, get, noise, set_uniform, vertices, with_gradient},
     paint::{new_paint, set_plus_darker},
     path::{Stroke, done, stroked, trimmed},
-    prop::PropKey as P,
+    prop::{PAINT_MASK, PropKey as P},
     value::{Value, sampling_of},
 };
 
@@ -76,6 +76,8 @@ kinds! {
 pub(crate) struct Node {
     kind: Kind,
     props: Vec<(P, Value)>,
+    present: u128,
+    z_index: f32,
     children: Vec<NodeRc>,
     errors: Vec<String>,
 }
@@ -123,14 +125,28 @@ fn picture_of(root: &NodeRc, width: f32, height: f32, on_active_gpu: bool) -> Re
 impl SkNode {
     pub fn new(kind: String) -> Result<SkNode, String> {
         let kind = Kind::parse(&kind).ok_or_else(|| format!("there is no node `{kind}`"))?;
-        Ok(SkNode(Rc::new(RefCell::new(Node { kind, props: Vec::new(), children: Vec::new(), errors: Vec::new() }))))
+        Ok(SkNode(Rc::new(RefCell::new(Node {
+            kind,
+            props: Vec::new(),
+            present: 0,
+            z_index: 0.0,
+            children: Vec::new(),
+            errors: Vec::new(),
+        }))))
     }
     pub fn set(&self, name: String, value: Value) -> Result<(), String> {
         let key = P::from(name);
         let value = value.prepared(&key)?;
         let mut node = self.0.borrow_mut();
         node.props.retain(|(k, _)| *k != key);
-        if !matches!(value, Value::Null) {
+        let bit = key.bit();
+        if key == P::ZIndex {
+            node.z_index = value.number().unwrap_or(0.0);
+        }
+        if matches!(value, Value::Null) {
+            node.present &= !bit;
+        } else {
+            node.present |= bit;
             node.props.push((key, value));
         }
         Ok(())
@@ -187,7 +203,14 @@ impl SkNode {
 
 impl Node {
     fn get(&self, key: P) -> Option<&Value> {
+        let bit = key.bit();
+        if bit != 0 && self.present & bit == 0 {
+            return None;
+        }
         self.props.iter().find(|(k, _)| *k == key).map(|(_, v)| v)
+    }
+    fn has_paint(&self) -> bool {
+        self.present & PAINT_MASK != 0
     }
     fn num(&self, key: P) -> Option<f32> {
         self.get(key)?.number()
@@ -864,7 +887,7 @@ struct Ctx<'a> {
 
 impl Ctx<'_> {
     fn children<'n>(&mut self, nodes: impl Iterator<Item = &'n NodeRc> + Clone, level: &Level) {
-        let z = |n: &NodeRc| n.borrow().num_or(P::ZIndex, 0.);
+        let z = |n: &NodeRc| n.borrow().z_index;
         if nodes.clone().all(|n| z(n) == 0.0) {
             nodes.for_each(|node| self.child(node, level));
             return;
@@ -886,7 +909,7 @@ impl Ctx<'_> {
         let mut own = None;
         let has_effects =
             node.children.iter().any(|c| !matches!(c.borrow().family(), Family::Drawing | Family::Paints));
-        if has_effects || node.props.iter().any(|(k, _)| k.is_paint()) {
+        if has_effects || node.has_paint() {
             let mut level = parent.clone();
             set_paint(&mut level, node, false)?;
             let mut effects = Effects::of(node, self.share_gpu)?;
@@ -1299,6 +1322,21 @@ mod tests {
         root.draw_on(Instance::new(surface.get_canvas()), 2., 2.).unwrap();
         assert_eq!(surface.pixels().unwrap(), [255, 0, 0, 255].repeat(4));
         interop::release();
+    }
+
+    #[test]
+    fn z_index_and_paint_props_follow_set_and_null() {
+        let node = SkNode::new("Rect".into()).unwrap();
+        node.set("zIndex".into(), Value::Number(2.)).unwrap();
+        node.set("color".into(), Value::Text("red".into())).unwrap();
+        assert_eq!(node.0.borrow().z_index, 2.);
+        assert!(node.0.borrow().has_paint());
+        node.set("zIndex".into(), Value::Null).unwrap();
+        node.set("color".into(), Value::Null).unwrap();
+        let node = node.0.borrow();
+        assert_eq!(node.z_index, 0.);
+        assert!(!node.has_paint());
+        assert!(node.get(P::ZIndex).is_none());
     }
 
     #[test]
