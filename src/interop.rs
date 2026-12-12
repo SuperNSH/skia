@@ -194,6 +194,18 @@ pub fn with_context<R>(f: impl FnOnce(&mut DirectContext) -> R) -> Option<R> {
     ACTIVE.with_borrow_mut(|active| active.as_mut().filter(|a| a.users > 0).map(|a| f(&mut a.context)))
 }
 
+pub(crate) fn has_context() -> bool {
+    ACTIVE.with_borrow(Option::is_some)
+}
+
+pub(crate) fn check_async_work_completion() {
+    ACTIVE.with_borrow_mut(|active| {
+        if let Some(active) = active {
+            active.context.check_async_work_completion();
+        }
+    });
+}
+
 pub fn raster(image: &Image) -> Option<Image> {
     if !image.is_texture_backed() {
         return Some(image.clone());
