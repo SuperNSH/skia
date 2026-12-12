@@ -17,6 +17,7 @@ pub(crate) mod windows;
 
 use std::{
     cell::RefCell,
+    rc::Rc,
     sync::{
         Arc, Mutex,
         atomic::{AtomicU32, Ordering},
@@ -97,35 +98,33 @@ pub struct SkiaImageProps {
 
 #[component]
 pub fn SkiaImage(props: SkiaImageProps) -> impl IntoElement {
+    let held = Rc::new(RefCell::new(None));
     let src = move || {
         props.frame.get();
         let (w, h, scale) = (props.width.get() as f32, props.height.get() as f32, props.scale.get() as f32);
-        let (pw, ph, pixels) = pixels(props.canvas.get(), w, h, scale).unwrap_or((1, 1, vec![0; 4]));
+        let (pw, ph, pixels) = pixels(&held, props.canvas.get(), w, h, scale).unwrap_or((1, 1, vec![0; 4]));
         ImageSrc::rgba(pw, ph, Pixels(Arc::new(pixels))).size(Size::new(px(w), px(h)))
     };
     image(src)
 }
 
-thread_local!(static SURFACE: RefCell<Option<Surface>> = const { RefCell::new(None) });
-
-fn pixels(id: u32, w: f32, h: f32, scale: f32) -> Option<(u32, u32, Vec<u8>)> {
+fn pixels(held: &RefCell<Option<Surface>>, id: u32, w: f32, h: f32, scale: f32) -> Option<(u32, u32, Vec<u8>)> {
     let picture = picture(id)?;
     let (pw, ph) = ((w * scale).round().max(1.0) as i32, (h * scale).round().max(1.0) as i32);
-    SURFACE.with_borrow_mut(|held| {
-        if held.as_ref().is_none_or(|s| (s.width(), s.height()) != (pw, ph)) {
-            *held = Some(crate::canvas::raster(pw, ph).ok()?);
-        }
-        let surface = held.as_mut()?;
-        let canvas = surface.canvas();
-        canvas.clear(skia_safe::Color::TRANSPARENT);
-        canvas.save();
-        canvas.scale((scale, scale)).draw_picture(&picture, None, None);
-        canvas.restore();
-        let info = ImageInfo::new((pw, ph), ColorType::RGBA8888, AlphaType::Unpremul, None);
-        let row = pw as usize * 4;
-        let mut out = vec![0; row * ph as usize];
-        surface.read_pixels(&info, &mut out, row, (0, 0)).then_some((pw as u32, ph as u32, out))
-    })
+    let mut held = held.borrow_mut();
+    if held.as_ref().is_none_or(|s| (s.width(), s.height()) != (pw, ph)) {
+        *held = Some(crate::canvas::raster(pw, ph).ok()?);
+    }
+    let surface = held.as_mut()?;
+    let canvas = surface.canvas();
+    canvas.clear(skia_safe::Color::TRANSPARENT);
+    canvas.save();
+    canvas.scale((scale, scale)).draw_picture(&picture, None, None);
+    canvas.restore();
+    let info = ImageInfo::new((pw, ph), ColorType::RGBA8888, AlphaType::Unpremul, None);
+    let row = pw as usize * 4;
+    let mut out = vec![0; row * ph as usize];
+    surface.read_pixels(&info, &mut out, row, (0, 0)).then_some((pw as u32, ph as u32, out))
 }
 
 struct Pixels(Arc<Vec<u8>>);
@@ -153,10 +152,11 @@ mod tests {
         })
         .unwrap();
         let empty = crate::canvas::record(rect, |_| Ok(())).unwrap();
+        let held = RefCell::new(None);
         put(u32::MAX, red);
-        assert_eq!(pixels(u32::MAX, 2., 2., 1.).unwrap().2, [255, 0, 0, 255].repeat(4));
+        assert_eq!(pixels(&held, u32::MAX, 2., 2., 1.).unwrap().2, [255, 0, 0, 255].repeat(4));
         put(u32::MAX, empty);
-        assert_eq!(pixels(u32::MAX, 2., 2., 1.).unwrap().2, [0; 16]);
-        assert!(SURFACE.with_borrow(|s| s.as_ref().map(|s| (s.width(), s.height()))) == Some((2, 2)));
+        assert_eq!(pixels(&held, u32::MAX, 2., 2., 1.).unwrap().2, [0; 16]);
+        assert_eq!(held.borrow().as_ref().map(|s: &Surface| (s.width(), s.height())), Some((2, 2)));
     }
 }
