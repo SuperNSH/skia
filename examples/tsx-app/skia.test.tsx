@@ -335,8 +335,7 @@ test("images load, encode and read back in promises", async () => {
   expect(await rejected(Promise.resolve().then(() => recording.readPixels(0, 0, info(ColorType.RGBA_8888)))) instanceof SkiaValidationError).toBe(true);
 });
 
-// Two frames of one pixel, red for 100 ms and blue for 200 ms, repeated without end.
-const GIF = bytes(
+const LOOPING_RED_100MS_THEN_BLUE_200MS_GIF = bytes(
   0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0x80, 0, 0, 255, 0, 0, 0, 0, 255,
   0x21, 0xff, 0x0b, 0x4e, 0x45, 0x54, 0x53, 0x43, 0x41, 0x50, 0x45, 0x32, 0x2e, 0x30, 3, 1, 0, 0, 0,
   0x21, 0xf9, 4, 0, 10, 0, 0, 0, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0,
@@ -344,7 +343,10 @@ const GIF = bytes(
 );
 
 test("animated images go through their frames", async () => {
-  for (const image of [Skia.AnimatedImage.MakeFromEncoded(GIF), (await loadAnimatedImage(GIF))!]) {
+  for (const image of [
+    Skia.AnimatedImage.MakeFromEncoded(LOOPING_RED_100MS_THEN_BLUE_200MS_GIF),
+    (await loadAnimatedImage(LOOPING_RED_100MS_THEN_BLUE_200MS_GIF))!,
+  ]) {
     expect(image.getFrameCount()).toBe(2);
     expect(pixel(image.getCurrentFrame(), 0, 0)).toBe(RED);
     expect(image.currentFrameDuration()).toBe(100);

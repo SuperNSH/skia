@@ -328,7 +328,7 @@ fn input(arg: &Input) -> Option<ImageFilter> {
     inner(arg, |f| &f.0)
 }
 
-/// How `MakeImage` and its like sample: nearest, where the others are linear.
+// why: react-native-skia's MakeImage and its like sample nearest where its other factories sample linear.
 fn nearest(filter: Option<i32>, mipmap: Option<i32>) -> Result<skia_safe::SamplingOptions, String> {
     enums::sampling(filter.or(Some(0)), mipmap)
 }
@@ -961,7 +961,7 @@ pub(crate) fn family_name(fonts: &FontMgr, index: usize) -> Result<String, Strin
 }
 
 pub(crate) fn matched(fonts: &FontMgr, name: &str, style: Option<StyleArg>) -> Option<Instance<SkTypeface>> {
-    // Skia takes the name as a C string.
+    // why: Skia takes the name as a C string, which a NUL would cut short.
     if name.contains('\0') {
         return None;
     }
@@ -969,7 +969,6 @@ pub(crate) fn matched(fonts: &FontMgr, name: &str, style: Option<StyleArg>) -> O
     fonts.match_family_style(name, font_style(weight, width, slant)).map(|t| Instance::new(t.into()))
 }
 
-/// A font manager, or a provider in its place.
 #[derive(Debug, Clone)]
 pub struct Fonts(FontMgr);
 
@@ -1219,7 +1218,6 @@ impl SkVertices {
     }
 }
 
-/// An SVG's or a Lottie animation's images, by the names it has for them.
 #[derive(Debug, Clone, Default)]
 pub struct Assets(pub(crate) HashMap<String, Data>);
 
@@ -1252,7 +1250,7 @@ impl ResourceProvider for Resources {
         if let Some(data) = self.assets.0.get(name) {
             return Some(data.clone());
         }
-        // skia-safe panics at a `;base64` with no comma after it.
+        // why: skia-safe panics at a `;base64` with no comma after it.
         let embedded = path.is_empty() && name.starts_with("data:") && name.contains(',');
         match embedded.then(|| helpers::identify_resource_kind(path, name))? {
             helpers::ResourceKind::Base64(data) => Some(data),
