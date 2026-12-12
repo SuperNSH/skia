@@ -19,6 +19,13 @@ in `src/paint.rs`) are copied or adapted from `packages/skia/src`.
 > 
 > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+## nsh-webgpu
+
+https://github.com/SuperNSH/webgpu (MIT, by the same author). The Android canvas (`src/view/android.rs`: a `TextureView`
+followed on each choreographer frame, its `Surface` turned into an `ANativeWindow`) and the Windows canvas window
+(`src/view/windows.rs`: the window class and its procedure) are adapted from its `src/surface/android.rs` and
+`src/surface/windows.rs`; the iOS view (`src/view/ios.rs`) follows its `src/surface/ios.rs`.
+
 ## rust-skia
 
 `vendor/skia-bindings` and `vendor/skia-safe` are [rust-skia](https://github.com/rust-skia/rust-skia) 0.158.0 (MIT), without their tests and
