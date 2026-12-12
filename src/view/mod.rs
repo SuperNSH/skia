@@ -16,7 +16,7 @@ mod vulkan;
 pub(crate) mod windows;
 
 use std::{
-    collections::HashMap,
+    cell::RefCell,
     sync::{
         Arc, Mutex,
         atomic::{AtomicU32, Ordering},
@@ -24,9 +24,10 @@ use std::{
 };
 
 use nsh_core::{element::ImageSrc, geometry::Size, prelude::*};
-use skia_safe::Picture;
+use rustc_hash::FxHashMap;
+use skia_safe::{AlphaType, ColorType, ImageInfo, Picture, Surface};
 
-static PICTURES: Mutex<Option<HashMap<u32, Picture>>> = Mutex::new(None);
+static PICTURES: Mutex<Option<FxHashMap<u32, Picture>>> = Mutex::new(None);
 
 pub(crate) fn picture(id: u32) -> Option<Picture> {
     PICTURES.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.get(&id).cloned()
@@ -93,13 +94,26 @@ pub fn SkiaImage(props: SkiaImageProps) -> impl IntoElement {
     image(src)
 }
 
+thread_local!(static SURFACE: RefCell<Option<Surface>> = const { RefCell::new(None) });
+
 fn pixels(id: u32, w: f32, h: f32, scale: f32) -> Option<(u32, u32, Vec<u8>)> {
     let picture = picture(id)?;
     let (pw, ph) = ((w * scale).round().max(1.0) as i32, (h * scale).round().max(1.0) as i32);
-    let mut surface = crate::canvas::raster(pw, ph).ok()?;
-    surface.canvas().scale((scale, scale)).draw_picture(&picture, None, None);
-    let pixels = crate::objects::read_pixels(&surface.image_snapshot()).ok()?;
-    Some((pw as u32, ph as u32, pixels))
+    SURFACE.with_borrow_mut(|held| {
+        if held.as_ref().is_none_or(|s| (s.width(), s.height()) != (pw, ph)) {
+            *held = Some(crate::canvas::raster(pw, ph).ok()?);
+        }
+        let surface = held.as_mut()?;
+        let canvas = surface.canvas();
+        canvas.clear(skia_safe::Color::TRANSPARENT);
+        canvas.save();
+        canvas.scale((scale, scale)).draw_picture(&picture, None, None);
+        canvas.restore();
+        let info = ImageInfo::new((pw, ph), ColorType::RGBA8888, AlphaType::Unpremul, None);
+        let row = pw as usize * 4;
+        let mut out = vec![0; row * ph as usize];
+        surface.read_pixels(&info, &mut out, row, (0, 0)).then_some((pw as u32, ph as u32, out))
+    })
 }
 
 struct Pixels(Arc<Vec<u8>>);
@@ -107,5 +121,30 @@ struct Pixels(Arc<Vec<u8>>);
 impl AsRef<[u8]> for Pixels {
     fn as_ref(&self) -> &[u8] {
         &self.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn put(id: u32, picture: Picture) {
+        PICTURES.lock().unwrap().get_or_insert_default().insert(id, picture);
+    }
+
+    #[test]
+    fn an_image_frame_drawn_again_at_its_size_starts_clear() {
+        let rect = skia_safe::Rect::from_wh(2., 2.);
+        let red = crate::canvas::record(rect, |c| {
+            c.clear(skia_safe::Color::RED);
+            Ok(())
+        })
+        .unwrap();
+        let empty = crate::canvas::record(rect, |_| Ok(())).unwrap();
+        put(u32::MAX, red);
+        assert_eq!(pixels(u32::MAX, 2., 2., 1.).unwrap().2, [255, 0, 0, 255].repeat(4));
+        put(u32::MAX, empty);
+        assert_eq!(pixels(u32::MAX, 2., 2., 1.).unwrap().2, [0; 16]);
+        assert!(SURFACE.with_borrow(|s| s.as_ref().map(|s| (s.width(), s.height()))) == Some((2, 2)));
     }
 }

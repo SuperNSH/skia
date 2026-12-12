@@ -1,10 +1,12 @@
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::BTreeSet,
     sync::{Condvar, Mutex, MutexGuard},
 };
 
+use rustc_hash::FxHashMap;
+
 struct State<T> {
-    targets: HashMap<u32, T>,
+    targets: FxHashMap<u32, T>,
     dirty: BTreeSet<u32>,
     gone: Vec<u32>,
 }
@@ -18,7 +20,7 @@ pub(crate) type Next<T> = (Vec<u32>, Option<(u32, T)>);
 
 impl<T> Default for Queue<T> {
     fn default() -> Self {
-        let state = State { targets: HashMap::new(), dirty: BTreeSet::new(), gone: Vec::new() };
+        let state = State { targets: FxHashMap::default(), dirty: BTreeSet::new(), gone: Vec::new() };
         Self { state: Mutex::new(state), ready: Condvar::new() }
     }
 }
