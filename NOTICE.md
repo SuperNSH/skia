@@ -29,7 +29,7 @@ followed on each choreographer frame, its `Surface` turned into an `ANativeWindo
 ## rust-skia
 
 `vendor/skia-bindings` and `vendor/skia-safe` are [rust-skia](https://github.com/rust-skia/rust-skia) 0.158.0 (MIT), without their tests and
-examples, with `build_support/private_symbols.rs` added, bindgen at 0.72, and no `wgpu` features. Their licence: `vendor/LICENSE-rust-skia`.
+examples, with `build_support/private_symbols.rs` added, `FlushInfo`'s callbacks (`src/gpu/ganesh/types.rs`, from rust-skia#1405), bindgen at 0.72, and no `wgpu` features. Their licence: `vendor/LICENSE-rust-skia`.
 
 ## Linked, not copied
 
