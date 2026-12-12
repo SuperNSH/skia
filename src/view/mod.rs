@@ -28,14 +28,7 @@ use nsh_core::{element::ImageSrc, geometry::Size, prelude::*};
 use rustc_hash::FxHashMap;
 use skia_safe::{AlphaType, ColorType, ImageInfo, Picture, Surface};
 
-#[derive(Clone)]
-pub(crate) struct Frame {
-    pub(crate) picture: Picture,
-    #[cfg_attr(not(any(target_os = "macos", target_os = "ios")), allow(dead_code))]
-    pub(crate) reads_target: bool,
-}
-
-static PICTURES: Mutex<Option<FxHashMap<u32, Frame>>> = Mutex::new(None);
+static PICTURES: Mutex<Option<FxHashMap<u32, (Picture, bool)>>> = Mutex::new(None);
 
 #[cfg(any(target_os = "linux", test))]
 pub(crate) struct Pending(Mutex<Option<rustc_hash::FxHashSet<u32>>>);
@@ -55,17 +48,16 @@ impl Pending {
     }
 }
 
-pub(crate) fn frame(id: u32) -> Option<Frame> {
+pub(crate) fn frame(id: u32) -> Option<(Picture, bool)> {
     PICTURES.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.get(&id).cloned()
 }
 
 pub(crate) fn picture(id: u32) -> Option<Picture> {
-    frame(id).map(|f| f.picture)
+    frame(id).map(|(picture, _)| picture)
 }
 
 pub(crate) fn show(id: u32, picture: Picture, reads_target: bool) {
-    let frame = Frame { picture, reads_target };
-    PICTURES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(id, frame);
+    PICTURES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(id, (picture, reads_target));
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     apple::redraw(id);
     #[cfg(target_os = "linux")]
@@ -158,7 +150,7 @@ mod tests {
     use super::*;
 
     fn put(id: u32, picture: Picture) {
-        PICTURES.lock().unwrap().get_or_insert_default().insert(id, Frame { picture, reads_target: false });
+        PICTURES.lock().unwrap().get_or_insert_default().insert(id, (picture, false));
     }
 
     #[test]

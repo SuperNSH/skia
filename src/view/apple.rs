@@ -98,7 +98,7 @@ impl Gpu {
     }
 
     fn draw(&mut self, id: u32, layer: &CAMetalLayer, scale: f64) -> Option<()> {
-        let super::Frame { picture, reads_target } = super::frame(id)?;
+        let (picture, reads_target) = super::frame(id)?;
         if layer.framebufferOnly() == reads_target {
             layer.setFramebufferOnly(!reads_target);
         }
