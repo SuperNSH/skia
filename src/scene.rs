@@ -1339,7 +1339,7 @@ mod tests {
             "r":{"a":0,"k":0},"p":{"a":0,"k":[0,0,0]},"a":{"a":0,"k":[0,0,0]},"s":{"a":0,"k":[100,100,100]}}}]}"#;
         let mut red = raster(2, 2).unwrap();
         red.canvas().clear(skia_safe::Color::RED);
-        let png = red.image_snapshot().encode_to_data(skia_safe::EncodedImageFormat::PNG).unwrap();
+        let png = red.image_snapshot().encode(None, skia_safe::EncodedImageFormat::PNG, None).unwrap();
         let assets = Assets([("red.png".to_string(), png)].into());
         let animation = SkSkottie::make(LOTTIE.into(), Some(assets)).unwrap();
         let node = SkNode::new("Skottie".into()).unwrap();
