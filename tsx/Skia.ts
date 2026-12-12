@@ -9,6 +9,7 @@ import {
   SkImageFilter,
   SkMaskFilter,
   SkMatrix,
+  SkNativeDevice,
   SkPaint,
   SkParagraphBuilder,
   SkPath,
@@ -19,6 +20,7 @@ import {
   SkRuntimeEffect,
   SkRuntimeShaderBuilder,
   SkShader,
+  SkSkottie,
   SkSurface,
   SkSvg,
   SkTextBlob,
@@ -239,8 +241,12 @@ export const Skia = {
   },
   Surface: {
     MakeRaster: (width: number, height: number) => SkSurface.make(width, height),
-    MakeOffscreen: (width: number, height: number) => SkSurface.make(width, height),
+    MakeOffscreen: (width: number, height: number) => SkSurface.makeOffscreen(width, height),
   },
+  Skottie: {
+    Make: (json: string) => SkSkottie.make(json),
+  },
+  getNativeDevice: () => SkNativeDevice.get(),
 };
 
 const slants = { normal: 0, italic: 1, oblique: 2 };

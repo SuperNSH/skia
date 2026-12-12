@@ -1,139 +1,17 @@
-use std::{
-    cell::Cell,
-    collections::{BTreeSet, HashMap},
-    rc::Rc,
-    sync::{Condvar, Mutex, OnceLock, atomic::Ordering},
-};
+use std::{cell::Cell, rc::Rc};
 
 use nsh_core::{JsonValue, prelude::*};
 use nsh_platform_macos::{ComponentContext, Components, NativeComponent};
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
     rc::{Allocated, Retained},
-    runtime::ProtocolObject,
     sel,
 };
 use objc2_app_kit::{NSResponder, NSView, NSWindowDidChangeOcclusionStateNotification, NSWindowOcclusionState};
-use objc2_core_foundation::CGSize;
-use objc2_core_graphics::{CGColorSpace, kCGColorSpaceSRGB};
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSObject, NSObjectProtocol, NSRect, NSSize};
-use objc2_metal::{MTLCommandBuffer, MTLCommandQueue, MTLCreateSystemDefaultDevice, MTLDevice, MTLPixelFormat};
-use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer};
-use skia_safe::{
-    Color4f, ColorType,
-    gpu::{self, DirectContext, SurfaceOrigin, backend_render_targets, direct_contexts, mtl},
-};
+use objc2_quartz_core::CAMetalLayer;
 
-struct Layer(Retained<CAMetalLayer>);
-// SAFETY: CAMetalLayer's drawables may be taken on another thread than the
-unsafe impl Send for Layer {}
-
-#[derive(Default)]
-struct Work {
-    layers: HashMap<u32, (Layer, f64)>,
-    dirty: BTreeSet<u32>,
-}
-
-fn work() -> &'static (Mutex<Work>, Condvar) {
-    static WORK: OnceLock<(Mutex<Work>, Condvar)> = OnceLock::new();
-    WORK.get_or_init(|| {
-        std::thread::Builder::new().name("nsh-skia".into()).spawn(render_loop).expect("a thread");
-        Default::default()
-    })
-}
-
-pub(crate) fn redraw(id: u32) {
-    let (lock, ready) = work();
-    lock.lock().unwrap_or_else(|e| e.into_inner()).dirty.insert(id);
-    ready.notify_one();
-}
-
-fn next(work: &mut Work) -> Option<(u32, Retained<CAMetalLayer>, f64)> {
-    while let Some(id) = work.dirty.pop_first() {
-        if let Some((layer, scale)) = work.layers.get(&id) {
-            return Some((id, layer.0.clone(), *scale));
-        }
-    }
-    None
-}
-
-fn render_loop() {
-    let mut gpu = None;
-    loop {
-        let (lock, ready) = work();
-        let (id, layer, scale) = {
-            let mut work = lock.lock().unwrap_or_else(|e| e.into_inner());
-            loop {
-                if let Some(found) = next(&mut work) {
-                    break found;
-                }
-                work = ready.wait(work).unwrap_or_else(|e| e.into_inner());
-            }
-        };
-        if gpu.is_none() {
-            gpu = Gpu::new();
-        }
-        match &mut gpu {
-            Some(gpu) => objc2::rc::autoreleasepool(|_| gpu.draw(id, &layer, scale)),
-            None => {
-                eprintln!("nsh-skia: no Metal device: canvases draw nothing");
-                return;
-            }
-        };
-    }
-}
-
-fn device() -> Option<&'static ProtocolObject<dyn MTLDevice>> {
-    static DEVICE: OnceLock<Option<Retained<ProtocolObject<dyn MTLDevice>>>> = OnceLock::new();
-    DEVICE.get_or_init(|| MTLCreateSystemDefaultDevice()).as_deref()
-}
-
-struct Gpu {
-    queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
-    context: DirectContext,
-}
-
-impl Gpu {
-    fn new() -> Option<Self> {
-        let device = device()?;
-        let queue = device.newCommandQueue()?;
-        // SAFETY: live objects, which Skia retains.
-        let backend = unsafe {
-            mtl::BackendContext::new(std::ptr::from_ref(device) as mtl::Handle, Retained::as_ptr(&queue) as mtl::Handle)
-        };
-        Some(Self { context: direct_contexts::make_metal(&backend, None)?, queue })
-    }
-
-    fn draw(&mut self, id: u32, layer: &CAMetalLayer, scale: f64) -> Option<()> {
-        let picture = super::picture(id)?;
-        let drawable = layer.nextDrawable()?;
-        let texture = drawable.texture();
-        let size =
-            (objc2_metal::MTLTexture::width(&*texture) as i32, objc2_metal::MTLTexture::height(&*texture) as i32);
-        // SAFETY: the texture lives until the command buffer presenting it is done.
-        let info = unsafe { mtl::TextureInfo::new(Retained::as_ptr(&texture) as mtl::Handle) };
-        let target = backend_render_targets::make_mtl(size, &info);
-        let mut surface = gpu::surfaces::wrap_backend_render_target(
-            &mut self.context,
-            &target,
-            SurfaceOrigin::TopLeft,
-            ColorType::BGRA8888,
-            None,
-            None,
-        )?;
-        let canvas = surface.canvas();
-        canvas.clear(Color4f::new(0.0, 0.0, 0.0, 0.0));
-        canvas.scale((scale as f32, scale as f32));
-        canvas.draw_picture(&picture, None, None);
-        self.context.flush_and_submit().ok()?;
-        drop(surface);
-        let commands = self.queue.commandBuffer()?;
-        commands.presentDrawable(ProtocolObject::from_ref(&*drawable));
-        commands.commit();
-        super::FRAMES.fetch_add(1, Ordering::Relaxed);
-        Some(())
-    }
-}
+use super::apple;
 
 #[derive(Default)]
 struct Ivars {
@@ -196,14 +74,7 @@ impl CanvasView {
         // SAFETY: NSView's designated initializer.
         let view: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: NSRect::ZERO] };
         let layer = CAMetalLayer::new();
-        layer.setDevice(device());
-        layer.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
-        // why: Ganesh copies the drawable for backdrop filters and dst-reading blends; framebufferOnly forbids it.
-        layer.setFramebufferOnly(false);
-        layer.setOpaque(false);
-        // SAFETY: a constant of CoreGraphics.
-        let srgb = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }));
-        layer.setColorspace(srgb.as_deref());
+        apple::prepare(&layer);
         view.setLayer(Some(&layer));
         view.setWantsLayer(true);
         view
@@ -216,31 +87,20 @@ impl CanvasView {
         let window = self.window();
         let visible = window.as_ref().is_some_and(|w| w.occlusionState().contains(NSWindowOcclusionState::Visible));
         let shown = id != 0 && visible && size.width >= 1.0 && size.height >= 1.0;
-        let (lock, ready) = work();
-        let mut work = lock.lock().unwrap_or_else(|e| e.into_inner());
         if !shown {
-            work.layers.remove(&id);
+            apple::forget(id);
             return;
         }
-        let scale = window.map_or(1.0, |w| w.backingScaleFactor());
-        layer.setContentsScale(scale);
-        layer.setDrawableSize(CGSize::new((size.width * scale).round(), (size.height * scale).round()));
-        work.layers.insert(id, (Layer(layer), scale));
-        work.dirty.insert(id);
-        ready.notify_one();
+        apple::show(id, layer, size, window.map_or(1.0, |w| w.backingScaleFactor()));
     }
 
     fn set_id(&self, id: u32) {
         let old = self.ivars().id.replace(id);
         if old != id {
-            forget(old);
+            apple::forget(old);
             self.changed();
         }
     }
-}
-
-fn forget(id: u32) {
-    work().0.lock().unwrap_or_else(|e| e.into_inner()).layers.remove(&id);
 }
 
 struct CanvasComponent(Retained<CanvasView>);
@@ -258,7 +118,7 @@ impl NativeComponent for CanvasComponent {
 
 impl Drop for CanvasComponent {
     fn drop(&mut self) {
-        forget(self.0.ivars().id.get());
+        apple::forget(self.0.ivars().id.get());
     }
 }
 

@@ -12,7 +12,9 @@ The same names: `<Canvas>` and its components (`<Circle>`, `<Path>`, `<LinearGra
 |---|---|---|
 | macOS | Ganesh on Metal, on a thread of its own | Headless tests; the demo in a window on Apple silicon |
 | Linux | Ganesh on GL, in a `GtkGLArea` | Headless tests; the demo in a window on X11 and on Wayland (weston), arm64, with a software GPU (llvmpipe) |
-| iOS, Android, Windows | No GPU view yet: drawn in memory and shown as an image | Packaged in CI; not run |
+| iOS | Ganesh on Metal, in a `UIView` backed by a `CAMetalLayer`, on a thread of its own | Checked for the device and the simulator in CI; packaged for the simulator; not run |
+| Android | Ganesh on Vulkan, in a `TextureView`, on a thread of its own; in memory when there is no Vulkan | Checked and packaged in CI; not run |
+| Windows | Ganesh on Vulkan, in a child window, on a thread of its own; in memory when there is no Vulkan | Clippy and tests in CI; packaged; not run |
 | Web | None: Skia has no build for NSH's web target | |
 
 The same 48 scenes are drawn by nsh-skia and by react-native-skia itself (on CanvasKit, in Node) and compared: the 46 its web build can draw differ by at most 2 of 255 in any channel of any pixel (`docs/evidence/parity`).

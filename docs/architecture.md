@@ -6,7 +6,7 @@
 2. A prop whose JSX is an expression is a getter on `props`, as NSH compiles it. `bind` follows it with an effect that sets that one prop. Children that are functions (conditions, `<If>`, `<Each>`) are kept as computeds, so each makes its nodes once.
 3. A change climbs to the canvas's root, which asks for one frame per turn (`queueMicrotask`).
 4. `SkNode.present` walks the tree in Rust (`src/scene.rs`) into an `SkPicture`, and hands it to the platform's view by the canvas's id.
-5. The view draws the last picture: on macOS on the thread `nsh-skia` (`nextDrawable` waits for the display), on Linux on GTK's thread in the `GLArea`'s `render`.
+5. The view draws the last picture: on macOS, iOS, Android and Windows on the thread `nsh-skia` (`src/view/queue.rs` keeps the canvases to draw), on Linux on GTK's thread in the `GLArea`'s `render`.
 
 A moving canvas costs one FFI call per changed prop and one `present`. Nothing is compared or walked in JS.
 
@@ -22,13 +22,21 @@ What a node cannot draw (a missing prop, a program's missing uniform) is left ou
 
 `vendor/skia-bindings` and `vendor/skia-safe` are 0.158.0 with one change, published as `nsh-skia-bindings` and `nsh-skia-safe`. rust-skia's Linux archives hold Skia's own HarfBuzz and libwebp under their public names. NSH's Linux text code calls HarfBuzz itself (`hb_ot_metrics_get_position`), so with Skia's `textlayout` linked those calls went to Skia's copy with a font of the system's HarfBuzz, and the app crashed when it first measured text. `vendor/skia-bindings/build_support/private_symbols.rs` renames them in the archives on Linux. An app can hold one copy of `skia-bindings` only (`links = "skia"`), so it cannot also depend on rust-skia from crates.io. rust-skia's `wgpu` features are left out for that reason: they take `skia-wgpu`, which depends on it.
 
-nsh-webgpu is not used. Its Linux canvas reads every frame back through the CPU, and Skia's own GL draws straight into a `GLArea`. Sharing a device would need rust-skia's `skia-wgpu` (wgpu 30), which is left out above.
+nsh-webgpu's views are not used. Its Linux canvas reads every frame back through the CPU, and Skia's own GL draws straight into a `GLArea`. wgpu 30 is a dependency of its own instead (`src/interop.rs`): `GpuContext` makes Skia's context on wgpu's Metal or Vulkan device and queue (`as_hal`), `borrow_wgpu_texture` wraps a wgpu texture as an `SkImage`, and `export_image_to_wgpu_texture` draws an image into a new wgpu texture, all without a copy through memory. On Vulkan, wgpu does not say what layout a texture is in: a borrowed one must be in `SHADER_READ_ONLY_OPTIMAL` (last used as a `TEXTURE_BINDING`), and an exported one is handed back in `COLOR_ATTACHMENT_OPTIMAL`.
+
+## GPU objects
+
+`Skia.getNativeDevice()` makes a Ganesh context for the JS thread, on Metal on Apple's platforms and on a Vulkan device of its own elsewhere. The context then lives as long as the thread, since GPU surfaces and images may outlive the device object; dropping the last device object frees its caches. While a device object is alive, `Surface.MakeOffscreen` makes a render target and `makeTextureImage` uploads. Each view draws on its own thread with its own context, which cannot read another context's textures, so a GPU image is read back to memory when a scene, `readPixels` or `encode` takes it.
 
 ## Platforms
 
 - **macOS**: a `CAMetalLayer` tagged sRGB, not opaque. A canvas whose window is covered is not drawn: `nextDrawable` waits up to a second there. It is drawn again when the window shows.
+- **iOS**: a `UIView` whose layer is a `CAMetalLayer`, set up as on macOS (`src/view/apple.rs`), at the trait collection's display scale. It takes no touches: the `View` around it does.
+- **Android**: a `TextureView`, so the canvas composes with the views around it and keeps its alpha. Its `SurfaceTexture` is followed on every choreographer frame, and its window becomes a Vulkan swapchain (`src/view/vulkan.rs`). Each frame waits for the GPU before it is presented, so no semaphores pass between Skia and the swapchain.
+- **Windows**: a child window that nsh moves and clips with the view, with a Vulkan swapchain as on Android. It sits above whatever nsh draws, and its transparent pixels are black when the driver offers only opaque composition.
+- **Android and Windows without Vulkan**: `SkiaHost.hasGpuView()` tries a Vulkan device and a Skia context once. When either fails, the canvas is drawn in memory as below.
 - **Linux**: Skia's GL objects are released when the area is unrealized. `requestAnimationFrame` asked for before the window shows may never come (NSH nightly `2964346`), so `useClock` asks again until it does.
-- **Others**: `SkiaImage` draws the last picture in memory at the screen's scale.
+- **In memory**: `SkiaImage` draws the last picture at the screen's scale.
 - **Web**: the crate builds empty on wasm. skia-bindings supports `wasm32-unknown-emscripten` only.
 
 ## Pins

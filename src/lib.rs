@@ -7,6 +7,10 @@ mod canvas;
 #[cfg(not(target_arch = "wasm32"))]
 mod errors;
 #[cfg(not(target_arch = "wasm32"))]
+mod gpu;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod interop;
+#[cfg(not(target_arch = "wasm32"))]
 mod objects;
 #[cfg(not(target_arch = "wasm32"))]
 mod paint;
@@ -15,19 +19,31 @@ mod paragraph;
 #[cfg(not(target_arch = "wasm32"))]
 mod path;
 #[cfg(not(target_arch = "wasm32"))]
+mod prop;
+#[cfg(not(target_arch = "wasm32"))]
 mod scene;
+#[cfg(not(target_arch = "wasm32"))]
+mod skottie;
 #[cfg(not(target_arch = "wasm32"))]
 mod value;
 #[cfg(not(target_arch = "wasm32"))]
 mod view;
+#[cfg(any(target_os = "linux", target_os = "android", windows))]
+mod vulkan;
 
 #[cfg(not(target_arch = "wasm32"))]
 use nsh_core::prelude::*;
 
+#[cfg(target_os = "android")]
+pub use view::android::*;
+#[cfg(target_os = "ios")]
+pub use view::ios::*;
 #[cfg(target_os = "linux")]
 pub use view::linux::*;
 #[cfg(target_os = "macos")]
 pub use view::macos::*;
+#[cfg(windows)]
+pub use view::windows::*;
 
 #[cfg(not(target_arch = "wasm32"))]
 #[native_module("nsh-skia/native")]
@@ -37,6 +53,7 @@ fn native(registry: &mut Registry) {
         .class::<canvas::SkCanvas>()
         .class::<canvas::SkPictureRecorder>()
         .class::<canvas::SkSurface>()
+        .class::<gpu::SkNativeDevice>()
         .class::<objects::SkColorFilter>()
         .class::<objects::SkData>()
         .class::<objects::SkFont>()
@@ -63,6 +80,7 @@ fn native(registry: &mut Registry) {
         .class::<path::SkPath>()
         .class::<path::SkPathBuilder>()
         .class::<scene::SkNode>()
+        .class::<skottie::SkSkottie>()
         .module::<view::SkiaHost>()
         .register::<view::SkiaImage>();
 }

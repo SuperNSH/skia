@@ -1,14 +1,15 @@
 use nsh_core::{
-    element::{JsClass, JsHost, JsIn, JsKind, JsOwned, PropError, TsTypes},
+    element::{Class, ClassDef, JsClass, JsHost, JsIn, JsKind, JsOwned, PropError, TsTypes},
     prelude::*,
 };
 use skia_safe::{Color4f, Matrix, Point, RRect, Rect};
 
 use crate::{
     args,
-    objects::{SkFont, SkImage, SkImageFilter, SkMatrix, SkPath, SkPicture, SkRuntimeEffect, SkSvg, SkTextBlob, get},
+    objects::{SkFont, SkImage, SkImageFilter, SkMatrix, SkPath, SkPicture, SkRuntimeEffect, SkSvg, SkTextBlob},
     paint::SkPaint,
     paragraph::SkParagraph,
+    prop::PropKey,
 };
 
 pub(crate) fn floats(value: JsIn<'_>) -> Result<Option<Vec<f32>>, PropError> {
@@ -104,8 +105,8 @@ impl JsValue for Value {
                 if let Some(f) = floats(value)? {
                     return Ok(Value::Floats(f));
                 }
-                if value.host().instance(value.raw()).is_some() {
-                    return instance(value).ok_or_else(|| value.expected("a Skia object"));
+                if let Some(found) = value.host().instance(value.raw()) {
+                    return instance(value, found.def()).ok_or_else(|| value.expected("a Skia object"));
                 }
                 let mut fields = Vec::new();
                 for key in value.keys()? {
@@ -123,37 +124,56 @@ impl JsValue for Value {
     }
 }
 
-fn instance(v: JsIn<'_>) -> Option<Value> {
-    get(v)
-        .map(Value::Path)
-        .or_else(|| get(v).map(Value::Image))
-        .or_else(|| get(v).map(Value::Font))
-        .or_else(|| get(v).map(Value::Paint))
-        .or_else(|| get(v).map(Value::Matrix))
-        .or_else(|| get(v).map(Value::Effect))
-        .or_else(|| get(v).map(Value::Picture))
-        .or_else(|| get(v).map(Value::Blob))
-        .or_else(|| get(v).map(Value::Paragraph))
-        .or_else(|| get(v).map(Value::SvgDom))
-        .or_else(|| get(v).map(Value::ImageFilter))
+fn take<C: Class>(v: JsIn<'_>) -> Option<Instance<C>> {
+    <Instance<C> as nsh_core::element::Arg>::from_js(v).ok()
+}
+
+fn instance(v: JsIn<'_>, def: &ClassDef) -> Option<Value> {
+    let found = (def.type_id)();
+    let is = |class: &ClassDef| (class.type_id)() == found;
+    Some(if is(SkPaint::DEF) {
+        Value::Paint(take(v)?)
+    } else if is(SkPath::DEF) {
+        Value::Path(take(v)?)
+    } else if is(SkFont::DEF) {
+        Value::Font(take(v)?)
+    } else if is(SkImage::DEF) {
+        Value::Image(take(v)?)
+    } else if is(SkMatrix::DEF) {
+        Value::Matrix(take(v)?)
+    } else if is(SkRuntimeEffect::DEF) {
+        Value::Effect(take(v)?)
+    } else if is(SkParagraph::DEF) {
+        Value::Paragraph(take(v)?)
+    } else if is(SkImageFilter::DEF) {
+        Value::ImageFilter(take(v)?)
+    } else if is(SkPicture::DEF) {
+        Value::Picture(take(v)?)
+    } else if is(SkTextBlob::DEF) {
+        Value::Blob(take(v)?)
+    } else if is(SkSvg::DEF) {
+        Value::SvgDom(take(v)?)
+    } else {
+        return None;
+    })
 }
 
 impl Value {
-    pub(crate) fn prepared(self, name: &str) -> Result<Self, String> {
-        let bad = |what: &str| format!("`{name}`: not {what}");
-        Ok(match (name, self) {
+    pub(crate) fn prepared(self, key: &PropKey) -> Result<Self, String> {
+        let bad = |what: &str| format!("`{}`: not {what}", key.as_str());
+        Ok(match (key, self) {
             (_, Value::Null) => Value::Null,
-            ("color", v) => Value::Color(v.color().ok_or_else(|| bad("a color"))?),
-            ("colors", Value::List(list)) => Value::Colors(
+            (PropKey::Color, v) => Value::Color(v.color().ok_or_else(|| bad("a color"))?),
+            (PropKey::Colors, Value::List(list)) => Value::Colors(
                 list.iter().map(Value::color).collect::<Option<_>>().ok_or_else(|| bad("a list of colors"))?,
             ),
-            ("colors", Value::Floats(list)) => {
+            (PropKey::Colors, Value::Floats(list)) => {
                 Value::Colors(list.iter().map(|n| args::argb(*n as i64 as u32)).collect())
             }
-            ("path" | "clip", Value::Text(text)) => {
+            (PropKey::Path | PropKey::Clip, Value::Text(text)) => {
                 Value::Svg(skia_safe::utils::parse_path::from_svg(&text).ok_or_else(|| bad("an SVG path"))?)
             }
-            ("points" | "vertices" | "textures", v @ (Value::Floats(_) | Value::List(_))) => {
+            (PropKey::Points | PropKey::Vertices | PropKey::Textures, v @ (Value::Floats(_) | Value::List(_))) => {
                 Value::Points(v.points().ok_or_else(|| bad("a list of points"))?)
             }
             (_, v) => v,
