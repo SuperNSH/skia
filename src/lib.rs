@@ -22,14 +22,22 @@ mod scene;
 mod value;
 #[cfg(not(target_arch = "wasm32"))]
 mod view;
+#[cfg(any(target_os = "android", windows))]
+mod vulkan;
 
 #[cfg(not(target_arch = "wasm32"))]
 use nsh_core::prelude::*;
 
+#[cfg(target_os = "android")]
+pub use view::android::*;
+#[cfg(target_os = "ios")]
+pub use view::ios::*;
 #[cfg(target_os = "linux")]
 pub use view::linux::*;
 #[cfg(target_os = "macos")]
 pub use view::macos::*;
+#[cfg(windows)]
+pub use view::windows::*;
 
 #[cfg(not(target_arch = "wasm32"))]
 #[native_module("nsh-skia/native")]

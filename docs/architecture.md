@@ -6,7 +6,7 @@
 2. A prop whose JSX is an expression is a getter on `props`, as NSH compiles it. `bind` follows it with an effect that sets that one prop. Children that are functions (conditions, `<If>`, `<Each>`) are kept as computeds, so each makes its nodes once.
 3. A change climbs to the canvas's root, which asks for one frame per turn (`queueMicrotask`).
 4. `SkNode.present` walks the tree in Rust (`src/scene.rs`) into an `SkPicture`, and hands it to the platform's view by the canvas's id.
-5. The view draws the last picture: on macOS on the thread `nsh-skia` (`nextDrawable` waits for the display), on Linux on GTK's thread in the `GLArea`'s `render`.
+5. The view draws the last picture: on macOS, iOS, Android and Windows on the thread `nsh-skia` (`src/view/queue.rs` keeps the canvases to draw), on Linux on GTK's thread in the `GLArea`'s `render`.
 
 A moving canvas costs one FFI call per changed prop and one `present`. Nothing is compared or walked in JS.
 
@@ -27,8 +27,12 @@ nsh-webgpu is not used. Its Linux canvas reads every frame back through the CPU,
 ## Platforms
 
 - **macOS**: a `CAMetalLayer` tagged sRGB, not opaque. A canvas whose window is covered is not drawn: `nextDrawable` waits up to a second there. It is drawn again when the window shows.
+- **iOS**: a `UIView` whose layer is a `CAMetalLayer`, set up as on macOS (`src/view/apple.rs`), at the trait collection's display scale. It takes no touches: the `View` around it does.
+- **Android**: a `TextureView`, so the canvas composes with the views around it and keeps its alpha. Its `SurfaceTexture` is followed on every choreographer frame, and its window becomes a Vulkan swapchain (`src/view/vulkan.rs`). Each frame waits for the GPU before it is presented, so no semaphores pass between Skia and the swapchain.
+- **Windows**: a child window that nsh moves and clips with the view, with a Vulkan swapchain as on Android. It sits above whatever nsh draws, and its transparent pixels are black when the driver offers only opaque composition.
+- **Android and Windows without Vulkan**: `SkiaHost.hasGpuView()` tries a Vulkan device and a Skia context once. When either fails, the canvas is drawn in memory as below.
 - **Linux**: Skia's GL objects are released when the area is unrealized. `requestAnimationFrame` asked for before the window shows may never come (NSH nightly `2964346`), so `useClock` asks again until it does.
-- **Others**: `SkiaImage` draws the last picture in memory at the screen's scale.
+- **In memory**: `SkiaImage` draws the last picture at the screen's scale.
 - **Web**: the crate builds empty on wasm. skia-bindings supports `wasm32-unknown-emscripten` only.
 
 ## Pins

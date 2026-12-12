@@ -1,7 +1,19 @@
+#[cfg(target_os = "android")]
+pub(crate) mod android;
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+mod apple;
+#[cfg(target_os = "ios")]
+pub(crate) mod ios;
 #[cfg(target_os = "linux")]
 pub(crate) mod linux;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos;
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "android", windows))]
+mod queue;
+#[cfg(any(target_os = "android", windows))]
+mod vulkan;
+#[cfg(windows)]
+pub(crate) mod windows;
 
 use std::{
     collections::HashMap,
@@ -16,17 +28,20 @@ use skia_safe::Picture;
 
 static PICTURES: Mutex<Option<HashMap<u32, Picture>>> = Mutex::new(None);
 
-#[allow(dead_code, reason = "only platforms with a GPU view draw it")]
 pub(crate) fn picture(id: u32) -> Option<Picture> {
     PICTURES.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.get(&id).cloned()
 }
 
 pub(crate) fn show(id: u32, picture: Picture) {
     PICTURES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(id, picture);
-    #[cfg(target_os = "macos")]
-    macos::redraw(id);
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    apple::redraw(id);
     #[cfg(target_os = "linux")]
     linux::redraw(id);
+    #[cfg(target_os = "android")]
+    android::redraw(id);
+    #[cfg(windows)]
+    windows::redraw(id);
 }
 
 #[module]
@@ -44,7 +59,12 @@ impl SkiaHost {
         }
     }
     pub fn has_gpu_view() -> bool {
-        cfg!(any(target_os = "macos", target_os = "linux"))
+        #[cfg(target_os = "android")]
+        return android::works();
+        #[cfg(windows)]
+        return windows::works();
+        #[cfg(not(any(target_os = "android", windows)))]
+        cfg!(any(target_os = "macos", target_os = "ios", target_os = "linux"))
     }
     pub fn frames() -> u32 {
         FRAMES.load(Ordering::Relaxed)
