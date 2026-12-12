@@ -1,4 +1,14 @@
-use std::{cell::RefCell, ffi::c_void, ptr::NonNull, rc::Rc, sync::OnceLock};
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    ffi::c_void,
+    ptr::NonNull,
+    rc::{Rc, Weak},
+    sync::{
+        OnceLock,
+        atomic::{AtomicU64, Ordering},
+    },
+};
 
 use ash::{khr, prelude::VkResult, vk};
 use nsh::{
@@ -8,6 +18,7 @@ use nsh::{
         objects::{GlobalRef, JObject, JValue},
         sys::jobject,
     },
+    proxy::{self, Proxy},
 };
 use nsh_core::{JsonValue, prelude::*};
 
@@ -23,12 +34,13 @@ unsafe extern "C" {
     fn ANativeWindow_fromSurface(env: *mut nsh::jni::sys::JNIEnv, surface: jobject) -> *mut c_void;
     fn ANativeWindow_acquire(window: *mut c_void);
     fn ANativeWindow_release(window: *mut c_void);
-    fn AChoreographer_getInstance() -> *mut c_void;
-    fn AChoreographer_postFrameCallback(
-        choreographer: *mut c_void,
-        callback: unsafe extern "C" fn(i64, *mut c_void),
-        data: *mut c_void,
-    );
+}
+
+const LISTENERS: [&str; 2] =
+    ["android.view.TextureView$SurfaceTextureListener", "android.view.View$OnLayoutChangeListener"];
+
+thread_local! {
+    static CANVASES: RefCell<HashMap<u64, Weak<RefCell<State>>>> = RefCell::default();
 }
 
 #[derive(PartialEq)]
@@ -88,9 +100,7 @@ struct State {
     alive: bool,
     id: u32,
     scale: f32,
-    android_context: GlobalRef,
-    container: GlobalRef,
-    view: Option<GlobalRef>,
+    view: GlobalRef,
     texture: Option<Texture>,
     shown: Option<(u32, (u32, u32))>,
 }
@@ -114,6 +124,8 @@ impl State {
 struct CanvasComponent {
     container: GlobalRef,
     state: Rc<RefCell<State>>,
+    key: u64,
+    listener: Option<Proxy>,
 }
 
 fn clear_exception(env: &mut JNIEnv<'_>) {
@@ -130,84 +142,76 @@ fn density(env: &mut JNIEnv<'_>, context: &JObject<'_>) -> nsh::jni::errors::Res
 
 impl CanvasComponent {
     fn new(context: ComponentContext) -> nsh::jni::errors::Result<Self> {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let key = NEXT.fetch_add(1, Ordering::Relaxed);
         let android_context = context.android_context().clone();
-        let (container, scale) = context.with_env(|env| {
-            let layout = env.new_object(
-                "android/widget/FrameLayout",
-                "(Landroid/content/Context;)V",
-                &[JValue::Object(android_context.as_obj())],
+        context.with_env(|env| {
+            let context = JValue::Object(android_context.as_obj());
+            let layout = env.new_object("android/widget/FrameLayout", "(Landroid/content/Context;)V", &[context])?;
+            let view = env.new_object("android/view/TextureView", "(Landroid/content/Context;)V", &[context])?;
+            env.call_method(&view, "setOpaque", "(Z)V", &[JValue::Bool(0)])?;
+            env.call_method(
+                &layout,
+                "addView",
+                "(Landroid/view/View;II)V",
+                &[JValue::Object(&view), JValue::Int(MATCH_PARENT), JValue::Int(MATCH_PARENT)],
             )?;
             let scale = density(env, android_context.as_obj()).unwrap_or(1.0);
-            Ok((env.new_global_ref(layout)?, scale))
-        })?;
-        let state = Rc::new(RefCell::new(State {
-            alive: true,
-            id: 0,
-            scale,
-            android_context,
-            container: container.clone(),
-            view: None,
-            texture: None,
-            shown: None,
-        }));
-        // SAFETY: on the UI thread, whose looper the choreographer runs on; the callback owns the `Rc` it is given.
-        unsafe {
-            let choreographer = AChoreographer_getInstance();
-            if choreographer.is_null() {
-                log::error!("nsh-skia: no choreographer on this thread: canvases draw nothing");
-            } else {
-                AChoreographer_postFrameCallback(choreographer, on_frame, Rc::into_raw(state.clone()) as *mut c_void);
-            }
-        }
-        Ok(Self { container, state })
+            let listener = proxy::implement(env, &LISTENERS, move |env, method, _| on_event(env, key, method))?;
+            let texture_listener = JValue::Object(listener.as_obj());
+            env.call_method(
+                &view,
+                "setSurfaceTextureListener",
+                "(Landroid/view/TextureView$SurfaceTextureListener;)V",
+                &[texture_listener],
+            )?;
+            env.call_method(
+                &view,
+                "addOnLayoutChangeListener",
+                "(Landroid/view/View$OnLayoutChangeListener;)V",
+                &[texture_listener],
+            )?;
+            let state = Rc::new(RefCell::new(State {
+                alive: true,
+                id: 0,
+                scale,
+                view: env.new_global_ref(view)?,
+                texture: None,
+                shown: None,
+            }));
+            CANVASES.with_borrow_mut(|c| c.insert(key, Rc::downgrade(&state)));
+            Ok(Self { container: env.new_global_ref(layout)?, state, key, listener: Some(listener) })
+        })
     }
 }
 
-unsafe extern "C" fn on_frame(_: i64, data: *mut c_void) {
-    // SAFETY: the `Rc` given up when this callback was posted.
-    let state = unsafe { Rc::from_raw(data as *const RefCell<State>) };
-    if !state.borrow().alive {
-        return;
+fn boolean_true(env: &mut JNIEnv<'_>) -> nsh::jni::errors::Result<GlobalRef> {
+    let value = env.get_static_field("java/lang/Boolean", "TRUE", "Ljava/lang/Boolean;")?.l()?;
+    env.new_global_ref(value)
+}
+
+fn on_event(env: &mut JNIEnv<'_>, key: u64, method: &str) -> nsh::jni::errors::Result<Option<GlobalRef>> {
+    // why: onSurfaceTextureDestroyed returns a boolean, and a null answer throws in Java.
+    let answer = if method == "onSurfaceTextureDestroyed" { Some(boolean_true(env)?) } else { None };
+    if method == "onSurfaceTextureUpdated" {
+        return Ok(answer);
     }
-    let followed = nsh::with_env(|env| {
-        let mut state = state.borrow_mut();
-        if let Err(e) = follow(env, &mut state) {
-            clear_exception(env);
-            log::warn!("nsh-skia: {e}");
-        }
+    let Some(state) = CANVASES.with_borrow(|c| c.get(&key).and_then(Weak::upgrade)) else { return Ok(answer) };
+    let Ok(mut state) = state.try_borrow_mut() else { return Ok(answer) };
+    if !state.alive {
+        return Ok(answer);
+    }
+    let followed = if answer.is_some() {
+        state.release(env);
         Ok(())
-    });
+    } else {
+        follow(env, &mut state)
+    };
     if let Err(e) = followed {
+        clear_exception(env);
         log::warn!("nsh-skia: {e}");
     }
-    // SAFETY: still on the UI thread; the `Rc` goes to the next frame's callback.
-    unsafe {
-        let choreographer = AChoreographer_getInstance();
-        if !choreographer.is_null() {
-            AChoreographer_postFrameCallback(choreographer, on_frame, Rc::into_raw(state) as *mut c_void);
-        }
-    }
-}
-
-fn texture_view(env: &mut JNIEnv<'_>, state: &mut State) -> nsh::jni::errors::Result<GlobalRef> {
-    if let Some(view) = &state.view {
-        return Ok(view.clone());
-    }
-    let view = env.new_object(
-        "android/view/TextureView",
-        "(Landroid/content/Context;)V",
-        &[JValue::Object(state.android_context.as_obj())],
-    )?;
-    env.call_method(&view, "setOpaque", "(Z)V", &[JValue::Bool(0)])?;
-    env.call_method(
-        state.container.as_obj(),
-        "addView",
-        "(Landroid/view/View;II)V",
-        &[JValue::Object(&view), JValue::Int(MATCH_PARENT), JValue::Int(MATCH_PARENT)],
-    )?;
-    let view = env.new_global_ref(view)?;
-    state.view = Some(view.clone());
-    Ok(view)
+    Ok(answer)
 }
 
 fn follow(env: &mut JNIEnv<'_>, state: &mut State) -> nsh::jni::errors::Result<()> {
@@ -215,7 +219,7 @@ fn follow(env: &mut JNIEnv<'_>, state: &mut State) -> nsh::jni::errors::Result<(
         state.hide();
         return Ok(());
     }
-    let view = texture_view(env, state)?;
+    let view = state.view.clone();
     let texture =
         env.call_method(view.as_obj(), "getSurfaceTexture", "()Landroid/graphics/SurfaceTexture;", &[])?.l()?;
     if texture.is_null() {
@@ -258,18 +262,42 @@ impl NativeComponent for CanvasComponent {
     fn view(&self) -> &GlobalRef {
         &self.container
     }
-    fn set_prop(&mut self, _: &mut JNIEnv<'_>, name: &str, value: Option<&JsonValue>) {
+    fn set_prop(&mut self, env: &mut JNIEnv<'_>, name: &str, value: Option<&JsonValue>) {
         if name == "canvas" {
             let mut state = self.state.borrow_mut();
             state.id = value.and_then(JsonValue::as_u64).unwrap_or(0) as u32;
             if state.shown.is_some_and(|(id, _)| id != state.id) {
                 state.hide();
             }
+            if let Err(e) = follow(env, &mut state) {
+                clear_exception(env);
+                log::warn!("nsh-skia: {e}");
+            }
         }
     }
     fn destroy(&mut self, env: &mut JNIEnv<'_>) {
         let mut state = self.state.borrow_mut();
         state.alive = false;
+        if let Some(listener) = self.listener.take() {
+            let view = state.view.as_obj();
+            let null = JObject::null();
+            let none = JValue::Object(&null);
+            let _ = env.call_method(
+                view,
+                "setSurfaceTextureListener",
+                "(Landroid/view/TextureView$SurfaceTextureListener;)V",
+                &[none],
+            );
+            let listener = JValue::Object(listener.as_obj());
+            let _ = env.call_method(
+                view,
+                "removeOnLayoutChangeListener",
+                "(Landroid/view/View$OnLayoutChangeListener;)V",
+                &[listener],
+            );
+            clear_exception(env);
+        }
+        CANVASES.with_borrow_mut(|c| c.remove(&self.key));
         state.release(env);
     }
 }
