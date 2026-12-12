@@ -7,6 +7,7 @@ import {
   PathOp, Points, Rect, rect, RoundedRect, rrect, Shader, Shadow, Skia, SkiaDecodeError, SkiaError,
   SkiaValidationError, SkSLCompilationError, Sksl, type SkImage, Text, TileMode, usePathValue, vec,
 } from "nsh-skia";
+import { SkNode } from "nsh-skia/native";
 
 const pixel = (image: SkImage, x: number, y: number) => {
   const i = (y * image.width() + x) * 4;
@@ -495,6 +496,20 @@ test("a node that cannot be drawn is named, and its siblings draw", () => {
   const image = draw(<Group><Rect {...({} as any)} color="red" /><Circle cx={50} cy={50} r={10} color="red" /></Group>);
   expect(pixel(image, 50, 50)).toBe(RED);
   expect(() => draw(<Circle cx={0} cy={0} r={1} color="no color" />)).toThrow("color");
+});
+
+test("a prop set by id is the prop of that name", () => {
+  const names = SkNode.propNames();
+  expect(new Set(names).size).toBe(names.length);
+  const id = (name: string) => names.indexOf(name);
+  const rect = new SkNode("Rect");
+  rect.setId(id("width"), 100);
+  rect.setId(id("height"), 100);
+  rect.setId(id("color"), "red");
+  const root = new SkNode("Group");
+  root.setChildren([rect]);
+  expect(pixel(root.snapshot(100, 100, 1), 50, 50)).toBe(RED);
+  expect(() => rect.setId(names.length, 1)).toThrow("there is no prop");
 });
 
 test("accessors are props", () => {

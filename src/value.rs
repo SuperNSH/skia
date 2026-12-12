@@ -9,7 +9,7 @@ use crate::{
     objects::{SkFont, SkImage, SkImageFilter, SkMatrix, SkPath, SkPicture, SkRuntimeEffect, SkSvg, SkTextBlob},
     paint::SkPaint,
     paragraph::SkParagraph,
-    prop::PropKey,
+    prop::KnownKey,
     skottie::SkSkottie,
 };
 
@@ -163,21 +163,21 @@ fn instance(v: JsIn<'_>, def: &ClassDef) -> Option<Value> {
 }
 
 impl Value {
-    pub(crate) fn prepared(self, key: &PropKey) -> Result<Self, String> {
+    pub(crate) fn prepared(self, key: KnownKey) -> Result<Self, String> {
         let bad = |what: &str| format!("`{}`: not {what}", key.as_str());
         Ok(match (key, self) {
             (_, Value::Null) => Value::Null,
-            (PropKey::Color, v) => Value::Color(v.color().ok_or_else(|| bad("a color"))?),
-            (PropKey::Colors, Value::List(list)) => Value::Colors(
+            (KnownKey::Color, v) => Value::Color(v.color().ok_or_else(|| bad("a color"))?),
+            (KnownKey::Colors, Value::List(list)) => Value::Colors(
                 list.iter().map(Value::color).collect::<Option<_>>().ok_or_else(|| bad("a list of colors"))?,
             ),
-            (PropKey::Colors, Value::Floats(list)) => {
+            (KnownKey::Colors, Value::Floats(list)) => {
                 Value::Colors(list.iter().map(|n| args::argb(*n as i64 as u32)).collect())
             }
-            (PropKey::Path | PropKey::Clip, Value::Text(text)) => {
+            (KnownKey::Path | KnownKey::Clip, Value::Text(text)) => {
                 Value::Svg(Box::new(skia_safe::utils::parse_path::from_svg(&text).ok_or_else(|| bad("an SVG path"))?))
             }
-            (PropKey::Points | PropKey::Vertices | PropKey::Textures, v @ (Value::Floats(_) | Value::List(_))) => {
+            (KnownKey::Points | KnownKey::Vertices | KnownKey::Textures, v @ (Value::Floats(_) | Value::List(_))) => {
                 Value::Points(v.points().ok_or_else(|| bad("a list of points"))?.into())
             }
             (_, v) => v,

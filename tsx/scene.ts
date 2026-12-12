@@ -1,6 +1,8 @@
 import { computed, effect, type JSX, untracked } from "nsh";
 import { SkNode } from "nsh-skia/native";
 
+const PROP_IDS: ReadonlyMap<string, number> = new Map(SkNode.propNames().map((name, id) => [name, id]));
+
 export class SceneNode {
   readonly native: SkNode;
   parent: SceneNode | null = null;
@@ -11,7 +13,10 @@ export class SceneNode {
   }
 
   set(name: string, value: unknown): void {
-    this.native.set(name, value === undefined ? null : value);
+    const id = PROP_IDS.get(name);
+    const given = value === undefined ? null : value;
+    if (id === undefined) this.native.set(name, given);
+    else this.native.setId(id, given);
     this.changed();
   }
 
@@ -99,12 +104,14 @@ export function node(
   skip: readonly string[] = [],
 ): SceneNode {
   const made = new SceneNode(kind);
-  for (const key of new Set([...Object.keys(defaults), ...Object.keys(props)])) {
-    if (key === "children" || key === "key" || key === "ref" || skip.includes(key)) continue;
+  const visit = (key: string) => {
+    if (key === "children" || key === "key" || key === "ref" || skip.includes(key)) return;
     const field = Object.getOwnPropertyDescriptor(props, key);
     const isStatic = field ? "value" in field && typeof field.value !== "function" : !(key in props);
     bind(made, key, () => read(props, key) ?? defaults[key], isStatic);
-  }
+  };
+  for (const key of Object.keys(defaults)) visit(key);
+  for (const key of Object.keys(props)) if (!Object.prototype.hasOwnProperty.call(defaults, key)) visit(key);
   adopt(made, children === undefined ? childrenOf(props) : children);
   return made;
 }

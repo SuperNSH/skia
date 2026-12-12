@@ -17,7 +17,7 @@ use crate::{
     objects::{SkImage, SkPicture, SkRuntimeEffect, get, noise, set_uniform, vertices, with_gradient},
     paint::{new_paint, set_plus_darker},
     path::{Stroke, done, stroked, trimmed},
-    prop::{PAINT_MASK, PropKey as P},
+    prop::{KnownKey as P, PAINT_MASK},
     value::{Value, sampling_of},
 };
 
@@ -76,6 +76,7 @@ kinds! {
 pub(crate) struct Node {
     kind: Kind,
     props: Vec<(P, Value)>,
+    custom: Vec<Custom>,
     present: u128,
     z_index: f32,
     children: Vec<NodeRc>,
@@ -83,6 +84,7 @@ pub(crate) struct Node {
 }
 
 pub(crate) type NodeRc = Rc<RefCell<Node>>;
+type Custom = (Box<str>, Value);
 
 #[class]
 pub struct SkNode(NodeRc);
@@ -128,6 +130,7 @@ impl SkNode {
         Ok(SkNode(Rc::new(RefCell::new(Node {
             kind,
             props: Vec::new(),
+            custom: Vec::new(),
             present: 0,
             z_index: 0.0,
             children: Vec::new(),
@@ -135,21 +138,20 @@ impl SkNode {
         }))))
     }
     pub fn set(&self, name: String, value: Value) -> Result<(), String> {
-        let key = P::from(name);
-        let value = value.prepared(&key)?;
-        let mut node = self.0.borrow_mut();
-        node.props.retain(|(k, _)| *k != key);
-        let bit = key.bit();
-        if key == P::ZIndex {
-            node.z_index = value.number().unwrap_or(0.0);
+        match P::parse(&name) {
+            Some(key) => self.set_known(key, value),
+            None => {
+                self.0.borrow_mut().set_custom(name, value);
+                Ok(())
+            }
         }
-        if matches!(value, Value::Null) {
-            node.present &= !bit;
-        } else {
-            node.present |= bit;
-            node.props.push((key, value));
-        }
-        Ok(())
+    }
+    pub fn set_id(&self, id: u32, value: Value) -> Result<(), String> {
+        let key = P::from_id(id).ok_or_else(|| format!("there is no prop {id}"))?;
+        self.set_known(key, value)
+    }
+    pub fn prop_names() -> Vec<String> {
+        P::NAMES.iter().map(|n| n.to_string()).collect()
     }
     pub fn set_children(&self, children: Nodes) {
         self.0.borrow_mut().children = children.0;
@@ -201,10 +203,51 @@ impl SkNode {
     }
 }
 
+impl SkNode {
+    fn set_known(&self, key: P, value: Value) -> Result<(), String> {
+        let value = value.prepared(key)?;
+        self.0.borrow_mut().put(key, value);
+        Ok(())
+    }
+}
+
 impl Node {
+    fn put(&mut self, key: P, value: Value) {
+        if key == P::ZIndex {
+            self.z_index = value.number().unwrap_or(0.0);
+        }
+        let at = if self.present & key.bit() == 0 { None } else { self.props.iter().position(|(k, _)| *k == key) };
+        match (at, value) {
+            (Some(i), Value::Null) => {
+                self.props.swap_remove(i);
+                self.present &= !key.bit();
+            }
+            (Some(i), value) => self.props[i].1 = value,
+            (None, Value::Null) => {}
+            (None, value) => {
+                self.props.push((key, value));
+                self.present |= key.bit();
+            }
+        }
+    }
+    fn set_custom(&mut self, name: String, value: Value) {
+        let custom = &mut self.custom;
+        let at = custom.iter().position(|(k, _)| **k == *name);
+        match (at, value) {
+            (Some(i), Value::Null) => {
+                custom.swap_remove(i);
+            }
+            (Some(i), value) => custom[i].1 = value,
+            (None, Value::Null) => {}
+            (None, value) => custom.push((name.into_boxed_str(), value)),
+        }
+    }
+    #[cfg(test)]
+    fn custom(&self, name: &str) -> Option<&Value> {
+        self.custom.iter().find(|(k, _)| **k == *name).map(|(_, v)| v)
+    }
     fn get(&self, key: P) -> Option<&Value> {
-        let bit = key.bit();
-        if bit != 0 && self.present & bit == 0 {
+        if self.present & key.bit() == 0 {
             return None;
         }
         self.props.iter().find(|(k, _)| *k == key).map(|(_, v)| v)
@@ -219,7 +262,7 @@ impl Node {
         self.num(key).unwrap_or(default)
     }
     fn need(&self, key: P) -> Res<f32> {
-        self.num(key.clone()).ok_or_else(|| self.missing(key, "a number"))
+        self.num(key).ok_or_else(|| self.missing(key, "a number"))
     }
     fn missing(&self, key: P, what: &str) -> String {
         format!("<{:?}>: `{}` must be {what}", self.kind, key.as_str())
@@ -234,10 +277,10 @@ impl Node {
         }
     }
     fn point(&self, key: P) -> Res<Point> {
-        self.get(key.clone()).and_then(Value::point).ok_or_else(|| self.missing(key, "a point"))
+        self.get(key).and_then(Value::point).ok_or_else(|| self.missing(key, "a point"))
     }
     fn one_of<T>(&self, key: P, names: &[&str], make: fn(i32) -> Result<T, String>) -> Res<Option<T>> {
-        let Some(text) = self.text(key.clone()) else { return Ok(None) };
+        let Some(text) = self.text(key) else { return Ok(None) };
         let at = names
             .iter()
             .position(|n| *n == text)
@@ -245,7 +288,7 @@ impl Node {
         make(at as i32).map(Some)
     }
     fn blend(&self, key: P) -> Res<Option<BlendMode>> {
-        if self.text(key.clone()) == Some("plusLighter") {
+        if self.text(key) == Some("plusLighter") {
             return Ok(Some(BlendMode::Plus));
         }
         self.one_of(key, BLENDS, enums::blend)
@@ -281,7 +324,7 @@ impl Node {
         self.get(P::Color).and_then(Value::color)
     }
     fn floats(&self, key: P) -> Res<Option<Vec<f32>>> {
-        match self.get(key.clone()) {
+        match self.get(key) {
             None => Ok(None),
             Some(Value::Floats(f)) => Ok(Some(f.to_vec())),
             Some(_) => Err(self.missing(key, "a list of numbers")),
@@ -734,7 +777,7 @@ fn push_image_filters<'a>(
             }
             Kind::DisplacementMapImageFilter => {
                 let channel = |key: P| -> Res<_> {
-                    node.one_of(key.clone(), CHANNELS, enums::channel)?.ok_or_else(|| node.missing(key, "r, g, b or a"))
+                    node.one_of(key, CHANNELS, enums::channel)?.ok_or_else(|| node.missing(key, "r, g, b or a"))
                 };
                 let channels = (channel(P::ChannelX)?, channel(P::ChannelY)?);
                 let Some(map) = shader_stack.pop() else { continue };
@@ -1020,7 +1063,7 @@ impl Ctx<'_> {
             Kind::Path => done(canvas.draw_path(&path_drawn(node)?, paint)),
             Kind::DiffRect => {
                 let rrect = |key: P| {
-                    node.get(key.clone()).and_then(Value::rrect).ok_or_else(|| node.missing(key, "a rounded rectangle"))
+                    node.get(key).and_then(Value::rrect).ok_or_else(|| node.missing(key, "a rounded rectangle"))
                 };
                 canvas.draw_drrect(rrect(P::Outer)?, rrect(P::Inner)?, paint);
             }
@@ -1153,7 +1196,7 @@ impl Ctx<'_> {
             }
             Kind::Atlas => {
                 let Some(Value::Image(image)) = node.get(P::Image) else { return Ok(()) };
-                let list = |key: P| match node.get(key.clone()) {
+                let list = |key: P| match node.get(key) {
                     Some(Value::List(l)) => Ok(&l[..]),
                     Some(Value::Floats(f)) if f.is_empty() => Ok(&[][..]),
                     _ => Err(node.missing(key, "a list")),
@@ -1187,7 +1230,7 @@ impl Ctx<'_> {
     }
 
     fn points(&self, node: &Node, key: P) -> Res<Option<Vec<Point>>> {
-        node.get(key.clone()).map(|v| v.points().ok_or_else(|| node.missing(key, "a list of points"))).transpose()
+        node.get(key).map(|v| v.points().ok_or_else(|| node.missing(key, "a list of points"))).transpose()
     }
 
     fn draw_box(&self, node: &Node, paint: &Paint) -> Res<()> {
@@ -1373,11 +1416,34 @@ mod tests {
         node.set("myProp".into(), Value::Number(7.)).unwrap();
         let read = |key: P| node.0.borrow().num(key);
         assert_eq!(read(P::Width), Some(4.));
-        assert_eq!(read(P::Custom("myProp".into())), Some(7.));
+        assert_eq!(node.0.borrow().custom("myProp").and_then(Value::number), Some(7.));
         assert_eq!(read(P::Height), None);
         node.set("myProp".into(), Value::Null).unwrap();
-        assert_eq!(read(P::Custom("myProp".into())), None);
+        assert!(node.0.borrow().custom("myProp").is_none());
+        assert!(node.0.borrow().custom.is_empty());
         assert_eq!(node.0.borrow().props.len(), 1);
+    }
+
+    #[test]
+    fn a_prop_set_by_id_is_the_prop_set_by_name() {
+        let node = SkNode::new("Rect".into()).unwrap();
+        node.set_id(P::Width as u32, Value::Number(4.)).unwrap();
+        assert_eq!(node.0.borrow().num(P::Width), Some(4.));
+        assert!(node.set_id(P::NAMES.len() as u32, Value::Number(1.)).is_err());
+        assert_eq!(SkNode::prop_names()[P::Width as usize], "width");
+    }
+
+    #[test]
+    fn a_known_prop_set_again_keeps_its_slot() {
+        let node = SkNode::new("Rect".into()).unwrap();
+        node.set("width".into(), Value::Number(1.)).unwrap();
+        node.set("height".into(), Value::Number(2.)).unwrap();
+        node.set("width".into(), Value::Number(3.)).unwrap();
+        let node = node.0.borrow();
+        let keys: Vec<P> = node.props.iter().map(|(k, _)| *k).collect();
+        assert_eq!(keys, [P::Width, P::Height]);
+        assert_eq!(node.num(P::Width), Some(3.));
+        assert_eq!(size_of::<P>(), 1);
     }
 
     #[test]
