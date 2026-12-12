@@ -42,7 +42,6 @@ pub(crate) fn forget(id: u32) {
 pub(crate) fn prepare(layer: &CAMetalLayer) {
     layer.setDevice(device());
     layer.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
-    // why: Ganesh copies the drawable for backdrop filters and dst-reading blends; framebufferOnly forbids it.
     layer.setFramebufferOnly(false);
     layer.setOpaque(false);
     // SAFETY: a constant of CoreGraphics.
@@ -100,6 +99,7 @@ impl Gpu {
     fn draw(&mut self, id: u32, layer: &CAMetalLayer, scale: f64) -> Option<()> {
         let (picture, reads_target) = super::frame(id)?;
         if layer.framebufferOnly() == reads_target {
+            // why: Ganesh copies the drawable for backdrop filters and dst-reading blends; framebufferOnly forbids it.
             layer.setFramebufferOnly(!reads_target);
         }
         let drawable = layer.nextDrawable()?;

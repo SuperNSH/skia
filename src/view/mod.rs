@@ -123,6 +123,7 @@ fn pixels(held: &RefCell<Option<Surface>>, id: u32, w: f32, h: f32, scale: f32) 
     let (pw, ph) = ((w * scale).round().max(1.0) as i32, (h * scale).round().max(1.0) as i32);
     let mut held = held.borrow_mut();
     if held.as_ref().is_none_or(|s| (s.width(), s.height()) != (pw, ph)) {
+        *held = None;
         *held = Some(crate::canvas::raster(pw, ph).ok()?);
     }
     let surface = held.as_mut()?;
