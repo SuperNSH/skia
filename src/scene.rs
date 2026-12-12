@@ -273,7 +273,7 @@ impl Node {
     fn colors(&self) -> Res<Option<Vec<Color4f>>> {
         match self.get(P::Colors) {
             None => Ok(None),
-            Some(Value::Colors(c)) => Ok(Some(c.clone())),
+            Some(Value::Colors(c)) => Ok(Some(c.to_vec())),
             Some(_) => Err(self.missing(P::Colors, "a list of colors")),
         }
     }
@@ -283,7 +283,7 @@ impl Node {
     fn floats(&self, key: P) -> Res<Option<Vec<f32>>> {
         match self.get(key.clone()) {
             None => Ok(None),
-            Some(Value::Floats(f)) => Ok(Some(f.clone())),
+            Some(Value::Floats(f)) => Ok(Some(f.to_vec())),
             Some(_) => Err(self.missing(key, "a list of numbers")),
         }
     }
@@ -393,7 +393,7 @@ pub(crate) fn transform(value: &Value) -> Option<Matrix> {
         let Value::Fields(fields) = item else { return None };
         for (key, v) in fields {
             let n = || v.number();
-            let step = match key.as_str() {
+            let step = match &**key {
                 "translateX" => translate4(n()?, 0., 0.),
                 "translateY" => translate4(0., n()?, 0.),
                 "translateZ" => translate4(0., 0., n()?),
