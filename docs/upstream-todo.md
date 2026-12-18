@@ -23,6 +23,6 @@ When a rust-skia release has both:
 | PR | State | What it brings | Here until then |
 |---|---|---|---|
 | [longbridge/nsh#5772](https://github.com/longbridge/nsh/pull/5772) | merged, not in a release | Linux frame ticking resumes when a window maps or unmaps | `useClock` (`tsx/hooks.ts`) asks for a frame again every 250 ms until one comes; `docs/architecture.md` "Linux" |
-| [longbridge/nsh#5775](https://github.com/longbridge/nsh/pull/5775) | merged, not in a release | wgpu and naga 30 | NSH 0.9.0 is on wgpu 29 and `nsh-skia` on wgpu 30, so an app links both and cannot hand NSH's device to `interop::GpuContext` |
+| [longbridge/nsh#5775](https://github.com/longbridge/nsh/pull/5775) | merged, released in NSH 0.10.0 | wgpu and naga 30 | Nothing; NSH 0.10.0 and `nsh-skia` are both on wgpu 30 |
 
 When an NSH release has them, move every `nsh-*` pin to it together (docs/architecture.md "Pins"), then drop the retry in `useClock` and check that a Linux canvas still animates when it mounts before its window shows.
