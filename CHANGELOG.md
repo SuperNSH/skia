@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.0] - 2026-12-24
+
+- Require NSH 0.11.0.
+
 ## [0.2.0] - 2026-12-11
 
 Brought up to react-native-skia v3.14.0 (`f2d621a1`) and rust-skia 0.158.0 (Skia m158).
