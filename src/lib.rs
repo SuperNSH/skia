@@ -2,6 +2,8 @@
 mod animated;
 #[cfg(not(target_arch = "wasm32"))]
 mod args;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod bench;
 #[cfg(not(target_arch = "wasm32"))]
 mod canvas;
 #[cfg(not(target_arch = "wasm32"))]
