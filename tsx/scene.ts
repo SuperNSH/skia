@@ -84,14 +84,54 @@ const read = (props: Props, key: string): unknown => {
   return typeof value === "function" ? (value as () => unknown)() : value;
 };
 
+const MAX_LENGTH = 64;
+const MAX_DEPTH = 3;
+const hasOwn = Object.prototype.hasOwnProperty;
+
+const isPlain = (value: object): value is Props => Object.getPrototypeOf(value) === Object.prototype;
+
+const copyValue = (value: unknown, depth: number): unknown => {
+  if (typeof value !== "object" || value === null || depth > MAX_DEPTH) return value;
+  if (Array.isArray(value)) return value.length > MAX_LENGTH ? value : value.map((item) => copyValue(item, depth + 1));
+  if (!isPlain(value)) return value;
+  const copy: Props = {};
+  for (const key in value) if (hasOwn.call(value, key)) copy[key] = copyValue(value[key], depth + 1);
+  return copy;
+};
+
+const sameObject = (a: Props, b: Props, depth: number): boolean => {
+  let count = 0;
+  for (const key in a) {
+    if (!hasOwn.call(a, key)) continue;
+    if (!hasOwn.call(b, key) || !sameValue(a[key], b[key], depth)) return false;
+    count++;
+  }
+  for (const key in b) if (hasOwn.call(b, key)) count--;
+  return count === 0;
+};
+
+const sameValue = (a: unknown, b: unknown, depth: number): boolean => {
+  if (typeof a !== "object" || typeof b !== "object" || !a || !b) return Object.is(a, b);
+  if (a === b && depth === 0) return true;
+  if (depth > MAX_DEPTH) return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length || a.length > MAX_LENGTH) return false;
+    for (let i = 0; i < a.length; i++) if (!sameValue(a[i], b[i], depth + 1)) return false;
+    return true;
+  }
+  if (!isPlain(a) || Array.isArray(b) || !isPlain(b)) return false;
+  return sameObject(a, b, depth + 1);
+};
+
 export function bind(node: SceneNode, name: string, get: () => unknown, isStatic: boolean): void {
-  let last = untracked(get);
-  if (last !== undefined) node.set(name, last);
+  const initial = untracked(get);
+  if (initial !== undefined) node.set(name, initial);
   if (isStatic) return;
+  let last = copyValue(initial, 0);
   effect(() => {
     const now = get();
-    if (Object.is(now, last)) return;
-    last = now;
+    if (sameValue(last, now, 0)) return;
+    last = copyValue(now, 0);
     untracked(() => node.set(name, now));
   });
 }
