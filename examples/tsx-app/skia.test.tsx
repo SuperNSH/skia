@@ -661,9 +661,12 @@ test("reactive props call node.set on mutation, bounds, keys, and non-plain obje
   probe.set(null);
   await flush();
   expect(probeCalls.length).toBe(7);
-  probe.set(undefined);
+  probe.set({ x: 2 });
   await flush();
   expect(probeCalls.length).toBe(8);
+  probe.set(undefined);
+  await flush();
+  expect(probeCalls.length).toBe(9);
 
   const nextBig = [...bigArr];
   big.set(nextBig);
@@ -754,9 +757,9 @@ const spyCanvasHost = async (run: (calls: HostCall[]) => Promise<void>) => {
 
 test("<Canvas> defaults deviceIndependentFonts to false before first frame and releases on unmount", async () => {
   await spyCanvasHost(async (calls) => {
-    const ref: { current: CanvasRef | null } = { current: null };
+    const holder: { current: CanvasRef | null } = { current: null };
     let dispose: (() => void) | null = mount(() => (
-      <Canvas ref={ref} style={{ width: 100, height: 100 }}>
+      <Canvas ref={(c) => (holder.current = c)} style={{ width: 100, height: 100 }}>
         <Fill color="white" />
       </Canvas>
     ));
@@ -768,8 +771,8 @@ test("<Canvas> defaults deviceIndependentFonts to false before first frame and r
       const firstPresent = own.findIndex((c) => c[0] === "present");
       expect(firstFont >= 0 && firstFont < firstPresent).toBe(true);
       expect(fontFlags(calls, id).join()).toBe("false");
-      expect(ref.current !== null).toBe(true);
-      expect(pixel(ref.current!.makeImageSnapshot(), 50, 50)).toBe(WHITE);
+      expect(holder.current !== null).toBe(true);
+      expect(pixel(holder.current!.makeImageSnapshot(), 50, 50)).toBe(WHITE);
       dispose();
       dispose = null;
       const after = callsFor(calls, id);
@@ -783,9 +786,9 @@ test("<Canvas> defaults deviceIndependentFonts to false before first frame and r
 
 test("<Canvas deviceIndependentFonts={true}> enables flag before first frame", async () => {
   await spyCanvasHost(async (calls) => {
-    const ref: { current: CanvasRef | null } = { current: null };
+    const holder: { current: CanvasRef | null } = { current: null };
     let dispose: (() => void) | null = mount(() => (
-      <Canvas ref={ref} style={{ width: 100, height: 100 }} deviceIndependentFonts={true}>
+      <Canvas ref={(c) => (holder.current = c)} style={{ width: 100, height: 100 }} deviceIndependentFonts={true}>
         <Fill color="white" />
       </Canvas>
     ));
@@ -797,8 +800,8 @@ test("<Canvas deviceIndependentFonts={true}> enables flag before first frame", a
       const firstPresent = own.findIndex((c) => c[0] === "present");
       expect(firstFont >= 0 && firstFont < firstPresent).toBe(true);
       expect(fontFlags(calls, id).join()).toBe("true");
-      expect(ref.current !== null).toBe(true);
-      expect(pixel(ref.current!.makeImageSnapshot(), 50, 50)).toBe(WHITE);
+      expect(holder.current !== null).toBe(true);
+      expect(pixel(holder.current!.makeImageSnapshot(), 50, 50)).toBe(WHITE);
       dispose();
       dispose = null;
       const after = callsFor(calls, id);
