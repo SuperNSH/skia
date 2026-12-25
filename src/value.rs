@@ -168,7 +168,38 @@ fn instance(v: JsIn<'_>, def: &ClassDef) -> Option<Value> {
     })
 }
 
+fn same_color4f(a: Color4f, b: Color4f) -> bool {
+    a.r.to_bits() == b.r.to_bits()
+        && a.g.to_bits() == b.g.to_bits()
+        && a.b.to_bits() == b.b.to_bits()
+        && a.a.to_bits() == b.a.to_bits()
+}
+
 impl Value {
+    pub(crate) fn same_scalar_or_bytes(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Value::Null, Value::Null) => true,
+            (Value::Bool(a), Value::Bool(b)) => a == b,
+            (Value::Number(a), Value::Number(b)) => a.to_bits() == b.to_bits(),
+            (Value::Text(a), Value::Text(b)) => a == b,
+            (Value::Color(a), Value::Color(b)) => same_color4f(*a, *b),
+            (Value::Blend(a), Value::Blend(b)) => a == b,
+            (Value::Floats(a), Value::Floats(b)) => {
+                a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| x.to_bits() == y.to_bits())
+            }
+            (Value::Colors(a), Value::Colors(b)) => {
+                a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| same_color4f(*x, *y))
+            }
+            (Value::Points(a), Value::Points(b)) => {
+                a.len() == b.len()
+                    && a.iter()
+                        .zip(b.iter())
+                        .all(|(x, y)| x.x.to_bits() == y.x.to_bits() && x.y.to_bits() == y.y.to_bits())
+            }
+            _ => false,
+        }
+    }
+
     pub(crate) fn prepared(self, key: KnownKey) -> Result<Self, String> {
         let bad = |what: &str| format!("`{}`: not {what}", key.as_str());
         Ok(match (key, self) {

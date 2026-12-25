@@ -392,6 +392,29 @@ pub(crate) fn four_colors(colors: &[skia_safe::Color4f]) -> Result<[skia_safe::C
     }
 }
 
+fn check_atlas_len(sprites: usize, transforms: usize, colors: Option<usize>) -> Result<(), String> {
+    if sprites != transforms || colors.is_some_and(|c| c != sprites) {
+        return Err("an atlas needs as many transforms (and colors) as sprites".into());
+    }
+    Ok(())
+}
+
+pub(crate) fn atlas_draw(
+    canvas: &Canvas,
+    image: &skia_safe::Image,
+    sprites: &[Rect],
+    transforms: &[skia_safe::RSXform],
+    colors: Option<&[skia_safe::Color]>,
+    mode: Option<skia_safe::BlendMode>,
+    sampling: skia_safe::SamplingOptions,
+    paint: &Paint,
+) -> Result<(), String> {
+    check_atlas_len(sprites.len(), transforms.len(), colors.map(<[skia_safe::Color]>::len))?;
+    let mode = mode.unwrap_or(skia_safe::BlendMode::DstOver);
+    canvas.draw_atlas(image, transforms, sprites, colors, mode, sampling, None, paint);
+    Ok(())
+}
+
 pub(crate) fn atlas_on(
     canvas: &Canvas,
     image: &skia_safe::Image,
@@ -402,13 +425,9 @@ pub(crate) fn atlas_on(
     sampling: skia_safe::SamplingOptions,
     paint: &Paint,
 ) -> Result<(), String> {
-    if sprites.len() != transforms.len() || colors.is_some_and(|c| c.len() != sprites.len()) {
-        return Err("an atlas needs as many transforms (and colors) as sprites".into());
-    }
+    check_atlas_len(sprites.len(), transforms.len(), colors.map(<[skia_safe::Color4f]>::len))?;
     let colors: Option<Vec<_>> = colors.map(|c| c.iter().map(|c| c.to_color()).collect());
-    let mode = mode.unwrap_or(skia_safe::BlendMode::DstOver);
-    canvas.draw_atlas(image, transforms, sprites, colors.as_deref(), mode, sampling, None, paint);
-    Ok(())
+    atlas_draw(canvas, image, sprites, transforms, colors.as_deref(), mode, sampling, paint)
 }
 
 pub(crate) fn svg_on(canvas: &Canvas, svg: &skia_safe::svg::Dom, width: Option<f32>, height: Option<f32>) {

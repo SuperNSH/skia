@@ -1170,7 +1170,7 @@ pub(crate) fn vertices(
     if textures.is_some_and(|t| t.len() != n) || colors.is_some_and(|c| c.len() != n) {
         return Err("vertices need as many textures and colors as positions".into());
     }
-    if indices.is_some_and(|i| i.iter().any(|i| *i < 0.0 || *i as usize >= n)) {
+    if indices.is_some_and(|i| i.iter().any(|i| i.is_nan() || *i < 0.0 || *i as usize >= n)) {
         return Err("a vertex index is out of range".into());
     }
     if n > usize::from(u16::MAX) && indices.is_some() {
