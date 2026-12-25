@@ -1,13 +1,13 @@
-import { signal } from "nsh";
+import { mount, signal } from "nsh";
 import { expect, open, test } from "nsh/test";
 import {
-  AlphaType, BackdropBlur, BlendColor, BlendMode, Blur, BlurMask, BlurStyle, Box, BoxShadow, Circle, ColorType, CornerPathEffect, createPicture, DashPathEffect, DisplacementMap, drawAsImage,
+  AlphaType, BackdropBlur, BlendColor, BlendMode, Blur, BlurMask, BlurStyle, Box, BoxShadow, Canvas, type CanvasRef, Circle, ColorType, CornerPathEffect, createPicture, DashPathEffect, DisplacementMap, drawAsImage,
   drawAsPicture, Fill, FillType, FitBox, Group, Image, ImageFormat, ImageSVG, interpolate, interpolateColors, interpolatePaths,
   interpolateVector, isSkiaError, Line, listFontFamilies, loadAnimatedImage, loadImage, LinearGradient, Mask, matchFont, Paint, Paragraph, Path,
-  PathOp, Points, Rect, rect, RoundedRect, rrect, Shader, Shadow, Skia, SkiaDecodeError, SkiaError,
+  PathOp, point, Points, Rect, rect, RoundedRect, rrect, Shader, Shadow, Skia, SkiaDecodeError, SkiaError,
   SkiaValidationError, SkSLCompilationError, Sksl, type SkImage, Text, TileMode, usePathValue, vec,
 } from "nsh-skia";
-import { SkNode } from "nsh-skia/native";
+import { SkiaHost, SkNode } from "nsh-skia/native";
 
 const pixel = (image: SkImage, x: number, y: number) => {
   const i = (y * image.width() + x) * 4;
@@ -541,6 +541,311 @@ test("a prop set by id is the prop of that name", () => {
 test("accessors are props", () => {
   const r = signal(10);
   expect(pixel(draw(<Circle cx={50} cy={50} r={r} color="red" />), 50, 50)).toBe(RED);
+});
+
+const flush = () => Promise.resolve();
+
+const observe = (el: unknown) => {
+  const target = el as { set: (name: string, value: unknown) => void };
+  const calls: [string, unknown][] = [];
+  const orig = target.set.bind(target);
+  target.set = (name, value) => {
+    calls.push([name, value]);
+    orig(name, value);
+  };
+  return calls;
+};
+
+test("reactive props skip node.set for equal fresh values", async () => {
+  const r = signal(rect(1, 2, 3, 4), { equals: false });
+  const c = signal(point(5, 6), { equals: false });
+  const rr = signal(rrect(rect(1, 2, 3, 4), 5, 6), { equals: false });
+  const t = signal([{ translateX: 10 }, { rotate: 1 }], { equals: false });
+  const source = Sksl`half4 main(float2 p) { return half4(1, 0, 0, 1); }`;
+  const u = signal<Record<string, unknown>>({ a: { b: { c: { d: 1 } } } }, { equals: false });
+  const nan = signal(NaN, { equals: false });
+  const nullable = signal<null | undefined>(null, { equals: false });
+  const undef = signal<undefined>(undefined, { equals: false });
+  const exact = signal(Array.from({ length: 64 }, (_, i) => vec(i, 0)), { equals: false });
+  const bigArr = Array.from({ length: 65 }, (_, i) => vec(i, 0));
+  const big = signal(bigArr, { equals: false });
+  const red = Skia.Color("red");
+  const color = signal(red, { equals: false });
+
+  const calls = [
+    observe(<Rect rect={r} />),
+    observe(<Circle c={c} r={10} />),
+    observe(<RoundedRect rect={rr} />),
+    observe(<Group transform={t} />),
+    observe(<Shader source={source} uniforms={u as any} />),
+    observe(<Circle cx={50} cy={50} r={nan} />),
+    observe(<Group {...({ probe: nullable } as any)} />),
+    observe(<Group {...({ probe: undef } as any)} />),
+    observe(<Points points={exact} />),
+    observe(<Points points={big} />),
+    observe(<Fill color={color} />),
+  ];
+  await flush();
+
+  r.set(rect(1, 2, 3, 4));
+  c.set(vec(5, 6));
+  rr.set(rrect(rect(1, 2, 3, 4), 5, 6));
+  t.set([{ translateX: 10 }, { rotate: 1 }]);
+  u.set({ a: { b: { c: { d: 1 } } } });
+  nan.set(NaN);
+  nullable.set(null);
+  undef.set(undefined);
+  exact.set(Array.from({ length: 64 }, (_, i) => vec(i, 0)));
+  big.set(bigArr);
+  color.set(red);
+  await flush();
+
+  expect(calls.every((list) => list.length === 0)).toBe(true);
+});
+
+test("reactive props call node.set on mutation, bounds, keys, and non-plain objects", async () => {
+  const pts = [vec(0, 0), vec(10, 10)];
+  const points = signal(pts, { equals: false });
+  const pointCalls = observe(<Points points={points} />);
+
+  const nested = { x: 1 };
+  const probe = signal<unknown>({ a: nested }, { equals: false });
+  const probeCalls = observe(<Group {...({ probe } as any)} />);
+
+  const bigArr = Array.from({ length: 65 }, (_, i) => vec(i, 0));
+  const big = signal(bigArr, { equals: false });
+  const bigCalls = observe(<Points points={big} />);
+
+  const shared = { e: 1 };
+  const deep = signal<unknown>({ a: { b: { c: { d: shared } } } }, { equals: false });
+  const deepCalls = observe(<Group {...({ probe: deep } as any)} />);
+
+  const color = signal(Skia.Color("red"), { equals: false });
+  const colorCalls = observe(<Fill color={color} />);
+
+  const num = signal(0, { equals: false });
+  const numCalls = observe(<Circle cx={50} cy={50} r={num} />);
+
+  await flush();
+
+  pts[0].x = 10;
+  const nextPoints = [...pts];
+  points.set(nextPoints);
+  await flush();
+  expect(pointCalls.length).toBe(1);
+  expect(pointCalls[0][0]).toBe("points");
+  expect(pointCalls[0][1]).toBe(nextPoints);
+
+  nested.x = 2;
+  const nextWrapper = { a: nested };
+  probe.set(nextWrapper);
+  await flush();
+  expect(probeCalls.length).toBe(1);
+  expect(probeCalls[0][1]).toBe(nextWrapper);
+
+  probe.set({ x: 1 });
+  await flush();
+  expect(probeCalls.length).toBe(2);
+  probe.set({ x: 1, y: undefined });
+  await flush();
+  expect(probeCalls.length).toBe(3);
+  probe.set({ x: 1 });
+  await flush();
+  expect(probeCalls.length).toBe(4);
+  probe.set({});
+  await flush();
+  expect(probeCalls.length).toBe(5);
+  probe.set({ toString: undefined });
+  await flush();
+  expect(probeCalls.length).toBe(6);
+  probe.set(null);
+  await flush();
+  expect(probeCalls.length).toBe(7);
+  probe.set(undefined);
+  await flush();
+  expect(probeCalls.length).toBe(8);
+
+  const nextBig = [...bigArr];
+  big.set(nextBig);
+  await flush();
+  expect(bigCalls.length).toBe(1);
+  expect(bigCalls[0][1]).toBe(nextBig);
+
+  const nextDeep = { a: { b: { c: { d: shared } } } };
+  deep.set(nextDeep);
+  await flush();
+  expect(deepCalls.length).toBe(1);
+  expect(deepCalls[0][1]).toBe(nextDeep);
+
+  const nextColor = Skia.Color("red");
+  color.set(nextColor);
+  await flush();
+  expect(colorCalls.length).toBe(1);
+  expect(colorCalls[0][1]).toBe(nextColor);
+
+  num.set(-0);
+  await flush();
+  expect(numCalls.length).toBe(1);
+  expect(Object.is(numCalls[0][1], -0)).toBe(true);
+});
+
+type HostCall =
+  | ["allocate", number]
+  | ["setDeviceIndependentFonts", number, boolean]
+  | ["present", number, number, number]
+  | ["release", number];
+
+const waitFor = async (condition: () => boolean, label: string) => {
+  const deadline = Date.now() + 2000;
+  while (!condition()) {
+    if (Date.now() >= deadline) throw new Error(`timed out waiting for ${label}`);
+    await new Promise<void>((resolve) => setTimeout(resolve, 5));
+  }
+};
+
+const callsFor = (calls: HostCall[], id: number) => calls.filter((c) => c[1] === id);
+
+const fontFlags = (calls: HostCall[], id: number) =>
+  calls
+    .filter((c): c is ["setDeviceIndependentFonts", number, boolean] => c[0] === "setDeviceIndependentFonts" && c[1] === id)
+    .map((c) => c[2]);
+
+const presentsFor = (calls: HostCall[], id: number) =>
+  calls.filter((c): c is ["present", number, number, number] => c[0] === "present" && c[1] === id);
+
+const allocatedId = (calls: HostCall[]) => {
+  const found = calls.find((c): c is ["allocate", number] => c[0] === "allocate");
+  expect(found !== undefined).toBe(true);
+  return found![1];
+};
+
+const spyCanvasHost = async (run: (calls: HostCall[]) => Promise<void>) => {
+  const calls: HostCall[] = [];
+  const origAllocate = SkiaHost.allocate;
+  const origSet = SkiaHost.setDeviceIndependentFonts;
+  const origRelease = SkiaHost.release;
+  const origPresent = SkNode.prototype.present;
+  SkiaHost.allocate = () => {
+    const id = origAllocate.call(SkiaHost);
+    calls.push(["allocate", id]);
+    return id;
+  };
+  SkiaHost.setDeviceIndependentFonts = (id, enabled) => {
+    calls.push(["setDeviceIndependentFonts", id, enabled]);
+    origSet.call(SkiaHost, id, enabled);
+  };
+  SkiaHost.release = (id) => {
+    calls.push(["release", id]);
+    origRelease.call(SkiaHost, id);
+  };
+  SkNode.prototype.present = function (this: SkNode, id: number, width: number, height: number) {
+    calls.push(["present", id, width, height]);
+    return origPresent.call(this, id, width, height);
+  };
+  try {
+    await run(calls);
+  } finally {
+    SkiaHost.allocate = origAllocate;
+    SkiaHost.setDeviceIndependentFonts = origSet;
+    SkiaHost.release = origRelease;
+    SkNode.prototype.present = origPresent;
+  }
+};
+
+test("<Canvas> defaults deviceIndependentFonts to false before first frame and releases on unmount", async () => {
+  await spyCanvasHost(async (calls) => {
+    const ref: { current: CanvasRef | null } = { current: null };
+    let dispose: (() => void) | null = mount(() => (
+      <Canvas ref={ref} style={{ width: 100, height: 100 }}>
+        <Fill color="white" />
+      </Canvas>
+    ));
+    try {
+      const id = allocatedId(calls);
+      await waitFor(() => presentsFor(calls, id).length >= 1, "first present");
+      const own = callsFor(calls, id);
+      const firstFont = own.findIndex((c) => c[0] === "setDeviceIndependentFonts" && c[2] === false);
+      const firstPresent = own.findIndex((c) => c[0] === "present");
+      expect(firstFont >= 0 && firstFont < firstPresent).toBe(true);
+      expect(fontFlags(calls, id).join()).toBe("false");
+      expect(ref.current !== null).toBe(true);
+      expect(pixel(ref.current!.makeImageSnapshot(), 50, 50)).toBe(WHITE);
+      dispose();
+      dispose = null;
+      const after = callsFor(calls, id);
+      expect(after[after.length - 1][0]).toBe("release");
+      expect(after[after.length - 1][1]).toBe(id);
+    } finally {
+      dispose?.();
+    }
+  });
+});
+
+test("<Canvas deviceIndependentFonts={true}> enables flag before first frame", async () => {
+  await spyCanvasHost(async (calls) => {
+    const ref: { current: CanvasRef | null } = { current: null };
+    let dispose: (() => void) | null = mount(() => (
+      <Canvas ref={ref} style={{ width: 100, height: 100 }} deviceIndependentFonts={true}>
+        <Fill color="white" />
+      </Canvas>
+    ));
+    try {
+      const id = allocatedId(calls);
+      await waitFor(() => presentsFor(calls, id).length >= 1, "first present");
+      const own = callsFor(calls, id);
+      const firstFont = own.findIndex((c) => c[0] === "setDeviceIndependentFonts" && c[2] === true);
+      const firstPresent = own.findIndex((c) => c[0] === "present");
+      expect(firstFont >= 0 && firstFont < firstPresent).toBe(true);
+      expect(fontFlags(calls, id).join()).toBe("true");
+      expect(ref.current !== null).toBe(true);
+      expect(pixel(ref.current!.makeImageSnapshot(), 50, 50)).toBe(WHITE);
+      dispose();
+      dispose = null;
+      const after = callsFor(calls, id);
+      expect(after[after.length - 1][0]).toBe("release");
+      expect(after[after.length - 1][1]).toBe(id);
+    } finally {
+      dispose?.();
+    }
+  });
+});
+
+test("<Canvas> updates deviceIndependentFonts reactively and stops after unmount", async () => {
+  await spyCanvasHost(async (calls) => {
+    const flag = signal(false);
+    let dispose: (() => void) | null = mount(() => (
+      <Canvas style={{ width: 100, height: 100 }} deviceIndependentFonts={flag()}>
+        <Fill color="white" />
+      </Canvas>
+    ));
+    try {
+      const id = allocatedId(calls);
+      await waitFor(() => presentsFor(calls, id).length >= 1, "first present");
+      expect(fontFlags(calls, id).join()).toBe("false");
+
+      const beforeTrue = presentsFor(calls, id).length;
+      flag.set(true);
+      await waitFor(() => presentsFor(calls, id).length > beforeTrue, "redraw after enabling");
+      expect(fontFlags(calls, id).join()).toBe("false,true");
+
+      const beforeFalse = presentsFor(calls, id).length;
+      flag.set(false);
+      await waitFor(() => presentsFor(calls, id).length > beforeFalse, "redraw after disabling");
+      expect(fontFlags(calls, id).join()).toBe("false,true,false");
+
+      dispose();
+      dispose = null;
+      const after = callsFor(calls, id);
+      expect(after[after.length - 1][0]).toBe("release");
+      expect(after[after.length - 1][1]).toBe(id);
+
+      flag.set(true);
+      await flush();
+      expect(fontFlags(calls, id).join()).toBe("false,true,false");
+    } finally {
+      dispose?.();
+    }
+  });
 });
 
 test("a <Canvas> lays out, follows its signals, and snapshots", async () => {
