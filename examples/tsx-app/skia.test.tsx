@@ -604,7 +604,7 @@ test("reactive props skip node.set for equal fresh values", async () => {
 });
 
 test("reactive props call node.set on mutation, bounds, keys, and non-plain objects", async () => {
-  const pts = [vec(0, 0), vec(10, 10)];
+  const pts = [{ x: 0, y: 0 }, { x: 10, y: 10 }];
   const points = signal(pts, { equals: false });
   const pointCalls = observe(<Points points={points} />);
 
