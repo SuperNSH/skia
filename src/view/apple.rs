@@ -97,7 +97,7 @@ impl Gpu {
     }
 
     fn draw(&mut self, id: u32, layer: &CAMetalLayer, scale: f64) -> Option<()> {
-        let (picture, reads_target) = super::frame(id)?;
+        let super::Frame { picture, reads_target, device_independent_fonts } = super::frame(id)?;
         if layer.framebufferOnly() == reads_target {
             // why: Ganesh copies the drawable for backdrop filters and dst-reading blends; framebufferOnly forbids it.
             layer.setFramebufferOnly(!reads_target);
@@ -109,13 +109,14 @@ impl Gpu {
         // SAFETY: the texture lives until the command buffer presenting it is done.
         let info = unsafe { mtl::TextureInfo::new(Retained::as_ptr(&texture) as mtl::Handle) };
         let target = backend_render_targets::make_mtl(size, &info);
+        let props = super::surface_props(device_independent_fonts);
         let mut surface = gpu::surfaces::wrap_backend_render_target(
             &mut self.context,
             &target,
             SurfaceOrigin::TopLeft,
             ColorType::BGRA8888,
             None,
-            None,
+            props.as_ref(),
         )?;
         let canvas = surface.canvas();
         canvas.clear(Color4f::new(0.0, 0.0, 0.0, 0.0));
@@ -153,5 +154,37 @@ mod tests {
             assert_eq!(layer.framebufferOnly(), !reads);
         }
         forget(id);
+    }
+
+    #[test]
+    fn a_metal_surface_uses_device_independent_fonts_when_requested() {
+        let layer = CAMetalLayer::new();
+        prepare(&layer);
+        layer.setDrawableSize(CGSize::new(4.0, 4.0));
+        let mut gpu = Gpu::new().expect("a Metal device");
+        objc2::rc::autoreleasepool(|_| {
+            let drawable = layer.nextDrawable().expect("a drawable");
+            let texture = drawable.texture();
+            let size = (
+                objc2_metal::MTLTexture::width(&*texture) as i32,
+                objc2_metal::MTLTexture::height(&*texture) as i32,
+            );
+            // SAFETY: the texture lives for the duration of this scope.
+            let info = unsafe { mtl::TextureInfo::new(Retained::as_ptr(&texture) as mtl::Handle) };
+            let target = backend_render_targets::make_mtl(size, &info);
+            for enabled in [false, true] {
+                let props = super::super::surface_props(enabled);
+                let surface = gpu::surfaces::wrap_backend_render_target(
+                    &mut gpu.context,
+                    &target,
+                    SurfaceOrigin::TopLeft,
+                    ColorType::BGRA8888,
+                    None,
+                    props.as_ref(),
+                )
+                .expect("a surface");
+                assert_eq!(surface.props().is_use_device_independent_fonts(), enabled);
+            }
+        });
     }
 }

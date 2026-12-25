@@ -13,7 +13,7 @@ All of them. `<Skottie>` draws only where `Skia.Skottie.Make` works (below). Dif
 | `<Group layer>` with a `<Paint>` | Read once, when the group is made |
 | `blendMode` | Skia's 29, `plusDarker` and `plusLighter`. `<Blend>` and `<BlendColor>` do not take `plusDarker`: their filters take Skia's modes |
 | A prop's value that cannot be drawn | The node is left out with a warning; react-native-skia keeps the last one that could |
-| `<Canvas>` | `ref` (`makeImageSnapshot`, `makePicture`, `redraw`, `getSize`) and `onSize`. Not `colorSpace`, `androidWarmup`, `__destroyWebGLContextAfterRender` |
+| `<Canvas>` | `ref` (`makeImageSnapshot`, `makePicture`, `redraw`, `getSize`), `onSize`, and `deviceIndependentFonts` (defaults to `false`; enables Ganesh distance-field fonts). Not `colorSpace`, `androidWarmup`, `__destroyWebGLContextAfterRender` |
 
 ## `Skia`
 

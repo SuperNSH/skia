@@ -1,4 +1,15 @@
-import { cleanup, type JSX, nativeComponent, pixelRatio, signal, split, untracked, View, type ViewProps } from "nsh";
+import {
+  cleanup,
+  effect,
+  type JSX,
+  nativeComponent,
+  pixelRatio,
+  signal,
+  split,
+  untracked,
+  View,
+  type ViewProps,
+} from "nsh";
 import { SkiaHost, SkiaImage, type SkImage, type SkPicture } from "nsh-skia/native";
 import { adopt, childrenOf, SceneNode } from "./scene";
 import type { SkRect } from "./types";
@@ -21,6 +32,7 @@ export interface CanvasProps extends Omit<ViewProps, "ref" | "children" | "onLay
   children?: JSX.Element | JSX.Element[];
   ref?: CanvasRef | null | ((canvas: CanvasRef | null) => void) | { current: CanvasRef | null };
   onSize?: (size: SkSize) => void;
+  deviceIndependentFonts?: boolean;
 }
 
 const setRef = (ref: CanvasProps["ref"], canvas: CanvasRef | null) => {
@@ -29,7 +41,7 @@ const setRef = (ref: CanvasProps["ref"], canvas: CanvasRef | null) => {
 };
 
 export function Canvas(props: CanvasProps): JSX.Element {
-  const [own, rest] = split(props, ["children", "ref", "onSize"]);
+  const [own, rest] = split(props, ["children", "ref", "onSize", "deviceIndependentFonts"]);
   const id = SkiaHost.allocate();
   const root = new SceneNode("Group");
   const size = signal<SkSize>({ width: 0, height: 0 });
@@ -74,6 +86,11 @@ export function Canvas(props: CanvasProps): JSX.Element {
   adopt(root, childrenOf(props));
   root.onChange = request;
   setRef(untracked(() => own.ref), canvas);
+  effect(() => {
+    if (gone) return;
+    SkiaHost.setDeviceIndependentFonts(id, Boolean(own.deviceIndependentFonts));
+    request();
+  });
   cleanup(() => {
     gone = true;
     root.onChange = null;

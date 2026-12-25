@@ -18,6 +18,7 @@ use crate::vulkan::Vk;
 pub(crate) trait Window: Clone + PartialEq + Send + 'static {
     const EXTENSION: &'static CStr;
     fn surface(&self, entry: &ash::Entry, instance: &ash::Instance) -> VkResult<vk::SurfaceKHR>;
+    fn on_presented(&self) {}
 }
 
 #[derive(Clone)]
@@ -45,6 +46,7 @@ struct Chain<W> {
     usage: vk::ImageUsageFlags,
     extent: (u32, u32),
     wanted: (u32, u32),
+    device_independent_fonts: bool,
 }
 
 struct State {
@@ -101,6 +103,7 @@ impl<W: Window> Gpu<W> {
         };
         self.state.present(id, chain, target).map(|()| {
             super::FRAMES.fetch_add(1, Ordering::Relaxed);
+            target.window.on_presented();
         })
     }
 }
@@ -128,6 +131,7 @@ impl State {
             usage: vk::ImageUsageFlags::empty(),
             extent: (0, 0),
             wanted,
+            device_independent_fonts: false,
         };
         // SAFETY: the surface was just made of this instance.
         let supported =
@@ -239,9 +243,21 @@ impl State {
     }
 
     fn present<W>(&mut self, id: u32, chain: &mut Chain<W>, target: &Target<W>) -> VkResult<()> {
+        let frame = super::frame(id);
+        let dif = frame.as_ref().is_some_and(|f| f.device_independent_fonts);
         if chain.wanted != target.size {
             chain.wanted = target.size;
             self.resize(chain)?;
+            chain.device_independent_fonts = dif;
+        } else if chain.device_independent_fonts != dif {
+            // SAFETY: the device is idle, so nothing uses the surfaces being dropped.
+            unsafe {
+                let _ = self.vk.device.device_wait_idle();
+            }
+            for s in &mut chain.canvases {
+                *s = None;
+            }
+            chain.device_independent_fonts = dif;
         }
         let in_flight = chain.in_flight[chain.slot];
         // SAFETY: a fence of the chain, signaled when the slot's last frame finished.
@@ -256,7 +272,7 @@ impl State {
         let image = *chain.images.get(index as usize).ok_or(vk::Result::ERROR_OUT_OF_DATE_KHR)?;
         let held = chain.canvases.get_mut(index as usize).ok_or(vk::Result::ERROR_OUT_OF_DATE_KHR)?;
         if held.is_none() {
-            *held = Some(self.wrap(image, chain.format, chain.usage, chain.extent)?);
+            *held = Some(self.wrap(image, chain.format, chain.usage, chain.extent, dif)?);
         }
         let surface = held.as_mut().ok_or(vk::Result::ERROR_INITIALIZATION_FAILED)?;
         let (available, finished) = (chain.image_available[chain.slot], chain.render_finished[index as usize]);
@@ -272,10 +288,10 @@ impl State {
         }
         let canvas = surface.canvas();
         canvas.clear(Color4f::new(0.0, 0.0, 0.0, 0.0));
-        if let Some(picture) = super::picture(id) {
+        if let Some(frame) = frame {
             canvas.save();
             canvas.scale((target.scale, target.scale));
-            canvas.draw_picture(&picture, None, None);
+            canvas.draw_picture(&frame.picture, None, None);
             canvas.restore();
         }
         let mut flush = FlushInfo::default();
@@ -305,6 +321,7 @@ impl State {
         format: (sk::Format, ColorType),
         usage: vk::ImageUsageFlags,
         extent: (u32, u32),
+        device_independent_fonts: bool,
     ) -> VkResult<Surface> {
         // SAFETY: the swapchain's image lives while the swapchain does, and the chain drops its surface first.
         let mut info = unsafe {
@@ -323,13 +340,14 @@ impl State {
         };
         info.image_usage_flags = usage.as_raw();
         let rendered = backend_render_targets::make_vk((extent.0 as i32, extent.1 as i32), &info);
+        let props = super::surface_props(device_independent_fonts);
         gpu::surfaces::wrap_backend_render_target(
             &mut self.context,
             &rendered,
             SurfaceOrigin::TopLeft,
             format.1,
             None,
-            None,
+            props.as_ref(),
         )
         .ok_or(vk::Result::ERROR_INITIALIZATION_FAILED)
     }

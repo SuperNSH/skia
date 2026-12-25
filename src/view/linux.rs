@@ -83,7 +83,7 @@ fn gl_int(name: u32) -> Option<i32> {
 
 const GL_DRAW_FRAMEBUFFER_BINDING: u32 = 0x8CA6;
 
-type Framebuffer = (u32, (i32, i32));
+type Framebuffer = (u32, (i32, i32), bool);
 
 struct Gl {
     surface: Option<(Framebuffer, Surface)>,
@@ -91,7 +91,8 @@ struct Gl {
 }
 
 fn draw(area: &gtk::GLArea, state: &mut Option<Gl>, id: u32) -> Option<()> {
-    let picture = super::picture(id);
+    let frame = super::frame(id);
+    let dif = frame.as_ref().is_some_and(|f| f.device_independent_fonts);
     if state.is_none() {
         *state = direct_contexts::make_gl(gl::Interface::new_load_with(load)?, None)
             .map(|context| Gl { surface: None, context });
@@ -103,27 +104,28 @@ fn draw(area: &gtk::GLArea, state: &mut Option<Gl>, id: u32) -> Option<()> {
     // why: GTK4 draws its own widgets with this GL context, so the GL state Skia remembers is stale each frame.
     context.reset(None);
     let scale = area.scale_factor();
-    let key = (gl_int(GL_DRAW_FRAMEBUFFER_BINDING)? as u32, (area.width() * scale, area.height() * scale));
+    let key = (gl_int(GL_DRAW_FRAMEBUFFER_BINDING)? as u32, (area.width() * scale, area.height() * scale), dif);
     if surface.as_ref().is_none_or(|(made, _)| *made != key) {
         *surface = None;
         let info = gl::FramebufferInfo { fboid: key.0, format: gl::Format::RGBA8.into(), ..Default::default() };
         let target = backend_render_targets::make_gl(key.1, 0, 8, info);
+        let props = super::surface_props(dif);
         let made = gpu::surfaces::wrap_backend_render_target(
             context,
             &target,
             SurfaceOrigin::BottomLeft,
             ColorType::RGBA8888,
             None,
-            None,
+            props.as_ref(),
         )?;
         *surface = Some((key, made));
     }
     let canvas = surface.as_mut()?.1.canvas();
     canvas.clear(Color4f::new(0.0, 0.0, 0.0, 0.0));
-    if let Some(picture) = picture {
+    if let Some(frame) = frame {
         canvas.save();
         canvas.scale((scale as f32, scale as f32));
-        canvas.draw_picture(&picture, None, None);
+        canvas.draw_picture(&frame.picture, None, None);
         canvas.restore();
         super::FRAMES.fetch_add(1, Ordering::Relaxed);
     }
