@@ -79,8 +79,7 @@ impl Timing {
         if !self.active {
             return false;
         }
-        let animating =
-            self.last_present.is_some_and(|last| now.saturating_duration_since(last) <= ANIMATING_INTERVAL);
+        let animating = self.last_present.is_some_and(|last| now.saturating_duration_since(last) <= ANIMATING_INTERVAL);
         self.last_present = Some(now);
         if !animating {
             return false;
@@ -610,8 +609,7 @@ fn vote_on_root(
     let Some(mut patch) = Patch::create(env, view, root, frame_rate)? else { return Ok(()) };
     patch.voters.insert(key);
     let duplicate = PATCHES.with_borrow_mut(|patches| {
-        if let Some(existing) =
-            patches.iter_mut().find(|p| env.is_same_object(p.root.as_obj(), root).unwrap_or(false))
+        if let Some(existing) = patches.iter_mut().find(|p| env.is_same_object(p.root.as_obj(), root).unwrap_or(false))
         {
             existing.voters.insert(key);
             Some(patch)
@@ -700,7 +698,8 @@ impl CanvasComponent {
         let android_context = context.android_context().clone();
         context.with_env(|env| {
             let context_obj = JValue::Object(android_context.as_obj());
-            let layout = env.new_object("android/widget/FrameLayout", "(Landroid/content/Context;)V", &[context_obj])?;
+            let layout =
+                env.new_object("android/widget/FrameLayout", "(Landroid/content/Context;)V", &[context_obj])?;
             let view = env.new_object("android/view/TextureView", "(Landroid/content/Context;)V", &[context_obj])?;
             env.call_method(&view, "setOpaque", "(Z)V", &[JValue::Bool(0)])?;
             env.call_method(

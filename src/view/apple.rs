@@ -165,10 +165,8 @@ mod tests {
         objc2::rc::autoreleasepool(|_| {
             let drawable = layer.nextDrawable().expect("a drawable");
             let texture = drawable.texture();
-            let size = (
-                objc2_metal::MTLTexture::width(&*texture) as i32,
-                objc2_metal::MTLTexture::height(&*texture) as i32,
-            );
+            let size =
+                (objc2_metal::MTLTexture::width(&*texture) as i32, objc2_metal::MTLTexture::height(&*texture) as i32);
             // SAFETY: the texture lives for the duration of this scope.
             let info = unsafe { mtl::TextureInfo::new(Retained::as_ptr(&texture) as mtl::Handle) };
             let target = backend_render_targets::make_mtl(size, &info);

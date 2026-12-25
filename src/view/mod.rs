@@ -161,13 +161,7 @@ pub fn SkiaImage(props: SkiaImageProps) -> impl IntoElement {
     image(src)
 }
 
-fn pixels(
-    held: &RefCell<Option<(Surface, bool)>>,
-    id: u32,
-    w: f32,
-    h: f32,
-    scale: f32,
-) -> Option<(u32, u32, Vec<u8>)> {
+fn pixels(held: &RefCell<Option<(Surface, bool)>>, id: u32, w: f32, h: f32, scale: f32) -> Option<(u32, u32, Vec<u8>)> {
     let frame = frame(id)?;
     let (pw, ph) = ((w * scale).round().max(1.0) as i32, (h * scale).round().max(1.0) as i32);
     let mut held = held.borrow_mut();

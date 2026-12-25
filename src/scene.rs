@@ -826,8 +826,8 @@ fn push_color_filters<'a>(nodes: impl Iterator<Item = &'a NodeRc>, stack: &mut V
             let (Some(second), Some(first)) = (stack.pop(), stack.pop()) else {
                 return Err("<Lerp> needs two color filters".into());
             };
-            let made = color_filters::lerp(node.need(P::T)?, first, second)
-                .ok_or_else(|| none("color filter", &node))?;
+            let made =
+                color_filters::lerp(node.need(P::T)?, first, second).ok_or_else(|| none("color filter", &node))?;
             stack.push(made);
             continue;
         }
@@ -858,7 +858,8 @@ fn make_path_effect(node: &Node, raw: Option<Matrix>) -> Res<Option<PathEffect>>
             PathEffect::discrete(node.need(P::Length)?, node.need(P::Deviation)?, node.num_or(P::Seed, 0.) as u32)
         }
         Kind::DashPathEffect => {
-            let intervals = node.floats(P::Intervals)?.ok_or_else(|| node.missing(P::Intervals, "a list of numbers"))?;
+            let intervals =
+                node.floats(P::Intervals)?.ok_or_else(|| node.missing(P::Intervals, "a list of numbers"))?;
             dash_path_effect::new(intervals, node.num_or(P::Phase, 0.))
         }
         Kind::CornerPathEffect => match node.need(P::R)? {
@@ -1501,9 +1502,8 @@ impl Ctx<'_> {
                 let current_gen = path_gen(node);
                 let mut cache = node.cache.borrow_mut();
                 let fresh = current_gen.is_some()
-                    && font.with(|f| {
-                        cache.text_blob.as_ref().is_some_and(|c| c.font == f.0 && c.path_gen == current_gen)
-                    });
+                    && font
+                        .with(|f| cache.text_blob.as_ref().is_some_and(|c| c.font == f.0 && c.path_gen == current_gen));
                 if !fresh {
                     let text = node.text(P::Text).ok_or_else(|| node.missing(P::Text, "a string"))?;
                     let path = node.path()?;
@@ -2233,9 +2233,8 @@ mod tests {
         rect.set("height".into(), Value::Number(2.)).unwrap();
         rect.set_children(Nodes(vec![shader_node.rc()]));
         let root = root_with(&rect);
-        let shader_addr = |n: &SkNode| {
-            n.rc().borrow().cache.borrow().shader.as_ref().and_then(|c| c.shader.as_ref()).map(rc_addr)
-        };
+        let shader_addr =
+            |n: &SkNode| n.rc().borrow().cache.borrow().shader.as_ref().and_then(|c| c.shader.as_ref()).map(rc_addr);
         assert_eq!(pixel(&root.snapshot(2., 2., 1.).unwrap(), 0, 0), [255, 0, 0, 255]);
         let first = shader_addr(&shader_node).expect("cached image shader");
         blue.make_image_snapshot(None, Some(output)).unwrap();
@@ -2289,8 +2288,11 @@ mod tests {
         let grad = SkNode::new("LinearGradient".into()).unwrap();
         grad.set("start".into(), point_value(0., 0.)).unwrap();
         grad.set("end".into(), point_value(10., 0.)).unwrap();
-        grad.set("colors".into(), Value::Colors(Box::new([Color4f::new(1., 0., 0., 1.), Color4f::new(0., 0., 1., 1.)])))
-            .unwrap();
+        grad.set(
+            "colors".into(),
+            Value::Colors(Box::new([Color4f::new(1., 0., 0., 1.), Color4f::new(0., 0., 1., 1.)])),
+        )
+        .unwrap();
         grad.set("matrix".into(), Value::Matrix(matrix.clone())).unwrap();
         let rect = SkNode::new("Rect".into()).unwrap();
         rect.set("width".into(), Value::Number(10.)).unwrap();
@@ -2298,9 +2300,8 @@ mod tests {
         rect.set("matrix".into(), Value::Matrix(matrix.clone())).unwrap();
         rect.set_children(Nodes(vec![grad.rc()]));
         let root = root_with(&rect);
-        let grad_addr = |n: &SkNode| {
-            n.rc().borrow().cache.borrow().shader.as_ref().and_then(|c| c.shader.as_ref()).map(rc_addr)
-        };
+        let grad_addr =
+            |n: &SkNode| n.rc().borrow().cache.borrow().shader.as_ref().and_then(|c| c.shader.as_ref()).map(rc_addr);
         root.picture(10., 10.).unwrap();
         let first_addr = grad_addr(&grad).expect("cached gradient");
         let first_matrix = rect.rc().borrow().cache.borrow().matrix.expect("cached matrix");
@@ -2357,9 +2358,8 @@ mod tests {
         rect.set("height".into(), Value::Number(10.)).unwrap();
         rect.set_children(Nodes(vec![shadow.rc()]));
         let root = root_with(&rect);
-        let filter_addr = |n: &SkNode| {
-            n.rc().borrow().cache.borrow().image_filter.as_ref().and_then(Option::as_ref).map(rc_addr)
-        };
+        let filter_addr =
+            |n: &SkNode| n.rc().borrow().cache.borrow().image_filter.as_ref().and_then(Option::as_ref).map(rc_addr);
         root.picture(10., 10.).unwrap();
         let first = filter_addr(&shadow).expect("cached inner shadow");
         shadow.set("zIndex".into(), Value::Number(3.)).unwrap();
@@ -2422,15 +2422,8 @@ mod tests {
         node.set("text".into(), Value::Text("hi".into())).unwrap();
         assert!(node.rc().borrow().cache.borrow().text_blob.is_some());
         root.picture(40., 40.).unwrap();
-        let again = node
-            .rc()
-            .borrow()
-            .cache
-            .borrow()
-            .text_blob
-            .as_ref()
-            .and_then(|c| c.blob.as_ref())
-            .map(TextBlob::unique_id);
+        let again =
+            node.rc().borrow().cache.borrow().text_blob.as_ref().and_then(|c| c.blob.as_ref()).map(TextBlob::unique_id);
         assert_eq!(again, Some(first));
         node.set("text".into(), Value::Text("bye".into())).unwrap();
         assert!(node.rc().borrow().cache.borrow().text_blob.is_none());
