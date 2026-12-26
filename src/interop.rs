@@ -2,7 +2,10 @@ use std::cell::RefCell;
 
 use skia_safe::{
     AlphaType, ColorType, Image, Paint,
-    gpu::{self, BackendTexture, DirectContext, FlushInfo, Mipmapped, SurfaceOrigin, SyncCpu},
+    gpu::{
+        self, BackendTexture, DirectContext, FlushInfo, Mipmapped, SurfaceOrigin, SyncCpu,
+        ganesh::context_options::PersistentCacheHandle,
+    },
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,7 +27,9 @@ impl Backend {
 mod native {
     use objc2::{rc::Retained, runtime::ProtocolObject};
     use objc2_metal::{MTLCommandQueue, MTLDevice};
-    use skia_safe::gpu::{BackendTexture, DirectContext, Mipmapped, backend_textures, mtl};
+    use skia_safe::gpu::{
+        BackendTexture, DirectContext, Mipmapped, backend_textures, ganesh::context_options::PersistentCacheHandle, mtl,
+    };
 
     use super::{Backend, Use};
     use crate::view::apple;
@@ -33,13 +38,17 @@ mod native {
     pub(super) type Owner = Retained<ProtocolObject<dyn MTLCommandQueue>>;
     type Api = wgpu::hal::api::Metal;
 
-    pub(super) fn open() -> Option<(DirectContext, Owner)> {
+    pub(super) fn open() -> Option<(DirectContext, Option<PersistentCacheHandle>, Owner)> {
         let device = apple::device()?;
         let queue = device.newCommandQueue()?;
-        Some((apple::context(device, &queue)?, queue))
+        let (context, persistent_cache) = apple::context(device, &queue)?;
+        Some((context, persistent_cache, queue))
     }
 
-    pub(super) fn wgpu_context(device: &wgpu::Device, queue: &wgpu::Queue) -> Option<DirectContext> {
+    pub(super) fn wgpu_context(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+    ) -> Option<(DirectContext, Option<PersistentCacheHandle>)> {
         // SAFETY: wgpu's own device and queue, which Skia retains.
         let (device, queue) = unsafe { (device.as_hal::<Api>()?, queue.as_hal::<Api>()?) };
         let raw: &ProtocolObject<dyn MTLDevice> = device.raw_device();
@@ -64,7 +73,10 @@ mod native {
 #[cfg(not(any(target_os = "macos", target_os = "ios")))]
 mod native {
     use ash::vk::{self as ash_vk, Handle};
-    use skia_safe::gpu::{BackendTexture, DirectContext, MutableTextureState, backend_textures, vk};
+    use skia_safe::gpu::{
+        BackendTexture, DirectContext, MutableTextureState, backend_textures,
+        ganesh::context_options::PersistentCacheHandle, vk,
+    };
 
     use super::{Backend, Use};
     use crate::vulkan::{Parts, Vk};
@@ -73,12 +85,16 @@ mod native {
     pub(super) type Owner = Vk;
     type Api = wgpu::hal::api::Vulkan;
 
-    pub(super) fn open() -> Option<(DirectContext, Owner)> {
+    pub(super) fn open() -> Option<(DirectContext, Option<PersistentCacheHandle>, Owner)> {
         let vk = Vk::new(&[], &[])?;
-        Some((vk.context()?, vk))
+        let (context, persistent_cache) = vk.context_cached()?;
+        Some((context, persistent_cache, vk))
     }
 
-    pub(super) fn wgpu_context(device: &wgpu::Device, queue: &wgpu::Queue) -> Option<DirectContext> {
+    pub(super) fn wgpu_context(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+    ) -> Option<(DirectContext, Option<PersistentCacheHandle>)> {
         let _ = queue;
         // why: Skia submits to wgpu's raw queue without wgpu's lock; callers serialize (`GpuContext::new`).
         // SAFETY: wgpu's own device, which outlives the context (`GpuContext` holds both, context first).
@@ -163,6 +179,7 @@ enum Use {
 struct Active {
     context: DirectContext,
     users: usize,
+    _persistent_cache: Option<PersistentCacheHandle>,
     _owner: native::Owner,
 }
 
@@ -173,8 +190,8 @@ thread_local! {
 pub fn activate() -> Option<Backend> {
     ACTIVE.with_borrow_mut(|active| {
         if active.is_none() {
-            let (context, owner) = native::open()?;
-            *active = Some(Active { context, users: 0, _owner: owner });
+            let (context, persistent_cache, owner) = native::open()?;
+            *active = Some(Active { context, users: 0, _persistent_cache: persistent_cache, _owner: owner });
         }
         active.as_mut()?.users += 1;
         Some(native::BACKEND)
@@ -220,6 +237,7 @@ pub fn raster(image: &Image) -> Option<Image> {
 
 pub struct GpuContext {
     context: DirectContext,
+    _persistent_cache: Option<PersistentCacheHandle>,
     _queue: wgpu::Queue,
     _device: wgpu::Device,
 }
@@ -227,8 +245,8 @@ pub struct GpuContext {
 impl GpuContext {
     // why: on Vulkan Skia submits to wgpu's VkQueue; keep submits and presents off other threads while flushing.
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Option<Self> {
-        let context = native::wgpu_context(device, queue)?;
-        Some(Self { context, _queue: queue.clone(), _device: device.clone() })
+        let (context, persistent_cache) = native::wgpu_context(device, queue)?;
+        Some(Self { context, _persistent_cache: persistent_cache, _queue: queue.clone(), _device: device.clone() })
     }
 
     pub fn context(&mut self) -> &mut DirectContext {

@@ -18,11 +18,15 @@ use objc2_metal::{
 use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer};
 use skia_safe::{
     Color4f, ColorType,
-    gpu::{self, DirectContext, FlushInfo, SurfaceOrigin, SyncCpu, backend_render_targets, direct_contexts, mtl},
+    gpu::{
+        self, DirectContext, FlushInfo, SurfaceOrigin, SyncCpu, backend_render_targets, direct_contexts,
+        ganesh::context_options::PersistentCacheHandle, mtl,
+    },
     surfaces,
 };
 
 use super::queue::Queue;
+use crate::shader_cache;
 
 #[derive(Clone)]
 struct Layer(Retained<CAMetalLayer>, f64);
@@ -116,12 +120,16 @@ pub(crate) fn device() -> Option<&'static ProtocolObject<dyn MTLDevice>> {
 pub(crate) fn context(
     device: &ProtocolObject<dyn MTLDevice>,
     queue: &ProtocolObject<dyn MTLCommandQueue>,
-) -> Option<DirectContext> {
+) -> Option<(DirectContext, Option<PersistentCacheHandle>)> {
+    let mut options = gpu::ContextOptions::default();
+    let namespace = shader_cache::CacheNamespace::metal(device);
+    let persistent_cache = shader_cache::attach(&mut options, &namespace);
     // SAFETY: live objects, which Skia retains.
     let backend = unsafe {
         mtl::BackendContext::new(std::ptr::from_ref(device) as mtl::Handle, std::ptr::from_ref(queue) as mtl::Handle)
     };
-    direct_contexts::make_metal(&backend, None)
+    let context = direct_contexts::make_metal(&backend, Some(&options))?;
+    Some((context, persistent_cache))
 }
 
 struct Drawable(Retained<ProtocolObject<dyn MTLDrawable>>);
@@ -356,6 +364,7 @@ struct Gpu {
     _proxy_queue: Retained<ProxyQueue>,
     state: Arc<ProxyState>,
     context: DirectContext,
+    _persistent_cache: Option<PersistentCacheHandle>,
 }
 
 impl Gpu {
@@ -364,8 +373,9 @@ impl Gpu {
         let real_queue = device.newCommandQueue()?;
         let state = Arc::new(ProxyState::default());
         let proxy_queue = ProxyQueue::new(real_queue.clone(), Arc::clone(&state));
-        let context = objc2::rc::autoreleasepool(|_| context(device, proxy_queue.as_command_queue()))?;
-        Some(Self { real_queue, _proxy_queue: proxy_queue, state, context })
+        let (context, persistent_cache) =
+            objc2::rc::autoreleasepool(|_| context(device, proxy_queue.as_command_queue()))?;
+        Some(Self { real_queue, _proxy_queue: proxy_queue, state, context, _persistent_cache: persistent_cache })
     }
 
     fn draw(&mut self, id: u32, layer: &CAMetalLayer, scale: f64) -> Option<()> {

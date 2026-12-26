@@ -17,12 +17,13 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use skia_safe::{
     Color4f, ColorType, Surface,
     gpu::{
-        self, DirectContext, FlushInfo, PurgeResourceOptions, SurfaceOrigin, SyncCpu, backend_render_targets, vk as sk,
+        self, DirectContext, FlushInfo, PurgeResourceOptions, SurfaceOrigin, SyncCpu, backend_render_targets,
+        ganesh::context_options::PersistentCacheHandle, vk as sk,
     },
 };
 
 use super::queue::Queue;
-use crate::vulkan::Vk;
+use crate::{shader_cache, vulkan::Vk};
 
 pub(crate) const DRM_FORMAT_ABGR8888: u32 = u32::from_le_bytes(*b"AB24");
 pub(crate) const DRM_FORMAT_ARGB8888: u32 = u32::from_le_bytes(*b"AR24");
@@ -713,6 +714,7 @@ struct GpuSlot {
 
 struct State {
     context: DirectContext,
+    _persistent_cache: Option<PersistentCacheHandle>,
     vk: Vk,
     external_memory_fd: khr::external_memory_fd::Device,
     drm_modifier: Option<ext::image_drm_format_modifier::Device>,
@@ -902,7 +904,7 @@ struct Gpu {
 impl Gpu {
     fn new(inbox: SlotInbox) -> Option<Self> {
         let Probed { vk, chosen } = PROBED.lock().unwrap_or_else(|e| e.into_inner()).take()?;
-        let mut context = vk.context()?;
+        let (mut context, persistent_cache) = vk.context_cached()?;
         context.set_resource_cache_limit(RESOURCE_CACHE_LIMIT);
         let external_memory_fd = khr::external_memory_fd::Device::new(&vk.instance, &vk.device);
         let drm_modifier = vk
@@ -913,6 +915,7 @@ impl Gpu {
         Some(Self {
             state: State {
                 context,
+                _persistent_cache: persistent_cache,
                 vk,
                 external_memory_fd,
                 drm_modifier,
@@ -1039,6 +1042,7 @@ impl Gpu {
             if !self.state.context.submit(SyncCpu::No) {
                 return Err(vk::Result::ERROR_DEVICE_LOST);
             }
+            shader_cache::flush_vk_pipeline_cache(&mut self.state.context);
             entry.resource.exported = true;
             // why: GTK 4.14 DmabufTextureBuilder lacks explicit sync-fd import, so the worker waits on the fence before posting the texture to GTK.
             // SAFETY: the slot is exclusively owned by the worker until its lease is handed to GTK.
@@ -1078,6 +1082,7 @@ impl Drop for Gpu {
         for slot in self.slots.take_all() {
             self.state.destroy_slot(slot);
         }
+        shader_cache::flush_vk_pipeline_cache(&mut self.state.context);
         self.state.context.release_resources_and_abandon();
     }
 }

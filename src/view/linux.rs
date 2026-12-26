@@ -16,10 +16,14 @@ use nsh_platform_linux::{
 use rustc_hash::FxHashMap;
 use skia_safe::{
     Color4f, ColorType, Surface,
-    gpu::{self, DirectContext, SurfaceOrigin, backend_render_targets, direct_contexts, gl},
+    gpu::{
+        self, DirectContext, SurfaceOrigin, backend_render_targets, direct_contexts,
+        ganesh::context_options::PersistentCacheHandle, gl,
+    },
 };
 
 use super::linux_dmabuf as dmabuf;
+use crate::shader_cache;
 
 mod imp {
     use std::cell::{Cell, RefCell};
@@ -244,9 +248,9 @@ fn make_gl_area(id: Rc<Cell<u32>>) -> gtk::GLArea {
     });
     area.connect_unrealize(move |area| {
         area.make_current();
-        if let Some(Gl { surface, mut context }) = gl.take() {
-            drop(surface);
-            context.release_resources_and_abandon();
+        if let Some(mut state) = gl.take() {
+            drop(state.surface.take());
+            state.context.release_resources_and_abandon();
         }
     });
     area.connect_realize(|area| {
@@ -341,6 +345,7 @@ unsafe extern "C" {
 
 type GetProc = unsafe extern "C" fn(*const c_char) -> *const c_void;
 type GetIntegerv = unsafe extern "C" fn(u32, *mut i32);
+type GetString = unsafe extern "C" fn(u32) -> *const u8;
 
 fn loaders() -> &'static [GetProc] {
     static LOADERS: OnceLock<Vec<GetProc>> = OnceLock::new();
@@ -378,6 +383,9 @@ fn gl_int(name: u32) -> Option<i32> {
 }
 
 const GL_DRAW_FRAMEBUFFER_BINDING: u32 = 0x8CA6;
+const GL_VENDOR: u32 = 0x1F00;
+const GL_RENDERER: u32 = 0x1F01;
+const GL_VERSION: u32 = 0x1F02;
 const GL_RESOURCE_CACHE_LIMIT: usize = 64 * 1024 * 1024;
 
 type Framebuffer = (u32, (i32, i32), bool);
@@ -385,6 +393,22 @@ type Framebuffer = (u32, (i32, i32), bool);
 struct Gl {
     surface: Option<(Framebuffer, Surface)>,
     context: DirectContext,
+    _persistent_cache: Option<PersistentCacheHandle>,
+}
+
+fn gl_string(name: u32) -> String {
+    static GET: OnceLock<Option<GetString>> = OnceLock::new();
+    // SAFETY: load_cstr gives null or glGetString, which has this type.
+    let Some(get) = GET.get_or_init(|| unsafe { std::mem::transmute(load_cstr(c"glGetString")) }).as_ref() else {
+        return String::new();
+    };
+    // SAFETY: a context is current.
+    let ptr = unsafe { get(name) };
+    if ptr.is_null() {
+        return String::new();
+    }
+    // SAFETY: glGetString returns a NUL-terminated static string owned by the driver.
+    unsafe { CStr::from_ptr(ptr.cast()) }.to_string_lossy().into_owned()
 }
 
 fn draw(area: &gtk::GLArea, state: &mut Option<Gl>, id: u32) -> Option<()> {
@@ -396,24 +420,24 @@ fn draw(area: &gtk::GLArea, state: &mut Option<Gl>, id: u32) -> Option<()> {
     let frame = super::frame(id);
     let dif = frame.as_ref().is_some_and(|f| f.device_independent_fonts);
     if state.is_none() {
-        #[cfg(debug_assertions)]
-        let options = gpu::ContextOptions::default();
+        let mut options = gpu::ContextOptions::default();
         #[cfg(not(debug_assertions))]
-        let options = {
-            let mut options = gpu::ContextOptions::default();
+        {
             options.skip_gl_error_checks = gpu::ganesh::context_options::Enable::Yes;
-            options
-        };
-        *state =
-            direct_contexts::make_gl(gl::Interface::new_load_with_cstr(load_cstr)?, &options).map(|mut context| {
-                context.set_resource_cache_limit(GL_RESOURCE_CACHE_LIMIT);
-                Gl { surface: None, context }
-            });
+        }
+        let interface = gl::Interface::new_load_with_cstr(load_cstr)?;
+        let namespace =
+            shader_cache::CacheNamespace::gl(&gl_string(GL_VENDOR), &gl_string(GL_RENDERER), &gl_string(GL_VERSION));
+        let persistent_cache = shader_cache::attach(&mut options, &namespace);
+        *state = direct_contexts::make_gl(interface, &options).map(|mut context| {
+            context.set_resource_cache_limit(GL_RESOURCE_CACHE_LIMIT);
+            Gl { surface: None, context, _persistent_cache: persistent_cache }
+        });
         if state.is_none() {
             eprintln!("nsh-skia: Skia made no GL context: canvases draw nothing");
         }
     }
-    let Gl { surface, context } = state.as_mut()?;
+    let Gl { surface, context, .. } = state.as_mut()?;
     // why: GTK4 draws its own widgets with this GL context, so the GL state Skia remembers is stale each frame.
     context.reset(None);
     let key = (gl_int(GL_DRAW_FRAMEBUFFER_BINDING)? as u32, (w, h), dif);

@@ -28,8 +28,8 @@ whose `Surface` is turned into an `ANativeWindow`) and the Windows canvas window
 
 ## rust-skia
 
-`vendor/skia-bindings` and `vendor/skia-safe` are [rust-skia](https://github.com/rust-skia/rust-skia) 0.158.0 (MIT), without their tests and
-examples, with `build_support/private_symbols.rs` added, `FlushInfo`'s callbacks (`src/gpu/ganesh/types.rs`, from rust-skia#1405), bindgen at 0.72, and no `wgpu` features. Their licence: `vendor/LICENSE-rust-skia`.
+`vendor/skia-bindings` (0.158.1) and `vendor/skia-safe` (0.158.2) are [rust-skia](https://github.com/rust-skia/rust-skia) 0.158.0 (MIT), without their tests and
+examples, with `build_support/private_symbols.rs` added, `src/persistent_cache.{h,cpp}` and `context_options.rs`'s `PersistentCache` wrapper added, `FlushInfo`'s callbacks (`src/gpu/ganesh/types.rs`, from rust-skia#1405), bindgen at 0.72, and no `wgpu` features. Their licence: `vendor/LICENSE-rust-skia`.
 
 ## Linked, not copied
 
