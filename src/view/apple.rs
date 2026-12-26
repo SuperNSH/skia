@@ -1,16 +1,25 @@
 use std::{
     cell::Cell,
-    sync::{OnceLock, atomic::Ordering},
+    sync::{Arc, Mutex, OnceLock, atomic::Ordering},
 };
 
-use objc2::{rc::Retained, runtime::ProtocolObject};
+use objc2::{
+    AnyThread, DefinedClass, Message, define_class, msg_send,
+    rc::Retained,
+    runtime::{AnyObject, AnyProtocol, NSObject, NSObjectProtocol, ProtocolObject, Sel},
+    sel,
+};
 use objc2_core_foundation::CGSize;
 use objc2_core_graphics::{CGColorSpace, kCGColorSpaceSRGB};
-use objc2_metal::{MTLCommandBuffer, MTLCommandQueue, MTLCreateSystemDefaultDevice, MTLDevice, MTLPixelFormat};
+use objc2_metal::{
+    MTLCommandBuffer, MTLCommandBufferDescriptor, MTLCommandQueue, MTLCreateSystemDefaultDevice, MTLDevice,
+    MTLDrawable, MTLPixelFormat,
+};
 use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer};
 use skia_safe::{
     Color4f, ColorType,
-    gpu::{self, DirectContext, SurfaceOrigin, backend_render_targets, direct_contexts, mtl},
+    gpu::{self, DirectContext, FlushInfo, SurfaceOrigin, SyncCpu, backend_render_targets, direct_contexts, mtl},
+    surfaces,
 };
 
 use super::queue::Queue;
@@ -115,16 +124,248 @@ pub(crate) fn context(
     direct_contexts::make_metal(&backend, None)
 }
 
+struct Drawable(Retained<ProtocolObject<dyn MTLDrawable>>);
+// SAFETY: MTLDrawable is retained/released atomically and only passed to presentDrawable: when committing.
+unsafe impl Send for Drawable {}
+
+#[cfg(test)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CbEvent {
+    Create(usize),
+    Present(usize),
+    Commit(usize),
+}
+
+#[cfg(test)]
+#[derive(Default, Clone)]
+struct Counters {
+    created: usize,
+    committed: usize,
+    presented: usize,
+    fallbacks: usize,
+    events: Vec<CbEvent>,
+}
+
+#[derive(Default)]
+struct ProxyState {
+    pending_drawable: Mutex<Option<Drawable>>,
+    #[cfg(test)]
+    next_id: std::sync::atomic::AtomicUsize,
+    #[cfg(test)]
+    counters: Mutex<Counters>,
+}
+
+impl ProxyState {
+    fn arm(&self, drawable: Retained<ProtocolObject<dyn MTLDrawable>>) {
+        *self.pending_drawable.lock().unwrap_or_else(|e| e.into_inner()) = Some(Drawable(drawable));
+    }
+
+    fn take_drawable(&self) -> Option<Drawable> {
+        self.pending_drawable.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
+
+    #[cfg(test)]
+    fn next_cb_id(&self) -> usize {
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
+        let mut counters = self.counters.lock().unwrap_or_else(|e| e.into_inner());
+        counters.created += 1;
+        counters.events.push(CbEvent::Create(id));
+        id
+    }
+
+    #[cfg(test)]
+    fn record_present(&self, id: usize) {
+        let mut counters = self.counters.lock().unwrap_or_else(|e| e.into_inner());
+        counters.presented += 1;
+        counters.events.push(CbEvent::Present(id));
+    }
+
+    #[cfg(test)]
+    fn record_commit(&self, id: usize) {
+        let mut counters = self.counters.lock().unwrap_or_else(|e| e.into_inner());
+        counters.committed += 1;
+        counters.events.push(CbEvent::Commit(id));
+    }
+
+    #[cfg(test)]
+    fn record_fallback(&self) {
+        self.counters.lock().unwrap_or_else(|e| e.into_inner()).fallbacks += 1;
+    }
+
+    #[cfg(test)]
+    fn clear_counters(&self) {
+        *self.counters.lock().unwrap_or_else(|e| e.into_inner()) = Counters::default();
+    }
+
+    #[cfg(test)]
+    fn snapshot(&self) -> Counters {
+        self.counters.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+}
+
+struct ProxyCommandBufferIvars {
+    real: Retained<ProtocolObject<dyn MTLCommandBuffer>>,
+    state: Arc<ProxyState>,
+    #[cfg(test)]
+    id: usize,
+}
+
+define_class!(
+    // SAFETY: NSObject has no subclassing requirements and ProxyCommandBuffer does not implement Drop.
+    #[unsafe(super(NSObject))]
+    #[ivars = ProxyCommandBufferIvars]
+    struct ProxyCommandBuffer;
+
+    unsafe impl NSObjectProtocol for ProxyCommandBuffer {}
+
+    impl ProxyCommandBuffer {
+        #[unsafe(method(commit))]
+        fn commit(&self) {
+            let drawable = self.ivars().state.take_drawable();
+            if let Some(drawable) = &drawable {
+                self.ivars().real.presentDrawable(&drawable.0);
+                #[cfg(test)]
+                self.ivars().state.record_present(self.ivars().id);
+            }
+            #[cfg(test)]
+            self.ivars().state.record_commit(self.ivars().id);
+            self.ivars().real.commit();
+            drop(drawable);
+        }
+
+        #[unsafe(method_id(forwardingTargetForSelector:))]
+        fn forwarding_target_for_selector(&self, _sel: Sel) -> Option<Retained<AnyObject>> {
+            let target: &AnyObject = (*self.ivars().real).as_ref();
+            Some(target.retain())
+        }
+
+        #[unsafe(method(respondsToSelector:))]
+        fn responds_to_selector(&self, sel: Sel) -> bool {
+            // SAFETY: NSObject's respondsToSelector: takes a Sel and returns BOOL.
+            let super_responds: bool = unsafe { msg_send![super(self), respondsToSelector: sel] };
+            super_responds || self.ivars().real.respondsToSelector(sel)
+        }
+
+        #[unsafe(method(conformsToProtocol:))]
+        fn conforms_to_protocol(&self, protocol: Option<&AnyProtocol>) -> bool {
+            protocol.is_some_and(|protocol| {
+                // SAFETY: NSObject's conformsToProtocol: takes a Protocol* and returns BOOL.
+                let super_conforms: bool = unsafe { msg_send![super(self), conformsToProtocol: protocol] };
+                super_conforms || self.ivars().real.conformsToProtocol(protocol)
+            })
+        }
+    }
+);
+
+impl ProxyCommandBuffer {
+    fn new(real: Retained<ProtocolObject<dyn MTLCommandBuffer>>, state: Arc<ProxyState>) -> Retained<Self> {
+        #[cfg(test)]
+        let id = state.next_cb_id();
+        let this = Self::alloc().set_ivars(ProxyCommandBufferIvars {
+            real,
+            state,
+            #[cfg(test)]
+            id,
+        });
+        // SAFETY: NSObject's designated initializer.
+        unsafe { msg_send![super(this), init] }
+    }
+}
+
+struct ProxyQueueIvars {
+    real: Retained<ProtocolObject<dyn MTLCommandQueue>>,
+    state: Arc<ProxyState>,
+}
+
+define_class!(
+    // SAFETY: NSObject has no subclassing requirements and ProxyQueue does not implement Drop.
+    #[unsafe(super(NSObject))]
+    #[ivars = ProxyQueueIvars]
+    struct ProxyQueue;
+
+    unsafe impl NSObjectProtocol for ProxyQueue {}
+
+    impl ProxyQueue {
+        #[unsafe(method_id(commandBuffer))]
+        fn command_buffer(&self) -> Option<Retained<ProxyCommandBuffer>> {
+            self.ivars().real.commandBuffer().map(|real| self.wrap(real))
+        }
+
+        #[unsafe(method_id(commandBufferWithUnretainedReferences))]
+        fn command_buffer_with_unretained_references(&self) -> Option<Retained<ProxyCommandBuffer>> {
+            self.ivars().real.commandBufferWithUnretainedReferences().map(|real| self.wrap(real))
+        }
+
+        #[unsafe(method_id(commandBufferWithDescriptor:))]
+        fn command_buffer_with_descriptor(
+            &self,
+            descriptor: &MTLCommandBufferDescriptor,
+        ) -> Option<Retained<ProxyCommandBuffer>> {
+            self.ivars().real.commandBufferWithDescriptor(descriptor).map(|real| self.wrap(real))
+        }
+
+        #[unsafe(method_id(forwardingTargetForSelector:))]
+        fn forwarding_target_for_selector(&self, _sel: Sel) -> Option<Retained<AnyObject>> {
+            let target: &AnyObject = (*self.ivars().real).as_ref();
+            Some(target.retain())
+        }
+
+        #[unsafe(method(respondsToSelector:))]
+        fn responds_to_selector(&self, sel: Sel) -> bool {
+            if sel == sel!(commandBufferWithDescriptor:) {
+                self.ivars().real.respondsToSelector(sel)
+            } else {
+                // SAFETY: NSObject's respondsToSelector: takes a Sel and returns BOOL.
+                let super_responds: bool = unsafe { msg_send![super(self), respondsToSelector: sel] };
+                super_responds || self.ivars().real.respondsToSelector(sel)
+            }
+        }
+
+        #[unsafe(method(conformsToProtocol:))]
+        fn conforms_to_protocol(&self, protocol: Option<&AnyProtocol>) -> bool {
+            protocol.is_some_and(|protocol| {
+                // SAFETY: NSObject's conformsToProtocol: takes a Protocol* and returns BOOL.
+                let super_conforms: bool = unsafe { msg_send![super(self), conformsToProtocol: protocol] };
+                super_conforms || self.ivars().real.conformsToProtocol(protocol)
+            })
+        }
+    }
+);
+
+impl ProxyQueue {
+    fn new(real: Retained<ProtocolObject<dyn MTLCommandQueue>>, state: Arc<ProxyState>) -> Retained<Self> {
+        let this = Self::alloc().set_ivars(ProxyQueueIvars { real, state });
+        // SAFETY: NSObject's designated initializer.
+        unsafe { msg_send![super(this), init] }
+    }
+
+    fn wrap(&self, real: Retained<ProtocolObject<dyn MTLCommandBuffer>>) -> Retained<ProxyCommandBuffer> {
+        ProxyCommandBuffer::new(real, Arc::clone(&self.ivars().state))
+    }
+
+    fn as_command_queue(&self) -> &ProtocolObject<dyn MTLCommandQueue> {
+        let ptr = std::ptr::from_ref(self).cast::<ProtocolObject<dyn MTLCommandQueue>>();
+        // SAFETY: ProxyQueue forwards MTLCommandQueue selectors and protocol queries to the underlying queue.
+        unsafe { &*ptr }
+    }
+}
+
+// why: Skia's prebuilt public Metal API hides the internal MTLCommandBuffer, so the proxy attaches presentDrawable: before commit to present in one command buffer.
 struct Gpu {
-    queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
+    real_queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
+    _proxy_queue: Retained<ProxyQueue>,
+    state: Arc<ProxyState>,
     context: DirectContext,
 }
 
 impl Gpu {
     fn new() -> Option<Self> {
         let device = device()?;
-        let queue = device.newCommandQueue()?;
-        Some(Self { context: context(device, &queue)?, queue })
+        let real_queue = device.newCommandQueue()?;
+        let state = Arc::new(ProxyState::default());
+        let proxy_queue = ProxyQueue::new(real_queue.clone(), Arc::clone(&state));
+        let context = objc2::rc::autoreleasepool(|_| context(device, proxy_queue.as_command_queue()))?;
+        Some(Self { real_queue, _proxy_queue: proxy_queue, state, context })
     }
 
     fn draw(&mut self, id: u32, layer: &CAMetalLayer, scale: f64) -> Option<()> {
@@ -153,12 +394,34 @@ impl Gpu {
         canvas.clear(Color4f::new(0.0, 0.0, 0.0, 0.0));
         canvas.scale((scale as f32, scale as f32));
         canvas.draw_picture(&picture, None, None);
-        self.context.flush_and_submit().ok()?;
+        self.context
+            .flush_surface_with_access(&mut surface, surfaces::BackendSurfaceAccess::Present, &FlushInfo::default())
+            .ok()?;
         drop(surface);
-        let commands = self.queue.commandBuffer()?;
-        commands.presentDrawable(ProtocolObject::from_ref(&*drawable));
-        commands.commit();
+        self.submit_and_present(&drawable, |context| context.submit(SyncCpu::No))?;
         super::FRAMES.fetch_add(1, Ordering::Relaxed);
+        Some(())
+    }
+
+    fn submit_and_present(
+        &mut self,
+        drawable: &ProtocolObject<dyn CAMetalDrawable>,
+        submit: impl FnOnce(&mut DirectContext) -> bool,
+    ) -> Option<()> {
+        let mtl_drawable: &ProtocolObject<dyn MTLDrawable> = ProtocolObject::from_ref(drawable);
+        self.state.arm(mtl_drawable.retain());
+        let submitted = submit(&mut self.context);
+        let unconsumed = self.state.take_drawable();
+        if !submitted {
+            return None;
+        }
+        if let Some(drawable) = unconsumed {
+            let commands = self.real_queue.commandBuffer()?;
+            commands.presentDrawable(&drawable.0);
+            commands.commit();
+            #[cfg(test)]
+            self.state.record_fallback();
+        }
         Some(())
     }
 }
@@ -234,6 +497,48 @@ mod tests {
                 .expect("a surface");
                 assert_eq!(surface.props().is_use_device_independent_fonts(), enabled);
             }
+        });
+    }
+
+    #[test]
+    fn a_draw_presents_in_a_single_command_buffer() {
+        let layer = CAMetalLayer::new();
+        prepare(&layer);
+        layer.setDrawableSize(CGSize::new(4.0, 4.0));
+        let mut gpu = Gpu::new().expect("a Metal device");
+        let picture = crate::canvas::record(skia_safe::Rect::from_wh(4., 4.), |c| {
+            c.clear(skia_safe::Color::RED);
+            Ok(())
+        })
+        .unwrap();
+        let id = u32::MAX - 6;
+        super::super::show(id, picture, false);
+        gpu.state.clear_counters();
+        assert_eq!(objc2::rc::autoreleasepool(|_| gpu.draw(id, &layer, 1.0)), Some(()));
+        let counters = gpu.state.snapshot();
+        assert_eq!((counters.created, counters.committed, counters.presented, counters.fallbacks), (1, 1, 1, 0));
+        let Some(CbEvent::Create(cb_id)) = counters.events.first().copied() else {
+            panic!("expected Create event first, got {:?}", counters.events);
+        };
+        assert_eq!(counters.events, vec![CbEvent::Create(cb_id), CbEvent::Present(cb_id), CbEvent::Commit(cb_id)]);
+        assert!(gpu.state.take_drawable().is_none());
+        forget(id);
+    }
+
+    #[test]
+    fn a_present_falls_back_when_submit_commits_no_command_buffer() {
+        let layer = CAMetalLayer::new();
+        prepare(&layer);
+        layer.setDrawableSize(CGSize::new(4.0, 4.0));
+        let mut gpu = Gpu::new().expect("a Metal device");
+        objc2::rc::autoreleasepool(|_| {
+            let drawable = layer.nextDrawable().expect("a drawable");
+            gpu.state.clear_counters();
+            assert_eq!(gpu.submit_and_present(&drawable, |context| context.submit(SyncCpu::No)), Some(()));
+            let counters = gpu.state.snapshot();
+            assert_eq!((counters.created, counters.committed, counters.presented, counters.fallbacks), (0, 0, 0, 1));
+            assert!(counters.events.is_empty());
+            assert!(gpu.state.take_drawable().is_none());
         });
     }
 }

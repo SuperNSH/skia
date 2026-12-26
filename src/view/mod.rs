@@ -6,9 +6,11 @@ pub(crate) mod apple;
 pub(crate) mod ios;
 #[cfg(target_os = "linux")]
 pub(crate) mod linux;
+#[cfg(target_os = "linux")]
+mod linux_dmabuf;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos;
-#[cfg(any(target_os = "macos", target_os = "ios", target_os = "android", windows))]
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "android", windows, target_os = "linux"))]
 mod queue;
 #[cfg(any(target_os = "android", windows))]
 mod vulkan;
@@ -133,6 +135,8 @@ impl SkiaHost {
             frames.pictures.remove(&id)
         });
         drop(old);
+        #[cfg(target_os = "linux")]
+        linux::forget(id);
     }
     pub fn set_device_independent_fonts(id: u32, enabled: bool) {
         let mut frames = PICTURES.lock().unwrap_or_else(|e| e.into_inner());

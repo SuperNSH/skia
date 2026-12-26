@@ -85,6 +85,30 @@ impl Vk {
         device_extensions: &[&'static CStr],
         can_present: impl Fn(&ash::Entry, &ash::Instance, vk::PhysicalDevice, u32) -> bool,
     ) -> Option<Self> {
+        Self::create(instance_extensions, device_extensions, &[], can_present)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn new_with_optional(
+        instance_extensions: &[&'static CStr],
+        device_extensions: &[&'static CStr],
+        optional_device_extensions: &[&'static CStr],
+        can_present: impl Fn(&ash::Entry, &ash::Instance, vk::PhysicalDevice, u32) -> bool,
+    ) -> Option<Self> {
+        Self::create(instance_extensions, device_extensions, optional_device_extensions, can_present)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn has_device_extension(&self, name: &CStr) -> bool {
+        self.device_extensions.contains(&name)
+    }
+
+    fn create(
+        instance_extensions: &[&'static CStr],
+        device_extensions: &[&'static CStr],
+        optional_device_extensions: &[&'static CStr],
+        can_present: impl Fn(&ash::Entry, &ash::Instance, vk::PhysicalDevice, u32) -> bool,
+    ) -> Option<Self> {
         // SAFETY: loads the system's Vulkan loader, which stays loaded while `entry` lives.
         let entry = unsafe { ash::Entry::load() }.ok()?;
         let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_1);
@@ -93,18 +117,29 @@ impl Vk {
         // SAFETY: the info and the names it points to outlive the call.
         let instance = unsafe { entry.create_instance(&info, None) }.ok()?;
         let made = pick(&entry, &instance, device_extensions, can_present).and_then(|(physical, family)| {
+            let mut enabled = device_extensions.to_vec();
+            if !optional_device_extensions.is_empty() {
+                // SAFETY: a device of this instance.
+                if let Ok(offered) = unsafe { instance.enumerate_device_extension_properties(physical) } {
+                    for ext in optional_device_extensions {
+                        if offered.iter().any(|e| e.extension_name_as_c_str() == Ok(*ext)) {
+                            enabled.push(*ext);
+                        }
+                    }
+                }
+            }
             let priorities = [1.0];
             let queues =
                 [vk::DeviceQueueCreateInfo::default().queue_family_index(family).queue_priorities(&priorities)];
-            let wanted = names(device_extensions);
+            let wanted = names(&enabled);
             let info = vk::DeviceCreateInfo::default().queue_create_infos(&queues).enabled_extension_names(&wanted);
             // SAFETY: a device of this instance, with what it offers.
             let device = unsafe { instance.create_device(physical, &info, None) }.ok()?;
             // SAFETY: the one queue asked for above.
             let queue = unsafe { device.get_device_queue(family, 0) };
-            Some((physical, device, queue, family))
+            Some((physical, device, queue, family, enabled))
         });
-        let Some((physical, device, queue, family)) = made else {
+        let Some((physical, device, queue, family, enabled_device_extensions)) = made else {
             // SAFETY: nothing was made of the instance.
             unsafe { instance.destroy_instance(None) };
             return None;
@@ -117,7 +152,7 @@ impl Vk {
             queue,
             family,
             instance_extensions: instance_extensions.to_vec(),
-            device_extensions: device_extensions.to_vec(),
+            device_extensions: enabled_device_extensions,
         })
     }
 
