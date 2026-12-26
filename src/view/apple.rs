@@ -248,12 +248,11 @@ define_class!(
 
         #[unsafe(method(conformsToProtocol:))]
         fn conforms_to_protocol(&self, protocol: Option<&AnyProtocol>) -> bool {
-            let Some(protocol) = protocol else {
-                return false;
-            };
-            // SAFETY: NSObject's conformsToProtocol: takes a Protocol* and returns BOOL.
-            let super_conforms: bool = unsafe { msg_send![super(self), conformsToProtocol: protocol] };
-            super_conforms || self.ivars().real.conformsToProtocol(protocol)
+            protocol.is_some_and(|protocol| {
+                // SAFETY: NSObject's conformsToProtocol: takes a Protocol* and returns BOOL.
+                let super_conforms: bool = unsafe { msg_send![super(self), conformsToProtocol: protocol] };
+                super_conforms || self.ivars().real.conformsToProtocol(protocol)
+            })
         }
     }
 );
@@ -289,14 +288,12 @@ define_class!(
     impl ProxyQueue {
         #[unsafe(method_id(commandBuffer))]
         fn command_buffer(&self) -> Option<Retained<ProxyCommandBuffer>> {
-            let real = self.ivars().real.commandBuffer()?;
-            Some(self.wrap(real))
+            self.ivars().real.commandBuffer().map(|real| self.wrap(real))
         }
 
         #[unsafe(method_id(commandBufferWithUnretainedReferences))]
         fn command_buffer_with_unretained_references(&self) -> Option<Retained<ProxyCommandBuffer>> {
-            let real = self.ivars().real.commandBufferWithUnretainedReferences()?;
-            Some(self.wrap(real))
+            self.ivars().real.commandBufferWithUnretainedReferences().map(|real| self.wrap(real))
         }
 
         #[unsafe(method_id(commandBufferWithDescriptor:))]
@@ -304,8 +301,7 @@ define_class!(
             &self,
             descriptor: &MTLCommandBufferDescriptor,
         ) -> Option<Retained<ProxyCommandBuffer>> {
-            let real = self.ivars().real.commandBufferWithDescriptor(descriptor)?;
-            Some(self.wrap(real))
+            self.ivars().real.commandBufferWithDescriptor(descriptor).map(|real| self.wrap(real))
         }
 
         #[unsafe(method_id(forwardingTargetForSelector:))]
@@ -317,21 +313,21 @@ define_class!(
         #[unsafe(method(respondsToSelector:))]
         fn responds_to_selector(&self, sel: Sel) -> bool {
             if sel == sel!(commandBufferWithDescriptor:) {
-                return self.ivars().real.respondsToSelector(sel);
+                self.ivars().real.respondsToSelector(sel)
+            } else {
+                // SAFETY: NSObject's respondsToSelector: takes a Sel and returns BOOL.
+                let super_responds: bool = unsafe { msg_send![super(self), respondsToSelector: sel] };
+                super_responds || self.ivars().real.respondsToSelector(sel)
             }
-            // SAFETY: NSObject's respondsToSelector: takes a Sel and returns BOOL.
-            let super_responds: bool = unsafe { msg_send![super(self), respondsToSelector: sel] };
-            super_responds || self.ivars().real.respondsToSelector(sel)
         }
 
         #[unsafe(method(conformsToProtocol:))]
         fn conforms_to_protocol(&self, protocol: Option<&AnyProtocol>) -> bool {
-            let Some(protocol) = protocol else {
-                return false;
-            };
-            // SAFETY: NSObject's conformsToProtocol: takes a Protocol* and returns BOOL.
-            let super_conforms: bool = unsafe { msg_send![super(self), conformsToProtocol: protocol] };
-            super_conforms || self.ivars().real.conformsToProtocol(protocol)
+            protocol.is_some_and(|protocol| {
+                // SAFETY: NSObject's conformsToProtocol: takes a Protocol* and returns BOOL.
+                let super_conforms: bool = unsafe { msg_send![super(self), conformsToProtocol: protocol] };
+                super_conforms || self.ivars().real.conformsToProtocol(protocol)
+            })
         }
     }
 );
