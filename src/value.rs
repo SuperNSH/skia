@@ -116,8 +116,9 @@ impl JsValue for Value {
                 if let Some(f) = floats(value)? {
                     return Ok(Value::Floats(f.into()));
                 }
-                let mut fields = Vec::new();
-                for key in value.keys()? {
+                let keys = value.keys()?;
+                let mut fields = Vec::with_capacity(keys.len());
+                for key in keys {
                     let field = Value::from_js(value.field(&key)?.get())?;
                     fields.push((key.into_boxed_str(), field));
                 }
@@ -175,8 +176,15 @@ fn same_color4f(a: Color4f, b: Color4f) -> bool {
         && a.a.to_bits() == b.a.to_bits()
 }
 
+const MAX_LENGTH: usize = 64;
+const MAX_DEPTH: u8 = 3;
+
 impl Value {
     pub(crate) fn same_scalar_or_bytes(&self, other: &Self) -> bool {
+        self.same_within(other, 0)
+    }
+
+    fn same_within(&self, other: &Self, depth: u8) -> bool {
         match (self, other) {
             (Value::Null, Value::Null) => true,
             (Value::Bool(a), Value::Bool(b)) => a == b,
@@ -196,6 +204,18 @@ impl Value {
                         .zip(b.iter())
                         .all(|(x, y)| x.x.to_bits() == y.x.to_bits() && x.y.to_bits() == y.y.to_bits())
             }
+            (Value::List(a), Value::List(b)) => {
+                depth < MAX_DEPTH
+                    && a.len() == b.len()
+                    && a.len() <= MAX_LENGTH
+                    && a.iter().zip(b.iter()).all(|(x, y)| x.same_within(y, depth + 1))
+            }
+            (Value::Fields(a), Value::Fields(b)) => {
+                depth < MAX_DEPTH
+                    && a.len() == b.len()
+                    && a.len() <= MAX_LENGTH
+                    && a.iter().zip(b.iter()).all(|((ka, va), (kb, vb))| ka == kb && va.same_within(vb, depth + 1))
+            }
             _ => false,
         }
     }
@@ -214,9 +234,10 @@ impl Value {
             (KnownKey::Path | KnownKey::Clip, Value::Text(text)) => {
                 Value::Svg(Box::new(skia_safe::utils::parse_path::from_svg(&text).ok_or_else(|| bad("an SVG path"))?))
             }
-            (KnownKey::Points | KnownKey::Vertices | KnownKey::Textures, v @ (Value::Floats(_) | Value::List(_))) => {
-                Value::Points(v.points().ok_or_else(|| bad("a list of points"))?.into_owned().into())
-            }
+            (
+                KnownKey::Points | KnownKey::Vertices | KnownKey::Textures | KnownKey::Texture,
+                v @ (Value::Floats(_) | Value::List(_)),
+            ) => Value::Points(v.points().ok_or_else(|| bad("a list of points"))?.into_owned().into()),
             (KnownKey::BlendMode | KnownKey::ColorBlendMode, Value::Text(text)) => {
                 match crate::scene::blend_named(&text) {
                     Some(mode) => Value::Blend(mode),
@@ -344,8 +365,72 @@ impl Value {
 mod tests {
     use super::*;
 
+    fn field(key: &str, value: Value) -> (Box<str>, Value) {
+        (key.into(), value)
+    }
+
+    fn nested_list(depth: u8, leaf: Value) -> Value {
+        (0..depth).fold(leaf, |acc, _| Value::List(vec![acc].into()))
+    }
+
+    fn nested_fields(depth: u8, leaf: Value) -> Value {
+        (0..depth).fold(leaf, |acc, _| Value::Fields(vec![field("k", acc)].into()))
+    }
+
     #[test]
     fn a_value_fits_in_three_words() {
         assert!(size_of::<Value>() <= 24, "a Value is {} bytes", size_of::<Value>());
+    }
+
+    #[test]
+    fn same_scalar_or_bytes_compares_bounded_lists_and_fields() {
+        let a = Value::List(vec![Value::Number(1.0), Value::Text("x".into())].into());
+        let b = Value::List(vec![Value::Number(1.0), Value::Text("x".into())].into());
+        let c = Value::List(vec![Value::Number(1.0), Value::Text("y".into())].into());
+        assert!(a.same_scalar_or_bytes(&b));
+        assert!(!a.same_scalar_or_bytes(&c));
+
+        let f1 = Value::Fields(vec![field("x", Value::Number(1.0)), field("y", Value::Number(2.0))].into());
+        let f2 = Value::Fields(vec![field("x", Value::Number(1.0)), field("y", Value::Number(2.0))].into());
+        let swapped = Value::Fields(vec![field("y", Value::Number(2.0)), field("x", Value::Number(1.0))].into());
+        let renamed = Value::Fields(vec![field("x", Value::Number(1.0)), field("z", Value::Number(2.0))].into());
+        assert!(f1.same_scalar_or_bytes(&f2));
+        assert!(!f1.same_scalar_or_bytes(&swapped));
+        assert!(!f1.same_scalar_or_bytes(&renamed));
+
+        let list_of = |n: usize| Value::List((0..n).map(|i| Value::Number(i as f64)).collect());
+        assert!(list_of(MAX_LENGTH).same_scalar_or_bytes(&list_of(MAX_LENGTH)));
+        assert!(!list_of(MAX_LENGTH + 1).same_scalar_or_bytes(&list_of(MAX_LENGTH + 1)));
+
+        let fields_of =
+            |n: usize| Value::Fields((0..n).map(|i| field(&format!("k{i}"), Value::Number(i as f64))).collect());
+        assert!(fields_of(MAX_LENGTH).same_scalar_or_bytes(&fields_of(MAX_LENGTH)));
+        assert!(!fields_of(MAX_LENGTH + 1).same_scalar_or_bytes(&fields_of(MAX_LENGTH + 1)));
+
+        let list_ok = nested_list(MAX_DEPTH, Value::Number(1.0));
+        let list_too_deep = nested_list(MAX_DEPTH + 1, Value::Number(1.0));
+        let empty_too_deep = nested_list(MAX_DEPTH, Value::List(vec![].into()));
+        assert!(list_ok.same_scalar_or_bytes(&list_ok));
+        assert!(!list_too_deep.same_scalar_or_bytes(&list_too_deep));
+        assert!(!empty_too_deep.same_scalar_or_bytes(&empty_too_deep));
+
+        let fields_ok = nested_fields(MAX_DEPTH, Value::Number(1.0));
+        let fields_too_deep = nested_fields(MAX_DEPTH + 1, Value::Number(1.0));
+        assert!(fields_ok.same_scalar_or_bytes(&fields_ok));
+        assert!(!fields_too_deep.same_scalar_or_bytes(&fields_too_deep));
+    }
+
+    #[test]
+    fn prepared_texture_converts_floats_and_point_lists_to_points() {
+        let expected = [Point::new(1.0, 2.0), Point::new(3.0, 4.0)];
+        let from_floats = Value::Floats(vec![1.0, 2.0, 3.0, 4.0].into()).prepared(KnownKey::Texture).unwrap();
+        let Value::Points(points) = from_floats else { panic!("expected Value::Points") };
+        assert_eq!(&*points, expected.as_slice());
+
+        let point =
+            |x: f64, y: f64| Value::Fields(vec![field("x", Value::Number(x)), field("y", Value::Number(y))].into());
+        let from_list = Value::List(vec![point(1.0, 2.0), point(3.0, 4.0)].into()).prepared(KnownKey::Texture).unwrap();
+        let Value::Points(points) = from_list else { panic!("expected Value::Points") };
+        assert_eq!(&*points, expected.as_slice());
     }
 }

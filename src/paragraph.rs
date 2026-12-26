@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use nsh_core::{
     element::{Class, ClassDef, JsHost, JsOwned, PropError, Ret, TsTypes},
@@ -240,20 +240,36 @@ impl SkTypefaceFontProvider {
     }
 }
 
+fn default_font_collection() -> FontCollection {
+    thread_local! {
+        static FONTS: FontCollection = {
+            let mut fonts = FontCollection::new();
+            fonts.set_default_font_manager(font_mgr(), None);
+            fonts
+        };
+    }
+    FONTS.with(Clone::clone)
+}
+
 #[class]
 pub struct SkParagraphBuilder {
     builder: ParagraphBuilder,
+    reads_target: bool,
 }
 
 #[class]
 impl SkParagraphBuilder {
     pub fn new(style: Value, provider: Option<Instance<SkTypefaceFontProvider>>) -> Self {
-        let mut fonts = FontCollection::new();
-        fonts.set_default_font_manager(font_mgr(), None);
-        if let Some(p) = provider {
-            fonts.set_asset_font_manager(p.with(SkTypefaceFontProvider::fonts));
-        }
-        Self { builder: ParagraphBuilder::new(&paragraph_style(&style), fonts) }
+        let fonts = match provider {
+            Some(p) => {
+                let mut fonts = FontCollection::new();
+                fonts.set_default_font_manager(font_mgr(), None);
+                fonts.set_asset_font_manager(p.with(SkTypefaceFontProvider::fonts));
+                fonts
+            }
+            None => default_font_collection(),
+        };
+        Self { builder: ParagraphBuilder::new(&paragraph_style(&style), fonts), reads_target: false }
     }
     pub fn add_text(this: Instance<Self>, text: String) -> Instance<Self> {
         this.with_mut(|b| done(b.builder.add_text(text)));
@@ -268,10 +284,16 @@ impl SkParagraphBuilder {
         this.with_mut(|b| {
             let mut s = text_style(b.builder.peek_style(), &style);
             if let Some(p) = foreground {
-                p.with(|p| done(s.set_foreground_paint(&p.0)));
+                p.with(|p| {
+                    b.reads_target |= crate::scene::reads_target(&p.0);
+                    done(s.set_foreground_paint(&p.0));
+                });
             }
             if let Some(p) = background {
-                p.with(|p| done(s.set_background_paint(&p.0)));
+                p.with(|p| {
+                    b.reads_target |= crate::scene::reads_target(&p.0);
+                    done(s.set_background_paint(&p.0));
+                });
             }
             b.builder.push_style(&s);
         });
@@ -308,15 +330,31 @@ impl SkParagraphBuilder {
         this
     }
     pub fn build(&mut self) -> SkParagraph {
-        SkParagraph(RefCell::new(self.builder.build()))
+        let paragraph = RefCell::new(self.builder.build());
+        SkParagraph { paragraph, last_layout_width: Cell::new(None), reads_target: self.reads_target }
     }
     pub fn reset(&mut self) {
         self.builder.reset();
+        self.reads_target = false;
     }
 }
 
 #[class]
-pub struct SkParagraph(pub(crate) RefCell<Paragraph>);
+pub struct SkParagraph {
+    paragraph: RefCell<Paragraph>,
+    last_layout_width: Cell<Option<u32>>,
+    reads_target: bool,
+}
+
+impl SkParagraph {
+    pub(crate) fn reads_target(&self) -> bool {
+        self.reads_target
+    }
+    pub(crate) fn layout_and_paint(&self, width: f32, canvas: &skia_safe::Canvas, at: (f32, f32)) {
+        self.layout(width);
+        self.paragraph.borrow().paint(canvas, at);
+    }
+}
 
 impl std::fmt::Debug for SkParagraph {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -335,7 +373,6 @@ struct GlyphRun {
     flags: u32,
 }
 
-/// What `extendedVisit` calls its visitor with: a run of glyphs, or `null` after a line's last.
 pub struct Visit(Option<GlyphRun>);
 
 #[derive(Debug, Clone, PartialEq, JsObject)]
@@ -402,44 +439,48 @@ pub struct RectWithDirection {
 #[class]
 impl SkParagraph {
     pub fn layout(&self, width: f32) {
-        self.0.borrow_mut().layout(width);
+        if !width.is_nan() && self.last_layout_width.get() == Some(width.to_bits()) {
+            return;
+        }
+        self.paragraph.borrow_mut().layout(width);
+        self.last_layout_width.set((!width.is_nan()).then_some(width.to_bits()));
     }
     pub fn paint(&self, canvas: Instance<SkCanvas>, x: f32, y: f32) -> Result<(), String> {
-        canvas.with(|c| c.draw(|c| self.0.borrow().paint(c, (x, y))))
+        canvas.with(|c| c.draw(|c| self.paragraph.borrow().paint(c, (x, y))))
     }
     pub fn get_height(&self) -> f32 {
-        self.0.borrow().height()
+        self.paragraph.borrow().height()
     }
     pub fn get_max_width(&self) -> f32 {
-        self.0.borrow().max_width()
+        self.paragraph.borrow().max_width()
     }
     pub fn get_min_intrinsic_width(&self) -> f32 {
-        self.0.borrow().min_intrinsic_width()
+        self.paragraph.borrow().min_intrinsic_width()
     }
     pub fn get_max_intrinsic_width(&self) -> f32 {
-        self.0.borrow().max_intrinsic_width()
+        self.paragraph.borrow().max_intrinsic_width()
     }
     pub fn get_longest_line(&self) -> f32 {
-        self.0.borrow().longest_line()
+        self.paragraph.borrow().longest_line()
     }
     pub fn get_glyph_position_at_coordinate(&self, x: f32, y: f32) -> i32 {
-        self.0.borrow().get_glyph_position_at_coordinate((x, y)).position
+        self.paragraph.borrow().get_glyph_position_at_coordinate((x, y)).position
     }
     pub fn get_rects_for_range(&self, start: usize, end: usize) -> Vec<RectOut> {
-        let p = self.0.borrow();
+        let p = self.paragraph.borrow();
         let boxes = p.get_rects_for_range(start..end, RectHeightStyle::Tight, RectWidthStyle::Tight);
         boxes.iter().map(|b| b.rect.into()).collect()
     }
     pub fn get_rects_for_placeholders(&self) -> Vec<RectWithDirection> {
-        let p = self.0.borrow();
+        let p = self.paragraph.borrow();
         let boxes = p.get_rects_for_placeholders();
         boxes.iter().map(|b| RectWithDirection { rect: b.rect.into(), direction: b.direct as i32 }).collect()
     }
     pub fn get_path(&self, line_number: i32) -> Option<Instance<SkPath>> {
-        let mut paragraph = self.0.borrow_mut();
+        let mut paragraph = self.paragraph.borrow_mut();
         let line = usize::try_from(line_number).ok().filter(|l| *l < paragraph.line_number())?;
         let mut out = PathBuilder::new();
-        // skparagraph's own path has a line's last run only.
+        // why: skparagraph's own get_path returns only a line's last run.
         paragraph.extended_visit(|at, run| {
             let Some(run) = run.filter(|_| at == line) else { return };
             for (glyph, position) in run.glyphs().iter().zip(run.positions()) {
@@ -453,7 +494,7 @@ impl SkParagraph {
     pub fn extended_visit(this: Instance<Self>, visitor: Callback<(u32, Visit)>) -> Result<(), String> {
         let mut visits = Vec::new();
         this.with(|p| {
-            p.0.borrow_mut().extended_visit(|line, run| {
+            p.paragraph.borrow_mut().extended_visit(|line, run| {
                 let run = run.map(|r| GlyphRun {
                     font: r.font().clone(),
                     origin: r.origin(),
@@ -470,7 +511,7 @@ impl SkParagraph {
         visits.into_iter().try_for_each(|visit| visitor.call(visit))
     }
     pub fn get_line_metrics(&self) -> Vec<LineMetricsOut> {
-        let p = self.0.borrow();
+        let p = self.paragraph.borrow();
         p.get_line_metrics()
             .iter()
             .map(|m| LineMetricsOut {
@@ -488,5 +529,69 @@ impl SkParagraph {
                 line_number: m.line_number as u32,
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use skia_safe::BlendMode;
+
+    fn paint_with_blend(mode: BlendMode) -> Instance<SkPaint> {
+        let mut paint = crate::paint::new_paint();
+        paint.set_blend_mode(mode);
+        Instance::new(SkPaint(paint))
+    }
+
+    #[test]
+    fn reads_target_tracks_foreground_and_background_and_clears_on_reset() {
+        let builder = Instance::new(SkParagraphBuilder::new(Value::Null, None));
+        assert!(!builder.with_mut(SkParagraphBuilder::build).reads_target());
+
+        let builder = SkParagraphBuilder::push_style(
+            builder,
+            Value::Null,
+            Some(paint_with_blend(BlendMode::SrcOver)),
+            Some(paint_with_blend(BlendMode::SrcOver)),
+        );
+        assert!(!builder.with_mut(SkParagraphBuilder::build).reads_target());
+
+        let builder =
+            SkParagraphBuilder::push_style(builder, Value::Null, Some(paint_with_blend(BlendMode::Multiply)), None);
+        assert!(builder.with_mut(SkParagraphBuilder::build).reads_target());
+
+        builder.with_mut(SkParagraphBuilder::reset);
+        assert!(!builder.with_mut(SkParagraphBuilder::build).reads_target());
+
+        let builder =
+            SkParagraphBuilder::push_style(builder, Value::Null, None, Some(paint_with_blend(BlendMode::Multiply)));
+        assert!(builder.with_mut(SkParagraphBuilder::build).reads_target());
+
+        builder.with_mut(SkParagraphBuilder::reset);
+        assert!(!builder.with_mut(SkParagraphBuilder::build).reads_target());
+    }
+
+    #[test]
+    fn layout_caches_last_width_and_skips_redundant_borrow_mut() {
+        let builder = Instance::new(SkParagraphBuilder::new(Value::Null, None));
+        let builder = SkParagraphBuilder::add_text(builder, "hello world".into());
+        let paragraph = builder.with_mut(SkParagraphBuilder::build);
+        assert_eq!(paragraph.last_layout_width.get(), None);
+
+        paragraph.layout(120.0);
+        assert_eq!(paragraph.last_layout_width.get(), Some(120.0f32.to_bits()));
+        assert_eq!(paragraph.get_max_width(), 120.0);
+
+        let held = paragraph.paragraph.borrow();
+        paragraph.layout(120.0);
+        drop(held);
+        assert_eq!(paragraph.last_layout_width.get(), Some(120.0f32.to_bits()));
+
+        paragraph.layout(240.0);
+        assert_eq!(paragraph.last_layout_width.get(), Some(240.0f32.to_bits()));
+        assert_eq!(paragraph.get_max_width(), 240.0);
+
+        paragraph.layout(f32::NAN);
+        assert_eq!(paragraph.last_layout_width.get(), None);
     }
 }
