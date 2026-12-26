@@ -1,6 +1,6 @@
 use std::{
     ffi::CStr,
-    sync::{Mutex, atomic::Ordering},
+    sync::{Arc, Mutex, atomic::Ordering},
 };
 
 use ash::{
@@ -11,12 +11,18 @@ use ash::{
 use rustc_hash::FxHashMap;
 use skia_safe::{
     Color4f, ColorType, Surface,
-    gpu::{self, DirectContext, FlushInfo, SurfaceOrigin, SyncCpu, backend_render_targets, vk as sk},
+    gpu::{
+        self, DirectContext, FlushInfo, SurfaceOrigin, SyncCpu, backend_render_targets,
+        ganesh::context_options::PersistentCacheHandle, vk as sk,
+    },
     surfaces,
 };
 
 use super::queue::Queue;
-use crate::vulkan::Vk;
+use crate::{
+    interop::{BorrowedCache, SourceImageGuard},
+    vulkan::Vk,
+};
 
 pub(crate) trait Window: Clone + PartialEq + Send + 'static {
     const EXTENSION: &'static CStr;
@@ -52,6 +58,7 @@ struct Chain<W> {
     images: Vec<vk::Image>,
     image_available: [vk::Semaphore; 2],
     in_flight: [vk::Fence; 2],
+    held_guards: [Vec<Arc<SourceImageGuard>>; 2],
     slot: usize,
     render_finished: Vec<vk::Semaphore>,
     canvases: Vec<Option<Surface>>,
@@ -65,7 +72,9 @@ struct Chain<W> {
 }
 
 struct State {
+    borrowed: BorrowedCache,
     context: DirectContext,
+    _persistent_cache: Option<PersistentCacheHandle>,
     surfaces: khr::surface::Instance,
     swapchains: khr::swapchain::Device,
     vk: Vk,
@@ -91,14 +100,26 @@ const ALPHAS: [vk::CompositeAlphaFlagsKHR; 4] = [
 impl<W: Window> Gpu<W> {
     fn new() -> Option<Self> {
         let vk = PROBED.lock().unwrap_or_else(|e| e.into_inner()).take().or_else(vk::<W>)?;
-        let context = vk.context()?;
+        crate::vulkan::register_shared(&vk);
+        let (context, persistent_cache) = vk.context_cached()?;
         let surfaces = khr::surface::Instance::new(&vk.entry, &vk.instance);
         let swapchains = khr::swapchain::Device::new(&vk.instance, &vk.device);
-        Some(Self { state: State { context, surfaces, swapchains, vk }, chains: FxHashMap::default() })
+        Some(Self {
+            state: State {
+                borrowed: BorrowedCache::default(),
+                context,
+                _persistent_cache: persistent_cache,
+                surfaces,
+                swapchains,
+                vk,
+            },
+            chains: FxHashMap::default(),
+        })
     }
 
     fn drop_chain(&mut self, id: u32) {
         let Some(chain) = self.chains.remove(&id) else { return };
+        let _queue_lock = self.state.vk.lock_queue();
         // SAFETY: the device is idle, so nothing uses the chain.
         unsafe {
             let _ = self.state.vk.device.device_wait_idle();
@@ -139,6 +160,7 @@ impl State {
             images: Vec::new(),
             image_available: [vk::Semaphore::null(); 2],
             in_flight: [vk::Fence::null(); 2],
+            held_guards: [Vec::new(), Vec::new()],
             slot: 0,
             render_finished: Vec::new(),
             canvases: Vec::new(),
@@ -234,6 +256,7 @@ impl State {
         // why: fences cover queue submits, not presents, and a present still waiting on a semaphore needs it alive.
         // SAFETY: the device is idle, so nothing uses the old swapchain, its semaphores or Skia's surfaces of it.
         unsafe {
+            let _queue_lock = self.vk.lock_queue();
             let _ = self.vk.device.device_wait_idle();
             chain.canvases.clear();
             if chain.swapchain != vk::SwapchainKHR::null() {
@@ -280,6 +303,7 @@ impl State {
         let in_flight = chain.in_flight[chain.slot];
         // SAFETY: a fence of the chain, signaled when the slot's last frame finished.
         unsafe { self.vk.device.wait_for_fences(&[in_flight], true, u64::MAX)? };
+        chain.held_guards[chain.slot].clear();
         let (index, acquire_suboptimal) = match self.acquire(chain) {
             Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
                 self.resize(chain)?;
@@ -305,33 +329,50 @@ impl State {
         if !surface.wait(&[wait], false) {
             return Err(vk::Result::ERROR_INITIALIZATION_FAILED);
         }
+        let frame_guards = frame.as_ref().and_then(|f| f.gpu.as_ref()).map(|g| g.guards()).unwrap_or_default();
         let canvas = surface.canvas();
         canvas.clear(Color4f::new(0.0, 0.0, 0.0, 0.0));
         if let Some(frame) = frame {
             canvas.save();
             canvas.scale((target.scale, target.scale));
-            canvas.draw_picture(&frame.picture, None, None);
+            if let Some(gpu_frame) = &frame.gpu {
+                super::replay_gpu_frame(&mut self.context, &mut self.borrowed, canvas, gpu_frame);
+            } else {
+                self.borrowed.clear();
+                canvas.draw_picture(&frame.picture, None, None);
+            }
             canvas.restore();
+        } else {
+            self.borrowed.clear();
         }
+        chain.held_guards[chain.slot] = frame_guards;
         let mut flush = FlushInfo::default();
         // SAFETY: `signal` outlives the flush.
         unsafe { flush.set_signal_semaphores(&mut signal) };
-        let flushed = self.context.flush_surface_with_access(surface, surfaces::BackendSurfaceAccess::Present, &flush);
-        if flushed.is_err() || !self.context.submit(SyncCpu::No) {
-            return Err(vk::Result::ERROR_DEVICE_LOST);
-        }
-        let device = &self.vk.device;
-        // SAFETY: the fence was waited on above; an empty batch signals it once the queue's earlier work is done.
-        unsafe {
-            device.reset_fences(&[in_flight])?;
-            device.queue_submit(self.vk.queue, &[vk::SubmitInfo::default()], in_flight)?;
-        }
-        chain.slot = (chain.slot + 1) % 2;
-        let (swapchains, indices, waits) = ([chain.swapchain], [index], [finished]);
-        let info =
-            vk::PresentInfoKHR::default().wait_semaphores(&waits).swapchains(&swapchains).image_indices(&indices);
-        // SAFETY: the image was acquired above; presenting waits for Skia's work through `finished`.
-        match unsafe { self.swapchains.queue_present(self.vk.queue, &info) } {
+        let present_result = {
+            let _queue_lock = self.vk.lock_queue();
+            let flushed =
+                self.context.flush_surface_with_access(surface, surfaces::BackendSurfaceAccess::Present, &flush);
+            if flushed.is_err() || !self.context.submit(SyncCpu::No) {
+                return Err(vk::Result::ERROR_DEVICE_LOST);
+            }
+            if self.context.has_new_vk_pipeline_cache_data() {
+                self.context.store_vk_pipeline_cache_data_with_max_size(crate::shader_cache::MAX_ENTRY_BYTES);
+            }
+            let device = &self.vk.device;
+            // SAFETY: the fence was waited on above; an empty batch signals it once the queue's earlier work is done.
+            unsafe {
+                device.reset_fences(&[in_flight])?;
+                device.queue_submit(self.vk.queue, &[vk::SubmitInfo::default()], in_flight)?;
+            }
+            chain.slot = (chain.slot + 1) % 2;
+            let (swapchains, indices, waits) = ([chain.swapchain], [index], [finished]);
+            let info =
+                vk::PresentInfoKHR::default().wait_semaphores(&waits).swapchains(&swapchains).image_indices(&indices);
+            // SAFETY: the image was acquired above; presenting waits for Skia's work through `finished`.
+            unsafe { self.swapchains.queue_present(self.vk.queue, &info) }
+        };
+        match present_result {
             Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
                 self.resize(chain)?;
                 Err(vk::Result::NOT_READY)
@@ -385,6 +426,9 @@ impl State {
 
     unsafe fn destroy<W>(&self, mut chain: Chain<W>) {
         chain.canvases.clear();
+        for guards in &mut chain.held_guards {
+            guards.clear();
+        }
         let device = &self.vk.device;
         // SAFETY: the caller's.
         unsafe {
@@ -398,12 +442,19 @@ impl State {
 
 impl<W> Drop for Gpu<W> {
     fn drop(&mut self) {
-        // SAFETY: the device is idle, so nothing uses what is destroyed here.
-        unsafe {
-            let _ = self.state.vk.device.device_wait_idle();
-            for (_, chain) in std::mem::take(&mut self.chains) {
-                self.state.destroy(chain);
+        {
+            let _queue_lock = self.state.vk.lock_queue();
+            // SAFETY: the device is idle, so nothing uses what is destroyed here.
+            unsafe {
+                let _ = self.state.vk.device.device_wait_idle();
+                for (_, chain) in std::mem::take(&mut self.chains) {
+                    self.state.destroy(chain);
+                }
             }
+        }
+        self.state.borrowed.clear();
+        if self.state.context.has_new_vk_pipeline_cache_data() {
+            self.state.context.store_vk_pipeline_cache_data_with_max_size(crate::shader_cache::MAX_ENTRY_BYTES);
         }
     }
 }
@@ -411,6 +462,9 @@ impl<W> Drop for Gpu<W> {
 pub(crate) fn works<W: Window>() -> bool {
     let vk = vk::<W>();
     let ok = vk.is_some();
+    if let Some(vk) = &vk {
+        crate::vulkan::register_shared(vk);
+    }
     *PROBED.lock().unwrap_or_else(|e| e.into_inner()) = vk;
     ok
 }
