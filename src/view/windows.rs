@@ -1,4 +1,5 @@
 use std::{
+    cell::RefCell,
     rc::Rc,
     sync::{Once, OnceLock},
 };
@@ -10,21 +11,25 @@ use nsh_platform_windows::{
     windows::{
         Win32::{
             Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM},
-            System::LibraryLoader::GetModuleHandleW,
+            System::{
+                LibraryLoader::GetModuleHandleW,
+                Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL},
+            },
             UI::{
                 HiDpi::GetDpiForWindow,
                 WindowsAndMessaging::{
-                    CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DestroyWindow, GA_ROOT, GWLP_USERDATA,
-                    GetAncestor, GetClientRect, GetWindowLongPtrW, HTTRANSPARENT, IDC_ARROW, IsIconic, IsWindowVisible,
-                    LoadCursorW, RegisterClassW, SetWindowLongPtrW, WM_ERASEBKGND, WM_NCHITTEST, WM_SHOWWINDOW,
-                    WM_SIZE, WM_WINDOWPOSCHANGED, WNDCLASSW, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_NOPARENTNOTIFY,
-                    WS_POPUP,
+                    CreateWindowExW, DefWindowProcW, DestroyWindow, GA_ROOT, GWLP_USERDATA, GetAncestor, GetClientRect,
+                    GetWindowLongPtrW, HTTRANSPARENT, IDC_ARROW, IsIconic, IsWindowVisible, LoadCursorW,
+                    RegisterClassW, SET_WINDOW_POS_FLAGS, SWP_FRAMECHANGED, SWP_HIDEWINDOW, SWP_NOSIZE, SWP_SHOWWINDOW,
+                    SetWindowLongPtrW, WINDOWPOS, WM_ERASEBKGND, WM_NCHITTEST, WM_SHOWWINDOW, WM_SIZE,
+                    WM_WINDOWPOSCHANGED, WNDCLASSW, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_NOPARENTNOTIFY, WS_POPUP,
                 },
             },
         },
         core::w,
     },
 };
+use rustc_hash::FxHashMap;
 
 use super::{
     queue::Queue,
@@ -43,12 +48,64 @@ impl Window for Hwnd {
         // SAFETY: a window of ours, which lives until its component drops and forgets it.
         unsafe { khr::win32_surface::Instance::new(entry, instance).create_win32_surface(&info, None) }
     }
+    fn can_present(entry: &ash::Entry, instance: &ash::Instance, physical: vk::PhysicalDevice, family: u32) -> bool {
+        // SAFETY: a physical device and queue family of this instance.
+        unsafe {
+            khr::win32_surface::Instance::new(entry, instance)
+                .get_physical_device_win32_presentation_support(physical, family)
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ShownState {
+    id: u32,
+    size: (u32, u32),
+    scale_bits: u32,
+    visible: bool,
+}
+
+impl ShownState {
+    fn hidden(id: u32) -> Self {
+        Self { id, size: (0, 0), scale_bits: 0, visible: false }
+    }
+    fn visible(id: u32, size: (u32, u32), scale: f32) -> Self {
+        Self { id, size, scale_bits: scale.to_bits(), visible: true }
+    }
+}
+
+thread_local! {
+    static SHOWN: RefCell<FxHashMap<isize, ShownState>> = RefCell::default();
+}
+
+fn record_shown(map: &mut FxHashMap<isize, ShownState>, hwnd: isize, next: ShownState) -> bool {
+    if map.get(&hwnd) == Some(&next) {
+        return false;
+    }
+    map.insert(hwnd, next);
+    true
+}
+
+fn should_update_on_pos_changed(flags: SET_WINDOW_POS_FLAGS) -> bool {
+    !flags.contains(SWP_NOSIZE)
+        || flags.contains(SWP_SHOWWINDOW)
+        || flags.contains(SWP_HIDEWINDOW)
+        || flags.contains(SWP_FRAMECHANGED)
 }
 
 fn work() -> &'static Queue<Target<Hwnd>> {
     static WORK: OnceLock<Queue<Target<Hwnd>>> = OnceLock::new();
     WORK.get_or_init(|| {
-        std::thread::Builder::new().name("nsh-skia".into()).spawn(|| vulkan::render_loop(work())).expect("a thread");
+        std::thread::Builder::new()
+            .name("nsh-skia".into())
+            .spawn(|| {
+                // SAFETY: adjusts the calling render thread's own scheduling priority.
+                unsafe {
+                    let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+                }
+                vulkan::render_loop(work());
+            })
+            .expect("a thread");
         Queue::default()
     })
 }
@@ -62,6 +119,15 @@ pub(crate) fn works() -> bool {
     *WORKS.get_or_init(vulkan::works::<Hwnd>)
 }
 
+fn hide(hwnd: HWND, id: u32) {
+    if id == 0 {
+        return;
+    }
+    if SHOWN.with_borrow_mut(|shown| record_shown(shown, hwnd.0 as isize, ShownState::hidden(id))) {
+        work().forget(id);
+    }
+}
+
 fn show(hwnd: HWND, id: u32) {
     if id == 0 {
         return;
@@ -70,18 +136,23 @@ fn show(hwnd: HWND, id: u32) {
     // SAFETY: plain calls on a live window of ours and its top-level window.
     let (iconic, visible, dpi) = unsafe {
         let _ = GetClientRect(hwnd, &mut rect);
-        // A child is never iconic itself: minimizing sets WS_MINIMIZE on the top-level window.
+        // why: Win32 marks the top-level window iconic on minimize, never its child.
         let root = GetAncestor(hwnd, GA_ROOT);
         let root = if root.is_invalid() { hwnd } else { root };
         (IsIconic(root).as_bool(), IsWindowVisible(hwnd).as_bool(), GetDpiForWindow(hwnd))
     };
+    let key = hwnd.0 as isize;
     if iconic || !visible || rect.right <= rect.left || rect.bottom <= rect.top {
-        work().forget(id);
+        if SHOWN.with_borrow_mut(|shown| record_shown(shown, key, ShownState::hidden(id))) {
+            work().forget(id);
+        }
         return;
     }
     let scale = if dpi == 0 { 1.0 } else { dpi as f32 / 96.0 };
     let size = ((rect.right - rect.left) as u32, (rect.bottom - rect.top) as u32);
-    work().show(id, Target { window: Hwnd(hwnd.0 as isize), size, scale });
+    if SHOWN.with_borrow_mut(|shown| record_shown(shown, key, ShownState::visible(id, size, scale))) {
+        work().show(id, Target { window: Hwnd(key), size, scale });
+    }
 }
 
 unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -93,17 +164,23 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpar
             LRESULT(0)
         }
         WM_SHOWWINDOW => {
+            let id = id();
             if wparam.0 == 0 {
-                work().forget(id());
+                hide(hwnd, id);
             } else {
-                show(hwnd, id());
+                show(hwnd, id);
             }
             LRESULT(0)
         }
         WM_WINDOWPOSCHANGED => {
             // SAFETY: the default procedure, with what this one was given.
             let result = unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) };
-            show(hwnd, id());
+            let pos = lparam.0 as *const WINDOWPOS;
+            // SAFETY: Win32 passes a live WINDOWPOS pointer (or null) for WM_WINDOWPOSCHANGED.
+            let flags = (!pos.is_null()).then(|| unsafe { (*pos).flags });
+            if flags.is_some_and(should_update_on_pos_changed) {
+                show(hwnd, id());
+            }
             result
         }
         WM_NCHITTEST => LRESULT(HTTRANSPARENT as isize),
@@ -120,7 +197,7 @@ fn make_window() -> Option<HWND> {
     let instance: HINSTANCE = unsafe { GetModuleHandleW(None) }.ok()?.into();
     REGISTER.call_once(|| {
         let wc = WNDCLASSW {
-            style: CS_HREDRAW | CS_VREDRAW,
+            style: Default::default(),
             lpfnWndProc: Some(window_proc),
             hInstance: instance,
             // SAFETY: a system cursor.
@@ -173,6 +250,9 @@ impl NativeComponent for CanvasComponent {
         }
         work().forget(old);
         if let Some(hwnd) = self.hwnd {
+            SHOWN.with_borrow_mut(|shown| {
+                shown.remove(&(hwnd.0 as isize));
+            });
             // SAFETY: a plain call on our live window.
             unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, id as isize) };
             show(hwnd, id);
@@ -184,6 +264,9 @@ impl Drop for CanvasComponent {
     fn drop(&mut self) {
         work().forget(self.id);
         if let Some(hwnd) = self.hwnd.take() {
+            SHOWN.with_borrow_mut(|shown| {
+                shown.remove(&(hwnd.0 as isize));
+            });
             // SAFETY: our window, on the UI thread that made it.
             unsafe {
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
@@ -205,4 +288,33 @@ fn components(components: &Components) {
             Box::new(CanvasComponent { hwnd, id: 0 })
         }),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shown_state_deduplicates_unchanged_updates_per_hwnd() {
+        let mut shown = FxHashMap::default();
+        let initial = ShownState::visible(1, (800, 600), 1.0);
+        assert!(record_shown(&mut shown, 10, initial));
+        assert!(!record_shown(&mut shown, 10, initial));
+        assert!(record_shown(&mut shown, 20, initial));
+        assert!(record_shown(&mut shown, 10, ShownState::visible(1, (801, 600), 1.0)));
+        assert!(record_shown(&mut shown, 10, ShownState::visible(1, (801, 600), 1.25)));
+        assert!(record_shown(&mut shown, 10, ShownState::visible(2, (801, 600), 1.25)));
+        assert!(record_shown(&mut shown, 10, ShownState::hidden(2)));
+        assert!(!record_shown(&mut shown, 10, ShownState::hidden(2)));
+        assert!(record_shown(&mut shown, 10, ShownState::visible(2, (801, 600), 1.25)));
+    }
+
+    #[test]
+    fn pos_changed_ignores_pure_move_and_handles_size_visibility_and_frame_changes() {
+        assert!(!should_update_on_pos_changed(SWP_NOSIZE));
+        assert!(should_update_on_pos_changed(SET_WINDOW_POS_FLAGS(0)));
+        assert!(should_update_on_pos_changed(SWP_NOSIZE | SWP_SHOWWINDOW));
+        assert!(should_update_on_pos_changed(SWP_NOSIZE | SWP_HIDEWINDOW));
+        assert!(should_update_on_pos_changed(SWP_NOSIZE | SWP_FRAMECHANGED));
+    }
 }

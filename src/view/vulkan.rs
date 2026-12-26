@@ -1,4 +1,7 @@
-use std::{ffi::CStr, sync::atomic::Ordering};
+use std::{
+    ffi::CStr,
+    sync::{Mutex, atomic::Ordering},
+};
 
 use ash::{
     khr,
@@ -18,6 +21,14 @@ use crate::vulkan::Vk;
 pub(crate) trait Window: Clone + PartialEq + Send + 'static {
     const EXTENSION: &'static CStr;
     fn surface(&self, entry: &ash::Entry, instance: &ash::Instance) -> VkResult<vk::SurfaceKHR>;
+    fn can_present(
+        _entry: &ash::Entry,
+        _instance: &ash::Instance,
+        _physical: vk::PhysicalDevice,
+        _family: u32,
+    ) -> bool {
+        true
+    }
     fn on_presented(&self) {}
 }
 
@@ -28,8 +39,10 @@ pub(crate) struct Target<W> {
     pub(crate) scale: f32,
 }
 
+static PROBED: Mutex<Option<Vk>> = Mutex::new(None);
+
 pub(crate) fn vk<W: Window>() -> Option<Vk> {
-    Vk::new(&[khr::surface::NAME, W::EXTENSION], &[khr::swapchain::NAME])
+    Vk::new_with(&[khr::surface::NAME, W::EXTENSION], &[khr::swapchain::NAME], W::can_present)
 }
 
 struct Chain<W> {
@@ -42,10 +55,12 @@ struct Chain<W> {
     slot: usize,
     render_finished: Vec<vk::Semaphore>,
     canvases: Vec<Option<Surface>>,
+    formats: Option<Vec<vk::SurfaceFormatKHR>>,
     format: (sk::Format, ColorType),
     usage: vk::ImageUsageFlags,
     extent: (u32, u32),
     wanted: (u32, u32),
+    matches_transform: bool,
     device_independent_fonts: bool,
 }
 
@@ -75,7 +90,7 @@ const ALPHAS: [vk::CompositeAlphaFlagsKHR; 4] = [
 
 impl<W: Window> Gpu<W> {
     fn new() -> Option<Self> {
-        let vk = vk::<W>()?;
+        let vk = PROBED.lock().unwrap_or_else(|e| e.into_inner()).take().or_else(vk::<W>)?;
         let context = vk.context()?;
         let surfaces = khr::surface::Instance::new(&vk.entry, &vk.instance);
         let swapchains = khr::swapchain::Device::new(&vk.instance, &vk.device);
@@ -127,10 +142,12 @@ impl State {
             slot: 0,
             render_finished: Vec::new(),
             canvases: Vec::new(),
+            formats: None,
             format: (sk::Format::UNDEFINED, ColorType::Unknown),
             usage: vk::ImageUsageFlags::empty(),
             extent: (0, 0),
             wanted,
+            matches_transform: true,
             device_independent_fonts: false,
         };
         // SAFETY: the surface was just made of this instance.
@@ -158,11 +175,14 @@ impl State {
     fn resize<W>(&self, chain: &mut Chain<W>) -> VkResult<()> {
         let (physical, surface) = (self.vk.physical, chain.surface);
         // SAFETY: plain queries of a live surface.
-        let (caps, offered) = unsafe {
-            (
-                self.surfaces.get_physical_device_surface_capabilities(physical, surface)?,
-                self.surfaces.get_physical_device_surface_formats(physical, surface)?,
-            )
+        let caps = unsafe { self.surfaces.get_physical_device_surface_capabilities(physical, surface)? };
+        let offered = match &chain.formats {
+            Some(offered) => offered,
+            None => {
+                // SAFETY: plain queries of a live surface.
+                let list = unsafe { self.surfaces.get_physical_device_surface_formats(physical, surface)? };
+                chain.formats.insert(list)
+            }
         };
         let (format, space) = FORMATS
             .iter()
@@ -232,14 +252,14 @@ impl State {
         chain.format = (format.1, format.2);
         chain.usage = usage | vk::ImageUsageFlags::COLOR_ATTACHMENT;
         chain.extent = (extent.width, extent.height);
+        chain.matches_transform = transform == caps.current_transform;
         Ok(())
     }
 
-    fn acquire<W>(&self, chain: &Chain<W>) -> VkResult<u32> {
+    fn acquire<W>(&self, chain: &Chain<W>) -> VkResult<(u32, bool)> {
         let available = chain.image_available[chain.slot];
         // SAFETY: the live swapchain; the slot's last submission is done (`in_flight`), so its semaphore is free.
         unsafe { self.swapchains.acquire_next_image(chain.swapchain, u64::MAX, available, vk::Fence::null()) }
-            .map(|(index, _)| index)
     }
 
     fn present<W>(&mut self, id: u32, chain: &mut Chain<W>, target: &Target<W>) -> VkResult<()> {
@@ -250,10 +270,8 @@ impl State {
             self.resize(chain)?;
             chain.device_independent_fonts = dif;
         } else if chain.device_independent_fonts != dif {
-            // SAFETY: the device is idle, so nothing uses the surfaces being dropped.
-            unsafe {
-                let _ = self.vk.device.device_wait_idle();
-            }
+            // SAFETY: both chain fences are signaled, so no GPU work still uses the surfaces being dropped.
+            unsafe { self.vk.device.wait_for_fences(&chain.in_flight, true, u64::MAX)? };
             for s in &mut chain.canvases {
                 *s = None;
             }
@@ -262,12 +280,13 @@ impl State {
         let in_flight = chain.in_flight[chain.slot];
         // SAFETY: a fence of the chain, signaled when the slot's last frame finished.
         unsafe { self.vk.device.wait_for_fences(&[in_flight], true, u64::MAX)? };
-        let index = match self.acquire(chain) {
+        let (index, acquire_suboptimal) = match self.acquire(chain) {
             Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
                 self.resize(chain)?;
-                self.acquire(chain)?
+                (self.acquire(chain)?.0, false)
             }
-            other => other?,
+            Ok((index, suboptimal)) => (index, suboptimal && chain.matches_transform),
+            Err(e) => return Err(e),
         };
         let image = *chain.images.get(index as usize).ok_or(vk::Result::ERROR_OUT_OF_DATE_KHR)?;
         let held = chain.canvases.get_mut(index as usize).ok_or(vk::Result::ERROR_OUT_OF_DATE_KHR)?;
@@ -312,7 +331,19 @@ impl State {
         let info =
             vk::PresentInfoKHR::default().wait_semaphores(&waits).swapchains(&swapchains).image_indices(&indices);
         // SAFETY: the image was acquired above; presenting waits for Skia's work through `finished`.
-        unsafe { self.swapchains.queue_present(self.vk.queue, &info) }.map(drop)
+        match unsafe { self.swapchains.queue_present(self.vk.queue, &info) } {
+            Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
+                self.resize(chain)?;
+                Err(vk::Result::NOT_READY)
+            }
+            Ok(present_suboptimal) => {
+                if acquire_suboptimal || (present_suboptimal && chain.matches_transform) {
+                    self.resize(chain)?;
+                }
+                Ok(())
+            }
+            Err(e) => Err(e),
+        }
     }
 
     fn wrap(
@@ -378,7 +409,10 @@ impl<W> Drop for Gpu<W> {
 }
 
 pub(crate) fn works<W: Window>() -> bool {
-    vk::<W>().is_some()
+    let vk = vk::<W>();
+    let ok = vk.is_some();
+    *PROBED.lock().unwrap_or_else(|e| e.into_inner()) = vk;
+    ok
 }
 
 pub(crate) fn render_loop<W: Window>(work: &'static Queue<Target<W>>) {
@@ -396,10 +430,10 @@ pub(crate) fn render_loop<W: Window>(work: &'static Queue<Target<W>>) {
             log::error!("nsh-skia: no Vulkan device: canvases draw nothing");
             return;
         };
-        if let Err(e) = gpu.draw(id, &target) {
-            if e != vk::Result::NOT_READY {
-                log::warn!("nsh-skia: canvas {id} not drawn: {e}");
-            }
+        if let Err(e) = gpu.draw(id, &target)
+            && e != vk::Result::NOT_READY
+        {
+            log::warn!("nsh-skia: canvas {id} not drawn: {e}");
             gpu.drop_chain(id);
         }
     }

@@ -18,25 +18,73 @@ fn names(list: &[&'static CStr]) -> Vec<*const c_char> {
     list.iter().map(|n| n.as_ptr()).collect()
 }
 
-fn pick(instance: &ash::Instance, device_extensions: &[&'static CStr]) -> Option<(vk::PhysicalDevice, u32)> {
+fn device_rank(kind: vk::PhysicalDeviceType) -> u8 {
+    match kind {
+        vk::PhysicalDeviceType::DISCRETE_GPU => 0,
+        vk::PhysicalDeviceType::INTEGRATED_GPU => 1,
+        vk::PhysicalDeviceType::OTHER => 2,
+        vk::PhysicalDeviceType::VIRTUAL_GPU => 3,
+        vk::PhysicalDeviceType::CPU => 4,
+        _ => 5,
+    }
+}
+
+fn pick_best<T: Copy>(
+    candidates: impl IntoIterator<Item = (vk::PhysicalDeviceType, T)>,
+    can_present: impl Fn(T) -> bool,
+) -> Option<T> {
+    candidates
+        .into_iter()
+        .filter(|(_, item)| can_present(*item))
+        .min_by_key(|(kind, _)| device_rank(*kind))
+        .map(|(_, item)| item)
+}
+
+fn pick(
+    entry: &ash::Entry,
+    instance: &ash::Instance,
+    device_extensions: &[&'static CStr],
+    can_present: impl Fn(&ash::Entry, &ash::Instance, vk::PhysicalDevice, u32) -> bool,
+) -> Option<(vk::PhysicalDevice, u32)> {
     // SAFETY: plain queries of a live instance.
     let devices = unsafe { instance.enumerate_physical_devices() }.ok()?;
-    devices.into_iter().find_map(|physical| {
+    let candidates = devices.into_iter().flat_map(|physical| {
         // SAFETY: a device of this instance.
-        let offered = unsafe { instance.enumerate_device_extension_properties(physical) }.ok()?;
+        let Ok(offered) = (unsafe { instance.enumerate_device_extension_properties(physical) }) else {
+            return Vec::new();
+        };
         let has = |name: &CStr| offered.iter().any(|e| e.extension_name_as_c_str() == Ok(name));
         if !device_extensions.iter().all(|n| has(n)) {
-            return None;
+            return Vec::new();
         }
         // SAFETY: a device of this instance.
         let families = unsafe { instance.get_physical_device_queue_family_properties(physical) };
-        let family = families.iter().position(|f| f.queue_flags.contains(vk::QueueFlags::GRAPHICS))?;
-        Some((physical, family as u32))
-    })
+        let graphics: Vec<u32> = families
+            .into_iter()
+            .enumerate()
+            .filter(|(_, f)| f.queue_flags.contains(vk::QueueFlags::GRAPHICS))
+            .map(|(i, _)| i as u32)
+            .collect();
+        if graphics.is_empty() {
+            return Vec::new();
+        }
+        // SAFETY: a device of this instance.
+        let kind = unsafe { instance.get_physical_device_properties(physical) }.device_type;
+        graphics.into_iter().map(|family| (kind, (physical, family))).collect()
+    });
+    pick_best(candidates, |(physical, family)| can_present(entry, instance, physical, family))
 }
 
 impl Vk {
     pub(crate) fn new(instance_extensions: &[&'static CStr], device_extensions: &[&'static CStr]) -> Option<Self> {
+        Self::new_with(instance_extensions, device_extensions, |_, _, _, _| true)
+    }
+
+    pub(crate) fn new_with(
+        instance_extensions: &[&'static CStr],
+        device_extensions: &[&'static CStr],
+        can_present: impl Fn(&ash::Entry, &ash::Instance, vk::PhysicalDevice, u32) -> bool,
+    ) -> Option<Self> {
         // SAFETY: loads the system's Vulkan loader, which stays loaded while `entry` lives.
         let entry = unsafe { ash::Entry::load() }.ok()?;
         let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_1);
@@ -44,7 +92,7 @@ impl Vk {
         let info = vk::InstanceCreateInfo::default().application_info(&app).enabled_extension_names(&wanted);
         // SAFETY: the info and the names it points to outlive the call.
         let instance = unsafe { entry.create_instance(&info, None) }.ok()?;
-        let made = pick(&instance, device_extensions).and_then(|(physical, family)| {
+        let made = pick(&entry, &instance, device_extensions, can_present).and_then(|(physical, family)| {
             let priorities = [1.0];
             let queues =
                 [vk::DeviceQueueCreateInfo::default().queue_family_index(family).queue_priorities(&priorities)];
@@ -135,5 +183,43 @@ impl Drop for Vk {
             self.device.destroy_device(None);
             self.instance.destroy_instance(None);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn device_rank_orders_discrete_before_integrated_other_virtual_and_cpu() {
+        let ordered = [
+            vk::PhysicalDeviceType::DISCRETE_GPU,
+            vk::PhysicalDeviceType::INTEGRATED_GPU,
+            vk::PhysicalDeviceType::OTHER,
+            vk::PhysicalDeviceType::VIRTUAL_GPU,
+            vk::PhysicalDeviceType::CPU,
+            vk::PhysicalDeviceType::from_raw(99),
+        ];
+        let ranks: Vec<u8> = ordered.into_iter().map(device_rank).collect();
+        assert_eq!(ranks, vec![0, 1, 2, 3, 4, 5]);
+    }
+
+    #[test]
+    fn pick_best_prefers_highest_rank_that_can_present_and_preserves_ties() {
+        let candidates = [
+            (vk::PhysicalDeviceType::CPU, "cpu"),
+            (vk::PhysicalDeviceType::VIRTUAL_GPU, "virtual"),
+            (vk::PhysicalDeviceType::OTHER, "other"),
+            (vk::PhysicalDeviceType::INTEGRATED_GPU, "igpu-1"),
+            (vk::PhysicalDeviceType::INTEGRATED_GPU, "igpu-2"),
+            (vk::PhysicalDeviceType::DISCRETE_GPU, "dgpu"),
+        ];
+        assert_eq!(pick_best(candidates, |_| true), Some("dgpu"));
+        assert_eq!(pick_best(candidates, |name| name != "dgpu"), Some("igpu-1"));
+        assert_eq!(pick_best(candidates, |name| !matches!(name, "dgpu" | "igpu-1" | "igpu-2")), Some("other"));
+        assert_eq!(pick_best(candidates, |name| matches!(name, "virtual" | "cpu")), Some("virtual"));
+        assert_eq!(pick_best(candidates, |name| name == "cpu"), Some("cpu"));
+        assert_eq!(pick_best(candidates, |_| false), None);
+        assert_eq!(pick_best::<&str>([], |_| true), None);
     }
 }
