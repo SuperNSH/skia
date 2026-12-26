@@ -225,8 +225,7 @@ pub struct GpuContext {
 }
 
 impl GpuContext {
-    /// On Vulkan, Skia submits to wgpu's `VkQueue` itself: keep wgpu's submits and presents off other threads while
-    /// this context flushes, since Vulkan requires the queue's use to be externally synchronized.
+    // why: on Vulkan Skia submits to wgpu's VkQueue; keep submits and presents off other threads while flushing.
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Option<Self> {
         let context = native::wgpu_context(device, queue)?;
         Some(Self { context, _queue: queue.clone(), _device: device.clone() })
@@ -277,6 +276,7 @@ pub fn export_image_to_wgpu_texture(
     });
     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    // why: wgpu-core's init_tracker clears uninitialized textures on copy/sample, which would wipe Skia's draw.
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
             view: &view,
@@ -303,7 +303,8 @@ pub fn export_image_to_wgpu_texture(
     let state = native::handed_back(Use::Draw);
     context.flush_surface_with_texture_state(&mut surface, &FlushInfo::default(), state.as_ref()).ok()?;
     drop(surface);
-    context.submit(SyncCpu::Yes).then_some(texture)
+    // why: Skia and wgpu share the same queue, so GPU execution order is preserved without stalling the CPU.
+    context.submit(SyncCpu::No).then_some(texture)
 }
 
 pub(crate) fn texture_image(image: &Image) -> Option<Image> {

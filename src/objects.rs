@@ -776,9 +776,7 @@ impl SkImage {
     }
     pub fn encode_to_base64(&self, format: Option<i32>, quality: Option<u32>) -> Later<String> {
         let image = self.readable();
-        Later::new(errors::off_thread(move || {
-            encoded(&image, format, quality, "encodeToBase64").map(|bytes| base64(&bytes))
-        }))
+        Later::new(errors::off_thread(move || encoded_base64(&image, format, quality)))
     }
     pub fn pixels(&self) -> Result<Vec<u8>, String> {
         read_pixels(&self.0)
@@ -822,14 +820,23 @@ pub struct ImageInfoOut {
     pub width: i32,
 }
 
-fn encoded(image: &Image, format: Option<i32>, quality: Option<u32>, method: &str) -> Result<Vec<u8>, JsError> {
+fn encoded_data(image: &Image, format: Option<i32>, quality: Option<u32>, method: &str) -> Result<Data, JsError> {
     let format = enums::format(format).ok_or_else(|| {
         errors::validation(format!(
             "{method}: the format must be ImageFormat.PNG, ImageFormat.JPEG or ImageFormat.WEBP"
         ))
     })?;
-    let data = image.encode(None::<&mut skia_safe::gpu::DirectContext>, format, quality.unwrap_or(100));
-    data.map(|d| d.as_bytes().to_vec()).ok_or_else(|| errors::internal(format!("{method}: encoding the image failed")))
+    image
+        .encode(None::<&mut skia_safe::gpu::DirectContext>, format, quality.unwrap_or(100))
+        .ok_or_else(|| errors::internal(format!("{method}: encoding the image failed")))
+}
+
+fn encoded(image: &Image, format: Option<i32>, quality: Option<u32>, method: &str) -> Result<Vec<u8>, JsError> {
+    encoded_data(image, format, quality, method).map(|d| d.as_bytes().to_vec())
+}
+
+fn encoded_base64(image: &Image, format: Option<i32>, quality: Option<u32>) -> Result<String, JsError> {
+    encoded_data(image, format, quality, "encodeToBase64").map(|data| base64(data.as_bytes()))
 }
 
 fn base64(bytes: &[u8]) -> String {
@@ -837,7 +844,7 @@ fn base64(bytes: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
-fn zeroed(len: usize) -> Option<Vec<u8>> {
+pub(crate) fn zeroed(len: usize) -> Option<Vec<u8>> {
     if len == 0 {
         return Some(Vec::new());
     }
@@ -1501,6 +1508,17 @@ mod tests {
         for (text, encoded) in cases {
             assert_eq!(base64(text.as_bytes()), encoded);
         }
+    }
+
+    #[test]
+    fn encode_to_base64_matches_base64_of_encoded_png() {
+        let mut surface = crate::canvas::raster(2, 2).unwrap();
+        surface.canvas().clear(skia_safe::Color::RED);
+        let image = SkImage(surface.image_snapshot());
+        let png = image.encode(Some(4), None).unwrap();
+        let b64 = encoded_base64(&image.readable(), Some(4), None).unwrap();
+        assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+        assert_eq!(b64, base64(&png));
     }
 
     #[test]

@@ -23,8 +23,7 @@ use crate::{
     args::{ColorArg, Colors, Floats, InfoArg, MatrixArg, Points, RRectArg, RectArg, Rects, Transforms, enums},
     errors,
     objects::{
-        SkFont, SkImage, SkImageFilter, SkMatrix, SkPicture, SkSvg, SkTextBlob, SkVertices, inner, pixels_later,
-        read_pixels,
+        SkFont, SkImage, SkImageFilter, SkMatrix, SkPicture, SkSvg, SkTextBlob, SkVertices, inner, pixels_later, zeroed,
     },
     paint::SkPaint,
     path::{SkPath, bad},
@@ -527,7 +526,10 @@ impl SkSurface {
         let Target::Surface { surface: s, .. } = &mut *self.target.borrow_mut() else {
             return Err("no surface".into());
         };
-        read_pixels(&s.image_snapshot())
+        let info = ImageInfo::new((self.width, self.height), ColorType::RGBA8888, AlphaType::Unpremul, None);
+        let row = info.min_row_bytes();
+        let mut out = zeroed(info.compute_byte_size(row)).ok_or_else(bad("pixels"))?;
+        s.read_pixels(&info, &mut out, row, (0, 0)).then_some(out).ok_or_else(bad("pixels"))
     }
     pub fn flush(&self) {
         if let Target::Surface { surface: s, .. } = &mut *self.target.borrow_mut() {
@@ -540,12 +542,14 @@ impl SkSurface {
             return Later::new(async { Ok::<_, JsError>(()) });
         };
         Later::new(async move {
+            let mut delay_ms = 1;
             while !done.load(Ordering::Acquire) {
                 crate::interop::check_async_work_completion();
                 if done.load(Ordering::Acquire) || !crate::interop::has_context() {
                     break;
                 }
-                timer(Duration::from_millis(1)).await;
+                timer(Duration::from_millis(delay_ms)).await;
+                delay_ms = next_poll_ms(delay_ms);
             }
             Ok::<_, JsError>(())
         })
@@ -556,6 +560,10 @@ impl SkSurface {
     pub fn height(&self) -> i32 {
         self.height
     }
+}
+
+fn next_poll_ms(ms: u64) -> u64 {
+    (ms * 2).min(4)
 }
 
 unsafe extern "C" fn on_finished(context: *mut c_void) {
@@ -594,15 +602,39 @@ impl SkPictureRecorder {
     }
 }
 
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(test)]
 mod tests {
-    use std::time::Instant;
-
     use super::*;
-    use crate::interop;
 
     #[test]
+    fn surface_pixels_reads_rgba_unpremul_bytes_from_a_raster_surface() {
+        let surface = SkSurface::make(2, 2).unwrap();
+        surface
+            .get_canvas()
+            .draw(|c| {
+                c.clear(skia_safe::Color::from_argb(128, 255, 0, 0));
+                let mut paint = Paint::default();
+                paint.set_color(skia_safe::Color::from_argb(255, 10, 20, 30));
+                c.draw_rect(Rect::from_xywh(1.0, 0.0, 1.0, 1.0), &paint);
+            })
+            .unwrap();
+        assert_eq!(surface.pixels().unwrap(), [255, 0, 0, 128, 10, 20, 30, 255, 255, 0, 0, 128, 255, 0, 0, 128]);
+    }
+
+    #[test]
+    fn next_poll_ms_doubles_and_caps_at_4() {
+        assert_eq!(next_poll_ms(1), 2);
+        assert_eq!(next_poll_ms(2), 4);
+        assert_eq!(next_poll_ms(4), 4);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
     fn flush_async_waits_for_the_finished_proc_on_the_gpu() {
+        use std::time::Instant;
+
+        use crate::interop;
+
         assert!(SkSurface::make(4, 4).unwrap().flush_gpu().is_none());
         interop::activate().unwrap();
         let surface = SkSurface::make_offscreen(4, 4).unwrap();
