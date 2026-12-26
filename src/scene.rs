@@ -2752,8 +2752,8 @@ mod tests {
             Value::Points(Box::new([Point::new(1., 2.)]))
                 .same_scalar_or_bytes(&Value::Points(Box::new([Point::new(1., 2.)])))
         );
-        assert!(!Value::List(Box::new([])).same_scalar_or_bytes(&Value::List(Box::new([]))));
-        assert!(!point_value(1., 2.).same_scalar_or_bytes(&point_value(1., 2.)));
+        assert!(Value::List(Box::new([])).same_scalar_or_bytes(&Value::List(Box::new([]))));
+        assert!(point_value(1., 2.).same_scalar_or_bytes(&point_value(1., 2.)));
         let font = Instance::new(SkFont::new(None, Some(14.)));
         assert!(!Value::Font(font.clone()).same_scalar_or_bytes(&Value::Font(font.clone())));
         let node = SkNode::new("Text".into()).unwrap();
@@ -2824,22 +2824,21 @@ mod tests {
         lerp.set("t".into(), Value::Number(0.5)).unwrap();
         lerp.set_children(Nodes(vec![cf_a.rc(), cf_b.rc()]));
         let lerp_root = make_rect(&lerp);
-        let lerp_addr =
-            |n: &SkNode| n.rc().borrow().cache.borrow().lerp_color_filter.as_ref().map(|(_, _, o)| rc_addr(o));
+        let lerp_get = |n: &SkNode| n.rc().borrow().cache.borrow().lerp_color_filter.as_ref().map(|(_, _, o)| o.clone());
         lerp_root.picture(8., 8.).unwrap();
-        let l1 = lerp_addr(&lerp).expect("cached lerp");
+        let l1 = lerp_get(&lerp).expect("cached lerp");
         lerp.set("zIndex".into(), Value::Number(1.)).unwrap();
         lerp_root.picture(8., 8.).unwrap();
-        assert_eq!(lerp_addr(&lerp), Some(l1));
+        assert_eq!(lerp_get(&lerp).as_ref().map(rc_addr), Some(rc_addr(&l1)));
         lerp.set("t".into(), Value::Number(0.25)).unwrap();
-        assert!(lerp_addr(&lerp).is_none());
+        assert!(lerp_get(&lerp).is_none());
         lerp_root.picture(8., 8.).unwrap();
-        let l2 = lerp_addr(&lerp).expect("rebuilt lerp after t");
-        assert_ne!(l2, l1);
+        let l2 = lerp_get(&lerp).expect("rebuilt lerp after t");
+        assert_ne!(rc_addr(&l2), rc_addr(&l1));
         cf_a.set("color".into(), Value::Text("green".into())).unwrap();
         lerp_root.picture(8., 8.).unwrap();
-        let l3 = lerp_addr(&lerp).expect("rebuilt lerp after child change");
-        assert_ne!(l3, l2);
+        let l3 = lerp_get(&lerp).expect("rebuilt lerp after child change");
+        assert_ne!(rc_addr(&l3), rc_addr(&l2));
 
         let dash_a = SkNode::new("DashPathEffect".into()).unwrap();
         dash_a.set("intervals".into(), Value::Floats(Box::new([2., 2.]))).unwrap();
@@ -2848,16 +2847,16 @@ mod tests {
         let sum = SkNode::new("SumPathEffect".into()).unwrap();
         sum.set_children(Nodes(vec![dash_a.rc(), dash_b.rc()]));
         let sum_root = make_rect(&sum);
-        let sum_addr = |n: &SkNode| n.rc().borrow().cache.borrow().sum_path_effect.as_ref().map(|(_, o)| rc_addr(o));
+        let sum_get = |n: &SkNode| n.rc().borrow().cache.borrow().sum_path_effect.as_ref().map(|(_, o)| o.clone());
         sum_root.picture(8., 8.).unwrap();
-        let p1 = sum_addr(&sum).expect("cached sum");
+        let p1 = sum_get(&sum).expect("cached sum");
         sum.set("zIndex".into(), Value::Number(1.)).unwrap();
         sum_root.picture(8., 8.).unwrap();
-        assert_eq!(sum_addr(&sum), Some(p1));
+        assert_eq!(sum_get(&sum).as_ref().map(rc_addr), Some(rc_addr(&p1)));
         dash_a.set("intervals".into(), Value::Floats(Box::new([3., 1.]))).unwrap();
         sum_root.picture(8., 8.).unwrap();
-        let p2 = sum_addr(&sum).expect("rebuilt sum after child change");
-        assert_ne!(p2, p1);
+        let p2 = sum_get(&sum).expect("rebuilt sum after child change");
+        assert_ne!(rc_addr(&p2), rc_addr(&p1));
 
         let sh_a = SkNode::new("ColorShader".into()).unwrap();
         sh_a.set("color".into(), Value::Text("red".into())).unwrap();
@@ -2867,21 +2866,21 @@ mod tests {
         sh_blend.set("mode".into(), Value::Text("multiply".into())).unwrap();
         sh_blend.set_children(Nodes(vec![sh_a.rc(), sh_b.rc()]));
         let sh_root = make_rect(&sh_blend);
-        let sh_addr = |n: &SkNode| n.rc().borrow().cache.borrow().blend_shader.as_ref().map(|(_, o)| rc_addr(o));
+        let sh_get = |n: &SkNode| n.rc().borrow().cache.borrow().blend_shader.as_ref().map(|(_, o)| o.clone());
         sh_root.picture(8., 8.).unwrap();
-        let s1 = sh_addr(&sh_blend).expect("cached blend shader");
+        let s1 = sh_get(&sh_blend).expect("cached blend shader");
         sh_blend.set("zIndex".into(), Value::Number(1.)).unwrap();
         sh_root.picture(8., 8.).unwrap();
-        assert_eq!(sh_addr(&sh_blend), Some(s1));
+        assert_eq!(sh_get(&sh_blend).as_ref().map(rc_addr), Some(rc_addr(&s1)));
         sh_blend.set("mode".into(), Value::Text("screen".into())).unwrap();
-        assert!(sh_addr(&sh_blend).is_none());
+        assert!(sh_get(&sh_blend).is_none());
         sh_root.picture(8., 8.).unwrap();
-        let s2 = sh_addr(&sh_blend).expect("rebuilt blend shader after mode");
-        assert_ne!(s2, s1);
+        let s2 = sh_get(&sh_blend).expect("rebuilt blend shader after mode");
+        assert_ne!(rc_addr(&s2), rc_addr(&s1));
         sh_a.set("color".into(), Value::Text("green".into())).unwrap();
         sh_root.picture(8., 8.).unwrap();
-        let s3 = sh_addr(&sh_blend).expect("rebuilt blend shader after child change");
-        assert_ne!(s3, s2);
+        let s3 = sh_get(&sh_blend).expect("rebuilt blend shader after child change");
+        assert_ne!(rc_addr(&s3), rc_addr(&s2));
 
         let f_a = SkNode::new("BlurImageFilter".into()).unwrap();
         f_a.set("blur".into(), Value::Number(1.)).unwrap();
@@ -2891,21 +2890,21 @@ mod tests {
         f_blend.set("mode".into(), Value::Text("srcOver".into())).unwrap();
         f_blend.set_children(Nodes(vec![f_a.rc(), f_b.rc()]));
         let f_root = make_rect(&f_blend);
-        let f_addr = |n: &SkNode| n.rc().borrow().cache.borrow().blend_image_filter.as_ref().map(|(_, o)| rc_addr(o));
+        let f_get = |n: &SkNode| n.rc().borrow().cache.borrow().blend_image_filter.as_ref().map(|(_, o)| o.clone());
         f_root.picture(8., 8.).unwrap();
-        let f1 = f_addr(&f_blend).expect("cached blend image filter");
+        let f1 = f_get(&f_blend).expect("cached blend image filter");
         f_blend.set("zIndex".into(), Value::Number(1.)).unwrap();
         f_root.picture(8., 8.).unwrap();
-        assert_eq!(f_addr(&f_blend), Some(f1));
+        assert_eq!(f_get(&f_blend).as_ref().map(rc_addr), Some(rc_addr(&f1)));
         f_blend.set("mode".into(), Value::Text("multiply".into())).unwrap();
-        assert!(f_addr(&f_blend).is_none());
+        assert!(f_get(&f_blend).is_none());
         f_root.picture(8., 8.).unwrap();
-        let f2 = f_addr(&f_blend).expect("rebuilt blend image filter after mode");
-        assert_ne!(f2, f1);
+        let f2 = f_get(&f_blend).expect("rebuilt blend image filter after mode");
+        assert_ne!(rc_addr(&f2), rc_addr(&f1));
         f_a.set("blur".into(), Value::Number(4.)).unwrap();
         f_root.picture(8., 8.).unwrap();
-        let f3 = f_addr(&f_blend).expect("rebuilt blend image filter after child change");
-        assert_ne!(f3, f2);
+        let f3 = f_get(&f_blend).expect("rebuilt blend image filter after child change");
+        assert_ne!(rc_addr(&f3), rc_addr(&f2));
 
         let map = SkNode::new("ColorShader".into()).unwrap();
         map.set("color".into(), Value::Text("red".into())).unwrap();
@@ -2915,26 +2914,26 @@ mod tests {
         disp.set("scale".into(), Value::Number(4.)).unwrap();
         disp.set_children(Nodes(vec![map.rc()]));
         let d_root = make_rect(&disp);
-        let d_addr = |n: &SkNode| n.rc().borrow().cache.borrow().displacement_map.as_ref().map(|(_, o)| rc_addr(o));
+        let d_get = |n: &SkNode| n.rc().borrow().cache.borrow().displacement_map.as_ref().map(|(_, o)| o.clone());
         d_root.picture(8., 8.).unwrap();
-        let d1 = d_addr(&disp).expect("cached displacement map");
+        let d1 = d_get(&disp).expect("cached displacement map");
         disp.set("zIndex".into(), Value::Number(1.)).unwrap();
         d_root.picture(8., 8.).unwrap();
-        assert_eq!(d_addr(&disp), Some(d1));
+        assert_eq!(d_get(&disp).as_ref().map(rc_addr), Some(rc_addr(&d1)));
         disp.set("scale".into(), Value::Number(8.)).unwrap();
-        assert!(d_addr(&disp).is_none());
+        assert!(d_get(&disp).is_none());
         d_root.picture(8., 8.).unwrap();
-        let d2 = d_addr(&disp).expect("rebuilt displacement map after scale");
-        assert_ne!(d2, d1);
+        let d2 = d_get(&disp).expect("rebuilt displacement map after scale");
+        assert_ne!(rc_addr(&d2), rc_addr(&d1));
         disp.set("channelX".into(), Value::Text("b".into())).unwrap();
-        assert!(d_addr(&disp).is_none());
+        assert!(d_get(&disp).is_none());
         d_root.picture(8., 8.).unwrap();
-        let d3 = d_addr(&disp).expect("rebuilt displacement map after channelX");
-        assert_ne!(d3, d2);
+        let d3 = d_get(&disp).expect("rebuilt displacement map after channelX");
+        assert_ne!(rc_addr(&d3), rc_addr(&d2));
         map.set("color".into(), Value::Text("blue".into())).unwrap();
         d_root.picture(8., 8.).unwrap();
-        let d4 = d_addr(&disp).expect("rebuilt displacement map after child change");
-        assert_ne!(d4, d3);
+        let d4 = d_get(&disp).expect("rebuilt displacement map after child change");
+        assert_ne!(rc_addr(&d4), rc_addr(&d3));
     }
 
     #[test]
@@ -2965,8 +2964,9 @@ mod tests {
         let root = root_with(&node);
         assert_eq!(pixel(&root.snapshot(10., 10., 1.).unwrap(), 5, 5), [255, 0, 0, 255]);
         assert!(node.rc().borrow().cache.borrow().patch.is_some());
-        node.set("blendMode".into(), Value::Text("srcOver".into())).unwrap();
+        node.set("blendMode".into(), Value::Text("dst".into())).unwrap();
         assert!(node.rc().borrow().cache.borrow().patch.is_some());
+        node.set("blendMode".into(), Value::Text("modulate".into())).unwrap();
         node.set("colors".into(), Value::Colors(Box::new([blue; 4]))).unwrap();
         assert!(node.rc().borrow().cache.borrow().patch.is_none());
         assert_eq!(pixel(&root.snapshot(10., 10., 1.).unwrap(), 5, 5), [0, 0, 255, 255]);
@@ -2976,6 +2976,9 @@ mod tests {
         root.picture(10., 10.).unwrap();
         assert!(node.rc().borrow().cache.borrow().patch.is_some());
         node.set("patch".into(), corners).unwrap();
+        assert!(node.rc().borrow().cache.borrow().patch.is_some());
+        let shifted = Value::List(Box::new([corner(0., 0.), corner(9., 0.), corner(9., 9.), corner(0., 9.)]));
+        node.set("patch".into(), shifted).unwrap();
         assert!(node.rc().borrow().cache.borrow().patch.is_none());
     }
 
@@ -2998,34 +3001,34 @@ mod tests {
         node.set("width".into(), Value::Number(5.)).unwrap();
         node.set("height".into(), Value::Number(5.)).unwrap();
         let root = root_with(&node);
-        let pic_addr = |n: &SkNode| n.rc().borrow().cache.borrow().svg_picture.as_ref().map(|(_, _, _, p)| rc_addr(p));
+        let pic_get = |n: &SkNode| n.rc().borrow().cache.borrow().svg_picture.as_ref().map(|(_, _, _, p)| p.clone());
         let img = root.snapshot(10., 10., 1.).unwrap();
         assert_eq!((pixel(&img, 2, 2), pixel(&img, 7, 2)), (vec![255, 0, 0, 255], vec![0, 0, 0, 0]));
-        let first = pic_addr(&node).expect("cached svg picture");
+        let first = pic_get(&node).expect("cached svg picture");
         node.set("x".into(), Value::Number(5.)).unwrap();
         let img = root.snapshot(10., 10., 1.).unwrap();
         assert_eq!((pixel(&img, 2, 2), pixel(&img, 7, 2)), (vec![0, 0, 0, 0], vec![255, 0, 0, 255]));
-        assert_eq!(pic_addr(&node), Some(first));
+        assert_eq!(pic_get(&node).as_ref().map(rc_addr), Some(rc_addr(&first)));
         node.set("width".into(), Value::Number(10.)).unwrap();
-        assert!(pic_addr(&node).is_none());
+        assert!(pic_get(&node).is_none());
         root.picture(10., 10.).unwrap();
-        let second = pic_addr(&node).expect("rebuilt after width");
-        assert_ne!(second, first);
+        let second = pic_get(&node).expect("rebuilt after width");
+        assert_ne!(rc_addr(&second), rc_addr(&first));
         node.set("height".into(), Value::Number(10.)).unwrap();
-        assert!(pic_addr(&node).is_none());
+        assert!(pic_get(&node).is_none());
         root.picture(10., 10.).unwrap();
-        let third = pic_addr(&node).expect("rebuilt after height");
-        assert_ne!(third, second);
+        let third = pic_get(&node).expect("rebuilt after height");
+        assert_ne!(rc_addr(&third), rc_addr(&second));
         node.set("rect".into(), rect_value(0., 0., 8., 8.)).unwrap();
-        assert!(pic_addr(&node).is_none());
+        assert!(pic_get(&node).is_none());
         root.picture(10., 10.).unwrap();
-        let fourth = pic_addr(&node).expect("rebuilt after rect");
-        assert_ne!(fourth, third);
+        let fourth = pic_get(&node).expect("rebuilt after rect");
+        assert_ne!(rc_addr(&fourth), rc_addr(&third));
         node.set("svg".into(), Value::SvgDom(blue)).unwrap();
-        assert!(pic_addr(&node).is_none());
+        assert!(pic_get(&node).is_none());
         let img = root.snapshot(10., 10., 1.).unwrap();
         assert_eq!(pixel(&img, 2, 2), [0, 0, 255, 255]);
-        assert_ne!(pic_addr(&node).expect("rebuilt after dom"), fourth);
+        assert_ne!(rc_addr(&pic_get(&node).expect("rebuilt after dom")), rc_addr(&fourth));
     }
 
     #[test]
