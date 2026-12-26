@@ -1,5 +1,6 @@
 use std::{
     cell::Cell,
+    ffi::c_void,
     sync::{Arc, Mutex, OnceLock, atomic::Ordering},
 };
 
@@ -17,7 +18,7 @@ use objc2_metal::{
 };
 use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer};
 use skia_safe::{
-    Color4f, ColorType,
+    Color4f, ColorType, Surface,
     gpu::{
         self, DirectContext, FlushInfo, SurfaceOrigin, SyncCpu, backend_render_targets, direct_contexts,
         ganesh::context_options::PersistentCacheHandle, mtl,
@@ -26,7 +27,41 @@ use skia_safe::{
 };
 
 use super::queue::Queue;
-use crate::shader_cache;
+use crate::{
+    interop::{BorrowedCache, SourceImageGuard},
+    shader_cache,
+};
+
+pub(crate) struct SharedMtlQueue {
+    queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
+    submit: Mutex<()>,
+}
+
+// SAFETY: MTLCommandQueue command buffer creation and commit are thread-safe; `submit` serializes submissions.
+unsafe impl Send for SharedMtlQueue {}
+// SAFETY: MTLCommandQueue command buffer creation and commit are thread-safe; `submit` serializes submissions.
+unsafe impl Sync for SharedMtlQueue {}
+
+impl SharedMtlQueue {
+    pub(crate) fn lock(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.submit.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(crate) fn clone_queue(&self) -> Retained<ProtocolObject<dyn MTLCommandQueue>> {
+        self.queue.clone()
+    }
+}
+
+pub(crate) fn shared_queue() -> Option<Arc<SharedMtlQueue>> {
+    static QUEUE: OnceLock<Option<Arc<SharedMtlQueue>>> = OnceLock::new();
+    QUEUE
+        .get_or_init(|| {
+            let device = device()?;
+            let queue = device.newCommandQueue()?;
+            Some(Arc::new(SharedMtlQueue { queue, submit: Mutex::new(()) }))
+        })
+        .clone()
+}
 
 #[derive(Clone)]
 struct Layer(Retained<CAMetalLayer>, f64);
@@ -358,11 +393,29 @@ impl ProxyQueue {
     }
 }
 
+struct InFlightGuards {
+    _guards: Vec<Arc<SourceImageGuard>>,
+    #[cfg(test)]
+    completed: Option<Arc<std::sync::atomic::AtomicBool>>,
+}
+
+unsafe extern "C" fn release_guards(context: *mut c_void) {
+    // SAFETY: allocated via Box::into_raw for one flush_surface_with_access call; Skia invokes finished_proc at most once.
+    let held = unsafe { Box::from_raw(context as *mut InFlightGuards) };
+    #[cfg(test)]
+    if let Some(completed) = &held.completed {
+        completed.store(true, Ordering::Release);
+    }
+    drop(held);
+}
+
 // why: Skia's prebuilt public Metal API hides the internal MTLCommandBuffer, so the proxy attaches presentDrawable: before commit to present in one command buffer.
 struct Gpu {
+    shared_queue: Arc<SharedMtlQueue>,
     real_queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
     _proxy_queue: Retained<ProxyQueue>,
     state: Arc<ProxyState>,
+    borrowed: BorrowedCache,
     context: DirectContext,
     _persistent_cache: Option<PersistentCacheHandle>,
 }
@@ -370,19 +423,28 @@ struct Gpu {
 impl Gpu {
     fn new() -> Option<Self> {
         let device = device()?;
-        let real_queue = device.newCommandQueue()?;
+        let shared_queue = shared_queue()?;
+        let real_queue = shared_queue.clone_queue();
         let state = Arc::new(ProxyState::default());
         let proxy_queue = ProxyQueue::new(real_queue.clone(), Arc::clone(&state));
         let (context, persistent_cache) =
             objc2::rc::autoreleasepool(|_| context(device, proxy_queue.as_command_queue()))?;
-        Some(Self { real_queue, _proxy_queue: proxy_queue, state, context, _persistent_cache: persistent_cache })
+        Some(Self {
+            shared_queue,
+            real_queue,
+            _proxy_queue: proxy_queue,
+            state,
+            borrowed: BorrowedCache::default(),
+            context,
+            _persistent_cache: persistent_cache,
+        })
     }
 
     fn draw(&mut self, id: u32, layer: &CAMetalLayer, scale: f64) -> Option<()> {
-        let super::Frame { picture, reads_target, device_independent_fonts } = super::frame(id)?;
-        if layer.framebufferOnly() == reads_target {
+        let frame = super::frame(id)?;
+        if layer.framebufferOnly() == frame.reads_target {
             // why: Ganesh copies the drawable for backdrop filters and dst-reading blends; framebufferOnly forbids it.
-            layer.setFramebufferOnly(!reads_target);
+            layer.setFramebufferOnly(!frame.reads_target);
         }
         let drawable = layer.nextDrawable()?;
         let texture = drawable.texture();
@@ -391,7 +453,7 @@ impl Gpu {
         // SAFETY: the texture lives until the command buffer presenting it is done.
         let info = unsafe { mtl::TextureInfo::new(Retained::as_ptr(&texture) as mtl::Handle) };
         let target = backend_render_targets::make_mtl(size, &info);
-        let props = super::surface_props(device_independent_fonts);
+        let props = super::surface_props(frame.device_independent_fonts);
         let mut surface = gpu::surfaces::wrap_backend_render_target(
             &mut self.context,
             &target,
@@ -400,20 +462,56 @@ impl Gpu {
             None,
             props.as_ref(),
         )?;
-        let canvas = surface.canvas();
-        canvas.clear(Color4f::new(0.0, 0.0, 0.0, 0.0));
-        canvas.scale((scale as f32, scale as f32));
-        canvas.draw_picture(&picture, None, None);
-        self.context
-            .flush_surface_with_access(&mut surface, surfaces::BackendSurfaceAccess::Present, &FlushInfo::default())
-            .ok()?;
+        self.render_frame(&frame, &mut surface, scale, Some(&drawable), None)?;
         drop(surface);
-        self.submit_and_present(&drawable, |context| context.submit(SyncCpu::No))?;
         super::FRAMES.fetch_add(1, Ordering::Relaxed);
         Some(())
     }
 
-    fn submit_and_present(
+    fn render_frame(
+        &mut self,
+        frame: &super::Frame,
+        surface: &mut Surface,
+        scale: f64,
+        drawable: Option<&ProtocolObject<dyn CAMetalDrawable>>,
+        #[cfg_attr(not(test), allow(unused_variables))] completed: Option<Arc<std::sync::atomic::AtomicBool>>,
+    ) -> Option<()> {
+        let _queue_lock = self.shared_queue.lock();
+        self.context.check_async_work_completion();
+        let canvas = surface.canvas();
+        canvas.clear(Color4f::new(0.0, 0.0, 0.0, 0.0));
+        canvas.scale((scale as f32, scale as f32));
+        let guards = if let Some(gpu_frame) = &frame.gpu {
+            super::replay_gpu_frame(&mut self.context, &mut self.borrowed, canvas, gpu_frame);
+            gpu_frame.guards()
+        } else {
+            self.borrowed.clear();
+            canvas.draw_picture(&frame.picture, None, None);
+            Vec::new()
+        };
+        let mut flush = FlushInfo::default();
+        if !guards.is_empty() {
+            let held = Box::new(InFlightGuards {
+                _guards: guards,
+                #[cfg(test)]
+                completed,
+            });
+            // SAFETY: Skia invokes release_guards at most once for this flush on the GPU-backed surface.
+            unsafe { flush.set_finished_proc(Some(release_guards), Box::into_raw(held) as *mut c_void) };
+        }
+        let access = if drawable.is_some() {
+            surfaces::BackendSurfaceAccess::Present
+        } else {
+            surfaces::BackendSurfaceAccess::NoAccess
+        };
+        self.context.flush_surface_with_access(surface, access, &flush).ok()?;
+        match drawable {
+            Some(drawable) => self.submit_and_present_locked(drawable, |context| context.submit(SyncCpu::No)),
+            None => self.context.submit(SyncCpu::No).then_some(()),
+        }
+    }
+
+    fn submit_and_present_locked(
         &mut self,
         drawable: &ProtocolObject<dyn CAMetalDrawable>,
         submit: impl FnOnce(&mut DirectContext) -> bool,
@@ -544,11 +642,148 @@ mod tests {
         objc2::rc::autoreleasepool(|_| {
             let drawable = layer.nextDrawable().expect("a drawable");
             gpu.state.clear_counters();
-            assert_eq!(gpu.submit_and_present(&drawable, |context| context.submit(SyncCpu::No)), Some(()));
+            let _queue_lock = gpu.shared_queue.lock();
+            assert_eq!(gpu.submit_and_present_locked(&drawable, |context| context.submit(SyncCpu::No)), Some(()));
             let counters = gpu.state.snapshot();
             assert_eq!((counters.created, counters.committed, counters.presented, counters.fallbacks), (0, 0, 0, 1));
             assert!(counters.events.is_empty());
             assert!(gpu.state.take_drawable().is_none());
         });
+    }
+
+    #[test]
+    fn gpu_image_handoff_presents_without_raster_and_holds_guard_until_finished() {
+        use std::sync::atomic::AtomicBool;
+        use std::time::{Duration, Instant};
+
+        use nsh_core::prelude::Instance;
+        use skia_safe::{AlphaType, Color, ImageInfo};
+
+        use crate::{
+            canvas::SkSurface,
+            interop,
+            objects::SkImage,
+            scene::{Nodes, SkNode},
+            value::Value,
+        };
+
+        let Some(_) = device() else {
+            eprintln!("no Metal device: skipped");
+            return;
+        };
+
+        let read_rgba = |context: &mut DirectContext, surface: &mut Surface| {
+            let info = ImageInfo::new((4, 4), ColorType::RGBA8888, AlphaType::Unpremul, None);
+            let mut out = vec![0u8; 4 * 4 * 4];
+            assert!(surface.read_pixels(&info, &mut out, 16, (0, 0)));
+            context.flush_and_submit().expect("flush and submit");
+            out
+        };
+
+        let (frame, weak_guards, second_output_frame) = std::thread::spawn(|| {
+            assert_eq!(interop::activate(), Some(interop::Backend::Metal));
+            let red_surface = SkSurface::make_offscreen(4, 4).unwrap();
+            red_surface
+                .get_canvas()
+                .draw(|c| {
+                    c.clear(Color::RED);
+                })
+                .unwrap();
+            let image = red_surface.make_image_snapshot(None, None).unwrap();
+            let first_id = image.with(|i| i.0.unique_id());
+            assert!(image.with(|i| i.0.is_texture_backed()));
+
+            let img_node = SkNode::new("Image".into()).unwrap();
+            img_node.set("image".into(), Value::Image(image.clone())).unwrap();
+            img_node.set("x".into(), Value::Number(0.)).unwrap();
+            img_node.set("y".into(), Value::Number(0.)).unwrap();
+            img_node.set("width".into(), Value::Number(4.)).unwrap();
+            img_node.set("height".into(), Value::Number(4.)).unwrap();
+            let root = SkNode::new("Group".into()).unwrap();
+            root.set_children(Nodes(vec![img_node.rc()]));
+
+            let id = u32::MAX - 17;
+            interop::reset_raster_calls();
+            assert_eq!(root.present(id, 4., 4.), Ok(None));
+            assert_eq!(interop::raster_calls(), 0);
+            let frame = super::super::frame(id).expect("presented frame");
+            let gpu_frame = frame.gpu.as_ref().expect("gpu handoff frame");
+            let weak_guards: Vec<_> = gpu_frame.guards().into_iter().map(|g| Arc::downgrade(&g)).collect();
+            assert_eq!(weak_guards.len(), 1);
+
+            let blue_surface = SkSurface::make_offscreen(4, 4).unwrap();
+            blue_surface
+                .get_canvas()
+                .draw(|c| {
+                    c.clear(Color::BLUE);
+                })
+                .unwrap();
+            let output = Instance::new(SkImage(image.with(|i| i.0.clone())));
+            blue_surface.make_image_snapshot(None, Some(output.clone())).unwrap();
+            let second_id = output.with(|i| i.0.unique_id());
+            assert_ne!(second_id, first_id);
+            img_node.set("image".into(), Value::Image(output)).unwrap();
+            interop::reset_raster_calls();
+            assert_eq!(root.present(id, 4., 4.), Ok(None));
+            assert_eq!(interop::raster_calls(), 0);
+            let second_frame = super::super::frame(id).expect("updated frame");
+            assert!(second_frame.gpu.is_some());
+
+            drop(red_surface);
+            drop(blue_surface);
+            drop(image);
+            drop(img_node);
+            drop(root);
+            interop::release();
+            super::super::SkiaHost::release(id);
+            (frame, weak_guards, second_frame)
+        })
+        .join()
+        .unwrap();
+
+        assert!(weak_guards.iter().all(|w| w.upgrade().is_some()));
+
+        let mut gpu = Gpu::new().expect("a Metal device");
+        let info = ImageInfo::new((4, 4), ColorType::RGBA8888, AlphaType::Premul, None);
+        let mut target = gpu::surfaces::render_target(
+            &mut gpu.context,
+            gpu::Budgeted::Yes,
+            &info,
+            None,
+            SurfaceOrigin::TopLeft,
+            None,
+            false,
+            None,
+        )
+        .expect("offscreen Metal target");
+
+        let done = Arc::new(AtomicBool::new(false));
+        objc2::rc::autoreleasepool(|_| {
+            assert_eq!(gpu.render_frame(&frame, &mut target, 1.0, None, Some(Arc::clone(&done))), Some(()));
+        });
+        drop(frame);
+        let start = Instant::now();
+        while !done.load(Ordering::Acquire) && start.elapsed() < Duration::from_secs(5) {
+            gpu.context.check_async_work_completion();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(done.load(Ordering::Acquire));
+        assert!(weak_guards.iter().all(|w| w.upgrade().is_none()));
+        assert_eq!(read_rgba(&mut gpu.context, &mut target), [255, 0, 0, 255].repeat(16));
+
+        let done2 = Arc::new(AtomicBool::new(false));
+        objc2::rc::autoreleasepool(|_| {
+            assert_eq!(
+                gpu.render_frame(&second_output_frame, &mut target, 1.0, None, Some(Arc::clone(&done2))),
+                Some(())
+            );
+        });
+        let start = Instant::now();
+        while !done2.load(Ordering::Acquire) && start.elapsed() < Duration::from_secs(5) {
+            gpu.context.check_async_work_completion();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(done2.load(Ordering::Acquire));
+        assert_eq!(read_rgba(&mut gpu.context, &mut target), [0, 0, 255, 255].repeat(16));
     }
 }

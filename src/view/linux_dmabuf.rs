@@ -23,7 +23,11 @@ use skia_safe::{
 };
 
 use super::queue::Queue;
-use crate::{shader_cache, vulkan::Vk};
+use crate::{
+    interop::{BorrowedCache, SourceImageGuard},
+    shader_cache,
+    vulkan::Vk,
+};
 
 pub(crate) const DRM_FORMAT_ABGR8888: u32 = u32::from_le_bytes(*b"AB24");
 pub(crate) const DRM_FORMAT_ARGB8888: u32 = u32::from_le_bytes(*b"AR24");
@@ -313,6 +317,7 @@ pub(crate) fn probe(display: &gdk::Display) -> bool {
         log::info!("nsh-skia: DMA-BUF unavailable, using GLArea");
         return false;
     };
+    crate::vulkan::register_shared(&vk);
     *PROBED.lock().unwrap_or_else(|e| e.into_inner()) = Some(Probed { vk, chosen });
     true
 }
@@ -564,6 +569,7 @@ pub(crate) fn build_texture(display: &gdk::Display, frame: FrameReady) -> Result
         })
     };
     if result.is_err() {
+        crate::vulkan::clear_shared();
         once.release();
     }
     result
@@ -709,10 +715,12 @@ struct GpuSlot {
     modifier: u64,
     planes: Vec<PlaneLayout>,
     surface: Option<(Surface, bool)>,
+    guards: Vec<Arc<SourceImageGuard>>,
     exported: bool,
 }
 
 struct State {
+    borrowed: BorrowedCache,
     context: DirectContext,
     _persistent_cache: Option<PersistentCacheHandle>,
     vk: Vk,
@@ -786,7 +794,17 @@ impl State {
             let fence_info = vk::FenceCreateInfo::default().flags(vk::FenceCreateFlags::SIGNALED);
             // SAFETY: plain fence on the live device.
             fence = unsafe { device.create_fence(&fence_info, None)? };
-            Ok(GpuSlot { image, memory, fence, fd, modifier, planes, surface: None, exported: false })
+            Ok(GpuSlot {
+                image,
+                memory,
+                fence,
+                fd,
+                modifier,
+                planes,
+                surface: None,
+                guards: Vec::new(),
+                exported: false,
+            })
         })();
         match created {
             Ok(slot) => Ok(slot),
@@ -904,7 +922,10 @@ struct Gpu {
 impl Gpu {
     fn new(inbox: SlotInbox) -> Option<Self> {
         let Probed { vk, chosen } = PROBED.lock().unwrap_or_else(|e| e.into_inner()).take()?;
-        let (mut context, persistent_cache) = vk.context_cached()?;
+        let Some((mut context, persistent_cache)) = vk.context_cached() else {
+            crate::vulkan::clear_shared_if(&vk);
+            return None;
+        };
         context.set_resource_cache_limit(RESOURCE_CACHE_LIMIT);
         let external_memory_fd = khr::external_memory_fd::Device::new(&vk.instance, &vk.device);
         let drm_modifier = vk
@@ -914,6 +935,7 @@ impl Gpu {
         let modifier_plane_counts = chosen.modifier_plane_counts.iter().copied().collect();
         Some(Self {
             state: State {
+                borrowed: BorrowedCache::default(),
                 context,
                 _persistent_cache: persistent_cache,
                 vk,
@@ -988,9 +1010,12 @@ impl Gpu {
                 Ok(DrawOutcome::Skipped)
             }
             Err(err) => {
-                // SAFETY: wait for any partially submitted GPU work before destroying the failed slot.
-                unsafe {
-                    let _ = self.state.vk.device.device_wait_idle();
+                {
+                    let _queue_lock = self.state.vk.lock_queue();
+                    // SAFETY: wait for any partially submitted GPU work before destroying the failed slot.
+                    unsafe {
+                        let _ = self.state.vk.device.device_wait_idle();
+                    }
                 }
                 self.forget(id);
                 Err(err)
@@ -1027,34 +1052,48 @@ impl Gpu {
         let (fd_clone, modifier, planes) = {
             let entry = self.slots.pools.get_mut(&id).expect("pool").slots.get_mut(index).expect("slot");
             let surface = &mut entry.resource.surface.as_mut().expect("surface").0;
+            let guards = frame.gpu.as_ref().map(|g| g.guards()).unwrap_or_default();
             let canvas = surface.canvas();
             canvas.clear(Color4f::new(0.0, 0.0, 0.0, 0.0));
             canvas.save();
             canvas.scale((target.scale, target.scale));
-            canvas.draw_picture(&frame.picture, None, None);
+            if let Some(gpu_frame) = &frame.gpu {
+                super::replay_gpu_frame(&mut self.state.context, &mut self.state.borrowed, canvas, gpu_frame);
+            } else {
+                self.state.borrowed.clear();
+                canvas.draw_picture(&frame.picture, None, None);
+            }
             canvas.restore();
+            entry.resource.guards = guards;
             let export_state =
                 sk::mutable_texture_states::new_vulkan(sk::ImageLayout::GENERAL, self.state.external_family);
-            self.state
-                .context
-                .flush_surface_with_texture_state(surface, &FlushInfo::default(), Some(&export_state))
-                .map_err(|_| vk::Result::ERROR_DEVICE_LOST)?;
-            if !self.state.context.submit(SyncCpu::No) {
-                return Err(vk::Result::ERROR_DEVICE_LOST);
+            {
+                let _queue_lock = self.state.vk.lock_queue();
+                self.state
+                    .context
+                    .flush_surface_with_texture_state(surface, &FlushInfo::default(), Some(&export_state))
+                    .map_err(|_| vk::Result::ERROR_DEVICE_LOST)?;
+                if !self.state.context.submit(SyncCpu::No) {
+                    return Err(vk::Result::ERROR_DEVICE_LOST);
+                }
+                shader_cache::flush_vk_pipeline_cache(&mut self.state.context);
+                entry.resource.exported = true;
+                // why: GTK 4.14 DmabufTextureBuilder lacks explicit sync-fd import, so the worker waits on the fence before posting the texture to GTK.
+                // SAFETY: the slot is exclusively owned by the worker until its lease is handed to GTK.
+                unsafe {
+                    self.state.vk.device.reset_fences(&[entry.resource.fence])?;
+                    self.state.vk.device.queue_submit(
+                        self.state.vk.queue,
+                        &[vk::SubmitInfo::default()],
+                        entry.resource.fence,
+                    )?;
+                }
             }
-            shader_cache::flush_vk_pipeline_cache(&mut self.state.context);
-            entry.resource.exported = true;
-            // why: GTK 4.14 DmabufTextureBuilder lacks explicit sync-fd import, so the worker waits on the fence before posting the texture to GTK.
-            // SAFETY: the slot is exclusively owned by the worker until its lease is handed to GTK.
+            // SAFETY: the fence was submitted above while holding the queue lock; wait without blocking JS submits.
             unsafe {
-                self.state.vk.device.reset_fences(&[entry.resource.fence])?;
-                self.state.vk.device.queue_submit(
-                    self.state.vk.queue,
-                    &[vk::SubmitInfo::default()],
-                    entry.resource.fence,
-                )?;
                 self.state.vk.device.wait_for_fences(&[entry.resource.fence], true, u64::MAX)?;
             }
+            entry.resource.guards.clear();
             if !is_current_generation(target.generation, &target.latest_generation) {
                 return Ok(None);
             }
@@ -1075,15 +1114,20 @@ impl Gpu {
 
 impl Drop for Gpu {
     fn drop(&mut self) {
-        // SAFETY: wait for the GPU before releasing Skia resources and destroying slot handles.
-        unsafe {
-            let _ = self.state.vk.device.device_wait_idle();
+        {
+            let _queue_lock = self.state.vk.lock_queue();
+            // SAFETY: wait for the GPU before releasing Skia resources and destroying slot handles.
+            unsafe {
+                let _ = self.state.vk.device.device_wait_idle();
+            }
         }
         for slot in self.slots.take_all() {
             self.state.destroy_slot(slot);
         }
+        self.state.borrowed.clear();
         shader_cache::flush_vk_pipeline_cache(&mut self.state.context);
         self.state.context.release_resources_and_abandon();
+        crate::vulkan::clear_shared_if(&self.state.vk);
     }
 }
 
