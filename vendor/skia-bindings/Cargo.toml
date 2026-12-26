@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.87"
 name = "nsh-skia-bindings"
-version = "0.158.0"
+version = "0.158.1"
 authors = [
     "LongYinan <lynweklm@gmail.com>",
     "Armin Sander <armin@replicator.org>",
@@ -37,7 +37,7 @@ autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "rust-skia's skia-bindings 0.158.0 for nsh-skia, with Skia's HarfBuzz and libwebp symbols renamed on Linux"
+description = "rust-skia's skia-bindings 0.158.0 for nsh-skia, with Linux symbol renames and Ganesh PersistentCache shim"
 homepage = "https://github.com/rust-skia/rust-skia/tree/master/skia-bindings"
 readme = "README.md"
 keywords = [
@@ -116,7 +116,7 @@ version = "2"
 features = ["with_simd"]
 optional = true
 
-# nsh-skia: 0.73 takes syn 2 or 3 beside prettyplease 0.2 or 0.3, and a lock file can mix them.
+# why: bindgen 0.73 permits mixing syn 2 or 3 beside prettyplease 0.2 or 0.3 in a lock file.
 [build-dependencies.bindgen]
 version = "0.72.1"
 

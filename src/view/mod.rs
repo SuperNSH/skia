@@ -6,9 +6,11 @@ pub(crate) mod apple;
 pub(crate) mod ios;
 #[cfg(target_os = "linux")]
 pub(crate) mod linux;
+#[cfg(target_os = "linux")]
+mod linux_dmabuf;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos;
-#[cfg(any(target_os = "macos", target_os = "ios", target_os = "android", windows))]
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "android", windows, target_os = "linux"))]
 mod queue;
 #[cfg(any(target_os = "android", windows))]
 mod vulkan;
@@ -26,10 +28,330 @@ use std::{
 
 use nsh_core::{element::ImageSrc, geometry::Size, prelude::*};
 use rustc_hash::{FxHashMap, FxHashSet};
-use skia_safe::{AlphaType, ColorType, ImageInfo, Picture, Surface};
+use skia_safe::{
+    AlphaType, BlendMode, Canvas, ClipOp, Color, ColorChannel, ColorType, Data, Font, Image, ImageFilter, ImageInfo,
+    Matrix, Paint, Path, Picture, Point, RRect, RSXform, Rect, SamplingOptions, Shader, Surface, TextBlob, TileMode,
+    Vertices,
+    canvas::{PointMode, SaveLayerRec, SrcRectConstraint},
+    gpu::DirectContext,
+    image_filters, shaders,
+};
+
+use crate::interop::{BorrowedCache, GpuImageHandoff, SourceImageGuard};
+
+#[derive(Clone)]
+pub(crate) enum ImageSource {
+    Ready(Image),
+    Handoff(usize),
+}
+
+impl ImageSource {
+    fn resolve<'a>(&'a self, borrowed: &'a [Option<Image>]) -> Option<&'a Image> {
+        match self {
+            ImageSource::Ready(image) => Some(image),
+            ImageSource::Handoff(index) => borrowed.get(*index).and_then(Option::as_ref),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(crate) enum DeferredShader {
+    Ready(Shader),
+    Image { handoff: usize, tiles: (TileMode, TileMode), sampling: SamplingOptions, local_matrix: Matrix },
+    Blend { mode: BlendMode, outer: Box<DeferredShader>, inner: Box<DeferredShader> },
+}
+
+impl DeferredShader {
+    pub(crate) fn is_deferred(&self) -> bool {
+        !matches!(self, DeferredShader::Ready(_))
+    }
+
+    fn resolve(&self, borrowed: &[Option<Image>]) -> Option<Shader> {
+        match self {
+            DeferredShader::Ready(shader) => Some(shader.clone()),
+            DeferredShader::Image { handoff, tiles, sampling, local_matrix } => {
+                let image = borrowed.get(*handoff).and_then(Option::as_ref)?;
+                image.to_shader(*tiles, *sampling, Some(local_matrix))
+            }
+            DeferredShader::Blend { mode, outer, inner } => match (outer.resolve(borrowed), inner.resolve(borrowed)) {
+                (Some(outer), Some(inner)) => Some(shaders::blend(*mode, outer, inner)),
+                (Some(only), None) | (None, Some(only)) => Some(only),
+                (None, None) => None,
+            },
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(crate) enum DeferredImageFilter {
+    Ready(ImageFilter),
+    DisplacementMap { channels: (ColorChannel, ColorChannel), scale: f32, map: DeferredShader },
+    Blend { mode: BlendMode, outer: Box<DeferredImageFilter>, inner: Box<DeferredImageFilter> },
+    Compose { outer: Box<DeferredImageFilter>, inner: Box<DeferredImageFilter> },
+}
+
+impl DeferredImageFilter {
+    pub(crate) fn is_deferred(&self) -> bool {
+        !matches!(self, DeferredImageFilter::Ready(_))
+    }
+
+    fn resolve(&self, borrowed: &[Option<Image>]) -> Option<ImageFilter> {
+        match self {
+            DeferredImageFilter::Ready(filter) => Some(filter.clone()),
+            DeferredImageFilter::DisplacementMap { channels, scale, map } => {
+                let shader = map.resolve(borrowed)?;
+                let shader_filter = image_filters::shader(shader, None)?;
+                image_filters::displacement_map(*channels, *scale, shader_filter, None, None)
+            }
+            DeferredImageFilter::Blend { mode, outer, inner } => {
+                image_filters::blend(*mode, outer.resolve(borrowed), inner.resolve(borrowed), None)
+            }
+            DeferredImageFilter::Compose { outer, inner } => match (outer.resolve(borrowed), inner.resolve(borrowed)) {
+                (Some(outer), Some(inner)) => image_filters::compose(outer, inner),
+                (Some(only), None) | (None, Some(only)) => Some(only),
+                (None, None) => None,
+            },
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct DeferredPaint {
+    pub(crate) base: Paint,
+    pub(crate) shader: Option<DeferredShader>,
+    pub(crate) image_filter: Option<DeferredImageFilter>,
+}
+
+impl DeferredPaint {
+    pub(crate) fn ready(base: Paint) -> Self {
+        Self { base, shader: None, image_filter: None }
+    }
+
+    pub(crate) fn is_deferred(&self) -> bool {
+        self.shader.is_some() || self.image_filter.is_some()
+    }
+
+    fn resolve(&self, borrowed: &[Option<Image>]) -> Paint {
+        let mut paint = self.base.clone();
+        if let Some(shader) = self.shader.as_ref().and_then(|s| s.resolve(borrowed)) {
+            paint.set_shader(shader);
+        }
+        if let Some(filter) = self.image_filter.as_ref().and_then(|f| f.resolve(borrowed)) {
+            paint.set_image_filter(filter);
+        }
+        paint
+    }
+}
+
+pub(crate) enum DeferredBoxShadow {
+    Outer { rrect: RRect, paint: Paint },
+    Inner { outer: RRect, inner: RRect, paint: Paint },
+}
+
+pub(crate) enum DeferredShape {
+    Fill,
+    Circle(Point, f32),
+    Rect(Rect),
+    RRect(RRect),
+    Oval(Rect),
+    Line(Point, Point),
+    Points(PointMode, Vec<Point>),
+    Path(Data),
+    DiffRect(RRect, RRect),
+    TextBlob(TextBlob, Point),
+    Glyphs { ids: Vec<u16>, positions: Vec<Point>, origin: Point, font: Font },
+    Vertices(Vertices, BlendMode),
+    Patch { cubics: [Point; 12], colors: Option<[Color; 4]>, textures: Option<[Point; 4]>, mode: BlendMode },
+    Box { shape: RRect, shadows: Vec<DeferredBoxShadow> },
+}
+
+pub(crate) enum FrameOp {
+    Picture(Picture),
+    Save,
+    SaveLayer {
+        paint: Option<DeferredPaint>,
+        backdrop: Option<DeferredImageFilter>,
+    },
+    Restore,
+    Concat(Matrix),
+    ClipRect(Rect, ClipOp, bool),
+    ClipRRect(RRect, ClipOp, bool),
+    ClipPath(Data, ClipOp, bool),
+    Image {
+        source: ImageSource,
+        src: Rect,
+        dst: Rect,
+        sampling: SamplingOptions,
+        paint: DeferredPaint,
+    },
+    Atlas {
+        source: ImageSource,
+        sprites: Vec<Rect>,
+        transforms: Vec<RSXform>,
+        colors: Option<Vec<Color>>,
+        mode: Option<BlendMode>,
+        sampling: SamplingOptions,
+        paint: DeferredPaint,
+    },
+    Shape {
+        shape: DeferredShape,
+        paint: DeferredPaint,
+    },
+}
+
+pub(crate) struct GpuFrame {
+    pub(crate) ops: Vec<FrameOp>,
+    pub(crate) handoffs: Vec<GpuImageHandoff>,
+}
+
+impl GpuFrame {
+    pub(crate) fn guards(&self) -> Vec<Arc<SourceImageGuard>> {
+        self.handoffs.iter().map(GpuImageHandoff::guard).collect()
+    }
+}
+
+pub(crate) fn replay_gpu_frame(
+    context: &mut DirectContext,
+    borrowed: &mut BorrowedCache,
+    canvas: &Canvas,
+    frame: &GpuFrame,
+) {
+    borrowed.begin_frame();
+    let images: Vec<Option<Image>> = frame.handoffs.iter().map(|h| borrowed.borrow(context, h)).collect();
+    let base_saves = canvas.save_count();
+    for op in &frame.ops {
+        match op {
+            FrameOp::Picture(picture) => {
+                canvas.draw_picture(picture, None, None);
+            }
+            FrameOp::Save => {
+                canvas.save();
+            }
+            FrameOp::SaveLayer { paint, backdrop } => {
+                let resolved_paint = paint.as_ref().map(|p| p.resolve(&images));
+                let resolved_backdrop = backdrop.as_ref().and_then(|f| f.resolve(&images));
+                let mut rec = SaveLayerRec::default();
+                if let Some(p) = &resolved_paint {
+                    rec = rec.paint(p);
+                }
+                if let Some(b) = &resolved_backdrop {
+                    rec = rec.backdrop(b);
+                }
+                canvas.save_layer(&rec);
+            }
+            FrameOp::Restore => {
+                canvas.restore();
+            }
+            FrameOp::Concat(matrix) => {
+                canvas.concat(matrix);
+            }
+            FrameOp::ClipRect(rect, op, anti_alias) => {
+                canvas.clip_rect(*rect, *op, *anti_alias);
+            }
+            FrameOp::ClipRRect(rrect, op, anti_alias) => {
+                canvas.clip_rrect(*rrect, *op, *anti_alias);
+            }
+            FrameOp::ClipPath(data, op, anti_alias) => {
+                if let Some(path) = Path::deserialize(data) {
+                    canvas.clip_path(&path, *op, *anti_alias);
+                }
+            }
+            FrameOp::Image { source, src, dst, sampling, paint } => {
+                let Some(image) = source.resolve(&images) else { continue };
+                let resolved = paint.resolve(&images);
+                canvas.draw_image_rect_with_sampling_options(
+                    image,
+                    Some((src, SrcRectConstraint::Strict)),
+                    dst,
+                    *sampling,
+                    &resolved,
+                );
+            }
+            FrameOp::Atlas { source, sprites, transforms, colors, mode, sampling, paint } => {
+                let Some(image) = source.resolve(&images) else { continue };
+                let resolved = paint.resolve(&images);
+                let _ = crate::canvas::atlas_draw(
+                    canvas,
+                    image,
+                    sprites,
+                    transforms,
+                    colors.as_deref(),
+                    *mode,
+                    *sampling,
+                    &resolved,
+                );
+            }
+            FrameOp::Shape { shape, paint } => {
+                let resolved = paint.resolve(&images);
+                match shape {
+                    DeferredShape::Fill => {
+                        canvas.draw_paint(&resolved);
+                    }
+                    DeferredShape::Circle(center, radius) => {
+                        canvas.draw_circle(*center, *radius, &resolved);
+                    }
+                    DeferredShape::Rect(rect) => {
+                        canvas.draw_rect(*rect, &resolved);
+                    }
+                    DeferredShape::RRect(rrect) => {
+                        canvas.draw_rrect(*rrect, &resolved);
+                    }
+                    DeferredShape::Oval(rect) => {
+                        canvas.draw_oval(*rect, &resolved);
+                    }
+                    DeferredShape::Line(p1, p2) => {
+                        canvas.draw_line(*p1, *p2, &resolved);
+                    }
+                    DeferredShape::Points(mode, points) => {
+                        canvas.draw_points(*mode, points, &resolved);
+                    }
+                    DeferredShape::Path(data) => {
+                        if let Some(path) = Path::deserialize(data) {
+                            canvas.draw_path(&path, &resolved);
+                        }
+                    }
+                    DeferredShape::DiffRect(outer, inner) => {
+                        canvas.draw_drrect(*outer, *inner, &resolved);
+                    }
+                    DeferredShape::TextBlob(blob, origin) => {
+                        canvas.draw_text_blob(blob, *origin, &resolved);
+                    }
+                    DeferredShape::Glyphs { ids, positions, origin, font } => {
+                        canvas.draw_glyphs_at(ids, positions.as_slice(), *origin, font, &resolved);
+                    }
+                    DeferredShape::Vertices(vertices, mode) => {
+                        canvas.draw_vertices(vertices, *mode, &resolved);
+                    }
+                    DeferredShape::Patch { cubics, colors, textures, mode } => {
+                        canvas.draw_patch(cubics, colors.as_ref(), textures.as_ref(), *mode, &resolved);
+                    }
+                    DeferredShape::Box { shape, shadows } => {
+                        for shadow in shadows {
+                            if let DeferredBoxShadow::Outer { rrect, paint } = shadow {
+                                canvas.draw_rrect(*rrect, paint);
+                            }
+                        }
+                        canvas.draw_rrect(*shape, &resolved);
+                        for shadow in shadows {
+                            if let DeferredBoxShadow::Inner { outer, inner, paint } = shadow {
+                                canvas.save();
+                                canvas.clip_rrect(*shape, ClipOp::Intersect, false);
+                                canvas.draw_drrect(*outer, *inner, paint);
+                                canvas.restore();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    canvas.restore_to_count(base_saves);
+    borrowed.prune();
+}
 
 pub(crate) struct Frame {
     pub(crate) picture: Picture,
+    pub(crate) gpu: Option<Arc<GpuFrame>>,
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     pub(crate) reads_target: bool,
     pub(crate) device_independent_fonts: bool,
@@ -37,7 +359,7 @@ pub(crate) struct Frame {
 
 #[derive(Default)]
 struct Frames {
-    pictures: FxHashMap<u32, (Picture, bool)>,
+    pictures: FxHashMap<u32, (Picture, Option<Arc<GpuFrame>>, bool)>,
     device_independent_fonts: FxHashSet<u32>,
 }
 
@@ -89,24 +411,25 @@ pub(crate) fn frame(id: u32) -> Option<Frame> {
     let frames = PICTURES.lock().unwrap_or_else(|e| e.into_inner());
     let frames = frames.as_ref()?;
     #[cfg(any(target_os = "macos", target_os = "ios"))]
-    let (picture, reads_target) = frames.pictures.get(&id)?.clone();
+    let (picture, gpu, reads_target) = frames.pictures.get(&id)?.clone();
     #[cfg(not(any(target_os = "macos", target_os = "ios")))]
-    let (picture, _) = frames.pictures.get(&id)?.clone();
+    let (picture, gpu, _) = frames.pictures.get(&id)?.clone();
     Some(Frame {
         picture,
+        gpu,
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         reads_target,
         device_independent_fonts: frames.device_independent_fonts.contains(&id),
     })
 }
 
-pub(crate) fn show(id: u32, picture: Picture, reads_target: bool) {
+pub(crate) fn show_frame(id: u32, picture: Picture, gpu: Option<Arc<GpuFrame>>, reads_target: bool) {
     let old = PICTURES
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .get_or_insert_default()
         .pictures
-        .insert(id, (picture, reads_target));
+        .insert(id, (picture, gpu, reads_target));
     drop(old);
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     apple::redraw(id);
@@ -116,6 +439,11 @@ pub(crate) fn show(id: u32, picture: Picture, reads_target: bool) {
     android::redraw(id);
     #[cfg(windows)]
     windows::redraw(id);
+}
+
+#[cfg(all(test, any(target_os = "macos", target_os = "ios")))]
+pub(crate) fn show(id: u32, picture: Picture, reads_target: bool) {
+    show_frame(id, picture, None, reads_target);
 }
 
 #[module]
@@ -133,6 +461,8 @@ impl SkiaHost {
             frames.pictures.remove(&id)
         });
         drop(old);
+        #[cfg(target_os = "linux")]
+        linux::forget(id);
     }
     pub fn set_device_independent_fonts(id: u32, enabled: bool) {
         let mut frames = PICTURES.lock().unwrap_or_else(|e| e.into_inner());
@@ -247,7 +577,7 @@ mod tests {
     use super::*;
 
     fn put(id: u32, picture: Picture) {
-        PICTURES.lock().unwrap().get_or_insert_default().pictures.insert(id, (picture, false));
+        PICTURES.lock().unwrap().get_or_insert_default().pictures.insert(id, (picture, None, false));
     }
 
     #[test]

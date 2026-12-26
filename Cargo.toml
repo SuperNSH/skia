@@ -48,7 +48,7 @@ pollster = "0.4"
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 libc = "0.2"
-skia-safe = { package = "nsh-skia-safe", version = "=0.158.1", path = "vendor/skia-safe", features = ["ganesh", "metal", "svg", "textlayout", "webp"] }
+skia-safe = { package = "nsh-skia-safe", version = "=0.158.2", path = "vendor/skia-safe", features = ["ganesh", "metal", "svg", "textlayout", "webp"] }
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry", "NSNotification", "NSObject", "NSString"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes", "CFString"] }
@@ -57,12 +57,13 @@ objc2-metal = { version = "0.3", default-features = false, features = ["std", "M
 objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "objc2-core-foundation", "objc2-core-graphics", "objc2-metal"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-skia-safe = { package = "nsh-skia-safe", version = "=0.158.1", path = "vendor/skia-safe", features = ["ganesh", "gl", "egl", "wayland", "x11", "vulkan", "skottie", "svg", "textlayout", "webp"] }
+skia-safe = { package = "nsh-skia-safe", version = "=0.158.2", path = "vendor/skia-safe", features = ["ganesh", "gl", "egl", "wayland", "x11", "vulkan", "skottie", "svg", "textlayout", "webp"] }
 nsh-platform-linux = { version = "0.11.0", default-features = false }
 ash = "0.38"
+log = "0.4"
 
 [target.'cfg(any(target_os = "android", windows))'.dependencies]
-skia-safe = { package = "nsh-skia-safe", version = "=0.158.1", path = "vendor/skia-safe", features = ["ganesh", "vulkan", "svg", "textlayout", "webp"] }
+skia-safe = { package = "nsh-skia-safe", version = "=0.158.2", path = "vendor/skia-safe", features = ["ganesh", "vulkan", "svg", "textlayout", "webp"] }
 ash = "0.38"
 log = "0.4"
 

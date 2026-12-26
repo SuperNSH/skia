@@ -1,17 +1,66 @@
-use std::ffi::{CStr, c_char};
+use std::{
+    ffi::{CStr, c_char},
+    ops::Deref,
+    sync::{Arc, Mutex, MutexGuard},
+};
 
 use ash::vk::{self, Handle};
-use skia_safe::gpu::{DirectContext, direct_contexts, vk as sk};
+use skia_safe::gpu::{
+    DirectContext, direct_contexts,
+    ganesh::context_options::{ContextOptions, PersistentCacheHandle},
+    vk as sk,
+};
 
-pub(crate) struct Vk {
+use crate::shader_cache;
+
+pub(crate) struct SharedVk {
     pub(crate) entry: ash::Entry,
     pub(crate) instance: ash::Instance,
     pub(crate) physical: vk::PhysicalDevice,
     pub(crate) device: ash::Device,
     pub(crate) queue: vk::Queue,
     pub(crate) family: u32,
+    queue_lock: Mutex<()>,
     instance_extensions: Vec<&'static CStr>,
     device_extensions: Vec<&'static CStr>,
+}
+
+pub(crate) struct Vk {
+    inner: Arc<SharedVk>,
+}
+
+impl Deref for Vk {
+    type Target = SharedVk;
+
+    fn deref(&self) -> &Self::Target {
+        &self.inner
+    }
+}
+
+static SHARED: Mutex<Option<Arc<SharedVk>>> = Mutex::new(None);
+
+pub(crate) fn register_shared(vk: &Vk) {
+    let mut slot = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+    if slot.is_none() {
+        *slot = Some(vk.shared());
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn clear_shared_if(vk: &Vk) {
+    let mut slot = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+    if slot.as_ref().is_some_and(|existing| Arc::ptr_eq(existing, &vk.inner)) {
+        *slot = None;
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn clear_shared() {
+    *SHARED.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+pub(crate) fn shared() -> Option<Arc<SharedVk>> {
+    SHARED.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 fn names(list: &[&'static CStr]) -> Vec<*const c_char> {
@@ -85,6 +134,29 @@ impl Vk {
         device_extensions: &[&'static CStr],
         can_present: impl Fn(&ash::Entry, &ash::Instance, vk::PhysicalDevice, u32) -> bool,
     ) -> Option<Self> {
+        Self::create(instance_extensions, device_extensions, &[], can_present)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn new_with_optional(
+        instance_extensions: &[&'static CStr],
+        device_extensions: &[&'static CStr],
+        optional_device_extensions: &[&'static CStr],
+        can_present: impl Fn(&ash::Entry, &ash::Instance, vk::PhysicalDevice, u32) -> bool,
+    ) -> Option<Self> {
+        Self::create(instance_extensions, device_extensions, optional_device_extensions, can_present)
+    }
+
+    pub(crate) fn shared(&self) -> Arc<SharedVk> {
+        Arc::clone(&self.inner)
+    }
+
+    fn create(
+        instance_extensions: &[&'static CStr],
+        device_extensions: &[&'static CStr],
+        optional_device_extensions: &[&'static CStr],
+        can_present: impl Fn(&ash::Entry, &ash::Instance, vk::PhysicalDevice, u32) -> bool,
+    ) -> Option<Self> {
         // SAFETY: loads the system's Vulkan loader, which stays loaded while `entry` lives.
         let entry = unsafe { ash::Entry::load() }.ok()?;
         let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_1);
@@ -93,35 +165,60 @@ impl Vk {
         // SAFETY: the info and the names it points to outlive the call.
         let instance = unsafe { entry.create_instance(&info, None) }.ok()?;
         let made = pick(&entry, &instance, device_extensions, can_present).and_then(|(physical, family)| {
+            let mut enabled = device_extensions.to_vec();
+            if !optional_device_extensions.is_empty() {
+                // SAFETY: a device of this instance.
+                if let Ok(offered) = unsafe { instance.enumerate_device_extension_properties(physical) } {
+                    for ext in optional_device_extensions {
+                        if offered.iter().any(|e| e.extension_name_as_c_str() == Ok(*ext)) {
+                            enabled.push(*ext);
+                        }
+                    }
+                }
+            }
             let priorities = [1.0];
             let queues =
                 [vk::DeviceQueueCreateInfo::default().queue_family_index(family).queue_priorities(&priorities)];
-            let wanted = names(device_extensions);
+            let wanted = names(&enabled);
             let info = vk::DeviceCreateInfo::default().queue_create_infos(&queues).enabled_extension_names(&wanted);
             // SAFETY: a device of this instance, with what it offers.
             let device = unsafe { instance.create_device(physical, &info, None) }.ok()?;
             // SAFETY: the one queue asked for above.
             let queue = unsafe { device.get_device_queue(family, 0) };
-            Some((physical, device, queue, family))
+            Some((physical, device, queue, family, enabled))
         });
-        let Some((physical, device, queue, family)) = made else {
+        let Some((physical, device, queue, family, enabled_device_extensions)) = made else {
             // SAFETY: nothing was made of the instance.
             unsafe { instance.destroy_instance(None) };
             return None;
         };
         Some(Self {
-            entry,
-            instance,
-            physical,
-            device,
-            queue,
-            family,
-            instance_extensions: instance_extensions.to_vec(),
-            device_extensions: device_extensions.to_vec(),
+            inner: Arc::new(SharedVk {
+                entry,
+                instance,
+                physical,
+                device,
+                queue,
+                family,
+                queue_lock: Mutex::new(()),
+                instance_extensions: instance_extensions.to_vec(),
+                device_extensions: enabled_device_extensions,
+            }),
         })
     }
+}
 
-    pub(crate) fn context(&self) -> Option<DirectContext> {
+impl SharedVk {
+    #[cfg(target_os = "linux")]
+    pub(crate) fn has_device_extension(&self, name: &CStr) -> bool {
+        self.device_extensions.contains(&name)
+    }
+
+    pub(crate) fn lock_queue(&self) -> MutexGuard<'_, ()> {
+        self.queue_lock.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(crate) fn context_cached(&self) -> Option<(DirectContext, Option<PersistentCacheHandle>)> {
         let text = |list: &[&'static CStr]| list.iter().filter_map(|n| n.to_str().ok()).collect::<Vec<_>>();
         let parts = Parts {
             entry: &self.entry,
@@ -145,7 +242,24 @@ pub(crate) struct Parts<'a> {
 }
 
 impl Parts<'_> {
-    pub(crate) fn context(&self, instance_extensions: &[&str], device_extensions: &[&str]) -> Option<DirectContext> {
+    pub(crate) fn context(
+        &self,
+        instance_extensions: &[&str],
+        device_extensions: &[&str],
+    ) -> Option<(DirectContext, Option<PersistentCacheHandle>)> {
+        let mut options = ContextOptions::default();
+        let namespace = shader_cache::CacheNamespace::vulkan(self.instance, self.physical);
+        let persistent_cache = shader_cache::attach(&mut options, &namespace);
+        let context = self.make_context(instance_extensions, device_extensions, Some(&options))?;
+        Some((context, persistent_cache))
+    }
+
+    fn make_context(
+        &self,
+        instance_extensions: &[&str],
+        device_extensions: &[&str],
+        options: Option<&ContextOptions>,
+    ) -> Option<DirectContext> {
         let get_proc = |of: sk::GetProcOf| -> sk::GetProcResult {
             // SAFETY: Skia asks for functions by name, of the instance and device below.
             let found = unsafe {
@@ -171,11 +285,11 @@ impl Parts<'_> {
         .with_extensions(instance_extensions, device_extensions);
         // SAFETY: the handles outlive the context: its owners drop it before the device.
         let backend = unsafe { backend.build() };
-        direct_contexts::make_vulkan(&backend, None)
+        direct_contexts::make_vulkan(&backend, options)
     }
 }
 
-impl Drop for Vk {
+impl Drop for SharedVk {
     fn drop(&mut self) {
         // SAFETY: the last owner of both; nothing made of them is left.
         unsafe {

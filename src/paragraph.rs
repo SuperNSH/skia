@@ -399,7 +399,7 @@ impl Ret for Visit {
         let glyphs: Vec<u32> = run.glyphs.into_iter().map(u32::from).collect();
         let positions: Vec<PointOut> = run.positions.into_iter().map(Into::into).collect();
         let bounds: Vec<RectOut> = run.bounds.into_iter().map(Into::into).collect();
-        set("font", Instance::new(SkFont(run.font)).into_js(host)?)?;
+        set("font", Instance::new(SkFont::from(run.font)).into_js(host)?)?;
         set("origin", PointOut::from(run.origin).to_js(host)?)?;
         set("advance", SizeOut { width, height }.to_js(host)?)?;
         set("glyphs", glyphs.to_js(host)?)?;
@@ -540,7 +540,7 @@ mod tests {
     fn paint_with_blend(mode: BlendMode) -> Instance<SkPaint> {
         let mut paint = crate::paint::new_paint();
         paint.set_blend_mode(mode);
-        Instance::new(SkPaint(paint))
+        Instance::new(SkPaint::from(paint))
     }
 
     #[test]

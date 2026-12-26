@@ -295,6 +295,61 @@ fn build_cached_scene() -> Scene {
     Scene { root, anims: vec![Anim::CircleX { node: moving, base_x: 280.0 }] }
 }
 
+fn build_grouped_static_scene(groups: usize, shapes_per_group: usize) -> Scene {
+    let mut children = Vec::with_capacity(groups + 1);
+    for g in 0..groups {
+        let group = make_node("Group");
+        let gx = ((g % 4) * 90) as f64;
+        let gy = ((g / 4) * 60) as f64;
+        set_prop(&group, "transform", transform_value(gx, gy, None));
+        let mut shapes = Vec::with_capacity(shapes_per_group);
+        for s in 0..shapes_per_group {
+            let sx = ((s % 4) * 18) as f64;
+            let sy = ((s / 4) * 18) as f64;
+            let shape = match s % 3 {
+                0 => {
+                    let rect = make_node("Rect");
+                    set_prop(&rect, "x", Value::Number(sx));
+                    set_prop(&rect, "y", Value::Number(sy));
+                    set_prop(&rect, "width", Value::Number(14.0));
+                    set_prop(&rect, "height", Value::Number(14.0));
+                    rect
+                }
+                1 => {
+                    let circle = make_node("Circle");
+                    set_prop(&circle, "cx", Value::Number(sx + 7.0));
+                    set_prop(&circle, "cy", Value::Number(sy + 7.0));
+                    set_prop(&circle, "r", Value::Number(7.0));
+                    circle
+                }
+                _ => {
+                    let path = make_node("Path");
+                    set_prop(&path, "path", Value::Text("M 0 0 L 14 14 L 0 14 Z".into()));
+                    set_prop(&path, "transform", transform_value(sx, sy, None));
+                    path
+                }
+            };
+            set_prop(&shape, "color", Value::Color(rgb(0x3498db)));
+            if s % 2 == 0 {
+                shape.set_children(Nodes(vec![make_gradient(sx, sy, sx + 14.0, sy + 14.0).rc()]));
+            }
+            shapes.push(shape.rc());
+        }
+        group.set_children(Nodes(shapes));
+        children.push(group.rc());
+    }
+    let moving = make_node("Circle");
+    set_prop(&moving, "cx", Value::Number(20.0));
+    set_prop(&moving, "cy", Value::Number(220.0));
+    set_prop(&moving, "r", Value::Number(12.0));
+    set_prop(&moving, "color", Value::Color(rgb(0xfb61da)));
+    children.push(moving.rc());
+
+    let root = make_node("Group");
+    root.set_children(Nodes(children));
+    Scene { root, anims: vec![Anim::CircleX { node: moving, base_x: 20.0 }] }
+}
+
 fn percentile(sorted: &[f64], p: f64) -> f64 {
     let idx = (p * (sorted.len() - 1) as f64) as usize;
     sorted[idx]
@@ -356,6 +411,14 @@ fn scene_benchmark_checksum_is_deterministic() {
     let cached_sum_b = checksum(&cached_b).unwrap();
     assert_ne!(cached_sum_a, 0);
     assert_eq!(cached_sum_a, cached_sum_b);
+
+    let grouped_a = build_grouped_static_scene(4, 8);
+    let grouped_b = build_grouped_static_scene(4, 8);
+    measure(&grouped_a, 10).unwrap();
+    let grouped_sum_a = checksum(&grouped_a).unwrap();
+    let grouped_sum_b = checksum(&grouped_b).unwrap();
+    assert_ne!(grouped_sum_a, 0);
+    assert_eq!(grouped_sum_a, grouped_sum_b);
 }
 
 #[test]
@@ -392,4 +455,14 @@ fn recorder_benchmark() {
     println!("\nCached primitives: 200 frames");
     println!("  picture  {:9.1} us median  {:9.1} us p95", cached_timing.median_us, cached_timing.p95_us);
     println!("  checksum {cached_sum:016x}");
+
+    let grouped = build_grouped_static_scene(8, 12);
+    crate::scene::reset_subtree_cache_stats();
+    let grouped_timing = measure(&grouped, 200).unwrap();
+    let (hits, misses, bytes) = crate::scene::subtree_cache_stats();
+    let grouped_sum = checksum(&grouped).unwrap();
+    println!("\nGrouped static subtrees: 8x12 static + 1 animated sibling, 200 frames");
+    println!("  picture  {:9.1} us median  {:9.1} us p95", grouped_timing.median_us, grouped_timing.p95_us);
+    println!("  cache    {hits} hits  {misses} misses  {bytes} bytes");
+    println!("  checksum {grouped_sum:016x}");
 }

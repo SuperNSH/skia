@@ -1,3 +1,8 @@
+use std::{
+    cell::Cell,
+    rc::{Rc, Weak},
+};
+
 use nsh_core::prelude::*;
 use skia_safe::{BlendMode, Blender, Data, Paint, RuntimeEffect, runtime_effect::ChildPtr};
 
@@ -8,7 +13,26 @@ use crate::{
 };
 
 #[class]
-pub struct SkPaint(pub(crate) Paint);
+pub struct SkPaint(pub(crate) Paint, Rc<Cell<u64>>);
+
+impl From<Paint> for SkPaint {
+    fn from(paint: Paint) -> Self {
+        Self(paint, Rc::new(Cell::new(1)))
+    }
+}
+
+impl SkPaint {
+    pub(crate) fn gen_token(&self) -> (u64, Weak<Cell<u64>>) {
+        (self.1.get(), Rc::downgrade(&self.1))
+    }
+    fn bump(&self) {
+        self.1.set(self.1.get().wrapping_add(1));
+    }
+    #[cfg(test)]
+    pub(crate) fn gen_strong_count(&self) -> usize {
+        Rc::strong_count(&self.1)
+    }
+}
 
 pub(crate) fn new_paint() -> Paint {
     let mut paint = Paint::default();
@@ -22,7 +46,7 @@ const PLUS_DARKER: &str = "vec4 main(vec4 src, vec4 dst) {
     return vec4(c, outAlpha);
 }";
 
-/// react-native-skia's `plusDarker`, which is none of Skia's blend modes.
+// why: react-native-skia's plusDarker is none of Skia's built-in blend modes.
 pub(crate) fn set_plus_darker(paint: &mut Paint) {
     fn made() -> Option<Blender> {
         RuntimeEffect::make_for_blender(PLUS_DARKER, None).ok()?.make_blender(Data::new_empty(), None::<&[ChildPtr]>)
@@ -34,18 +58,22 @@ pub(crate) fn set_plus_darker(paint: &mut Paint) {
 #[class]
 impl SkPaint {
     pub fn new() -> Self {
-        Self(new_paint())
+        Self::from(new_paint())
     }
     pub fn copy(&self) -> SkPaint {
-        Self(self.0.clone())
+        Self::from(self.0.clone())
     }
     pub fn reset(&mut self) {
         self.0 = Paint::default();
+        self.bump();
     }
     pub fn assign(this: Instance<Self>, paint: Instance<SkPaint>) {
         if !this.ptr_eq(&paint) {
             let other = paint.with(|p| p.0.clone());
-            this.with_mut(|p| p.0 = other);
+            this.with_mut(|p| {
+                p.0 = other;
+                p.bump();
+            });
         }
     }
     pub fn get_color(&self) -> Vec<f32> {
@@ -69,15 +97,19 @@ impl SkPaint {
     }
     pub fn set_color(&mut self, color: ColorArg) {
         self.0.set_color4f(color.0, None);
+        self.bump();
     }
     pub fn set_alphaf(&mut self, alpha: f32) {
         self.0.set_alpha_f(alpha);
+        self.bump();
     }
     pub fn set_anti_alias(&mut self, on: bool) {
         self.0.set_anti_alias(on);
+        self.bump();
     }
     pub fn set_dither(&mut self, on: bool) {
         self.0.set_dither(on);
+        self.bump();
     }
     pub fn set_blend_mode(&mut self, mode: i32) -> Result<(), String> {
         match mode {
@@ -85,39 +117,50 @@ impl SkPaint {
             1002 => done(self.0.set_blend_mode(BlendMode::Plus)),
             _ => done(self.0.set_blend_mode(enums::blend(mode)?)),
         }
+        self.bump();
         Ok(())
     }
     pub fn set_style(&mut self, style: i32) -> Result<(), String> {
         self.0.set_style(enums::paint_style(style)?);
+        self.bump();
         Ok(())
     }
     pub fn set_stroke_cap(&mut self, cap: i32) -> Result<(), String> {
         self.0.set_stroke_cap(enums::cap(cap)?);
+        self.bump();
         Ok(())
     }
     pub fn set_stroke_join(&mut self, join: i32) -> Result<(), String> {
         self.0.set_stroke_join(enums::join(join)?);
+        self.bump();
         Ok(())
     }
     pub fn set_stroke_miter(&mut self, limit: f32) {
         self.0.set_stroke_miter(limit);
+        self.bump();
     }
     pub fn set_stroke_width(&mut self, width: f32) {
         self.0.set_stroke_width(width);
+        self.bump();
     }
     pub fn set_shader(&mut self, shader: Option<Instance<SkShader>>) {
         self.0.set_shader(inner(&shader, |s| &s.0));
+        self.bump();
     }
     pub fn set_color_filter(&mut self, filter: Option<Instance<SkColorFilter>>) {
         self.0.set_color_filter(inner(&filter, |s| &s.0));
+        self.bump();
     }
     pub fn set_image_filter(&mut self, filter: Option<Instance<SkImageFilter>>) {
         self.0.set_image_filter(inner(&filter, |s| &s.0));
+        self.bump();
     }
     pub fn set_mask_filter(&mut self, filter: Option<Instance<SkMaskFilter>>) {
         self.0.set_mask_filter(inner(&filter, |s| &s.0));
+        self.bump();
     }
     pub fn set_path_effect(&mut self, effect: Option<Instance<SkPathEffect>>) {
         self.0.set_path_effect(inner(&effect, |s| &s.0));
+        self.bump();
     }
 }

@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.87"
 name = "nsh-skia-safe"
-version = "0.158.1"
+version = "0.158.2"
 authors = ["Armin Sander <armin@replicator.org>"]
 build = false
 autolib = false
@@ -21,7 +21,7 @@ autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "rust-skia's skia-safe 0.158.0 for nsh-skia, on nsh-skia-bindings, with FlushInfo's callbacks"
+description = "rust-skia's skia-safe 0.158.0 for nsh-skia, with FlushInfo callbacks and Ganesh PersistentCache"
 homepage = "https://github.com/rust-skia/rust-skia"
 documentation = "https://docs.rs/skia-safe/0.158.0"
 readme = "README.md"
@@ -160,7 +160,7 @@ name = "skia_safe"
 path = "src/lib.rs"
 doctest = false
 
-# nsh-skia: without rust-skia's wgpu features: skia-wgpu needs crates.io's skia-bindings, which an app with this crate cannot link.
+# why: skia-wgpu depends on crates.io's skia-bindings, which conflicts with links = "skia".
 [lints.rust.unexpected_cfgs]
 level = "warn"
 check-cfg = ['cfg(feature, values("_wgpu", "wgpu", "wgpu-30"))']
@@ -178,7 +178,7 @@ optional = true
 
 [dependencies.skia-bindings]
 package = "nsh-skia-bindings"
-version = "=0.158.0"
+version = "=0.158.1"
 path = "../skia-bindings"
 default-features = false
 
