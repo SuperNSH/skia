@@ -1,13 +1,14 @@
 use std::{
-    collections::BTreeSet,
+    collections::VecDeque,
     sync::{Condvar, Mutex, MutexGuard},
 };
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 struct State<T> {
     targets: FxHashMap<u32, T>,
-    dirty: BTreeSet<u32>,
+    dirty: VecDeque<u32>,
+    dirty_set: FxHashSet<u32>,
     gone: Vec<u32>,
 }
 
@@ -20,7 +21,12 @@ pub(crate) type Next<T> = (Vec<u32>, Option<(u32, T)>);
 
 impl<T> Default for Queue<T> {
     fn default() -> Self {
-        let state = State { targets: FxHashMap::default(), dirty: BTreeSet::new(), gone: Vec::new() };
+        let state = State {
+            targets: FxHashMap::default(),
+            dirty: VecDeque::new(),
+            dirty_set: FxHashSet::default(),
+            gone: Vec::new(),
+        };
         Self { state: Mutex::new(state), ready: Condvar::new() }
     }
 }
@@ -31,20 +37,27 @@ impl<T: Clone> Queue<T> {
     }
 
     pub(crate) fn redraw(&self, id: u32) {
-        self.lock().dirty.insert(id);
-        self.ready.notify_one();
+        let mut state = self.lock();
+        if state.targets.contains_key(&id) && state.dirty_set.insert(id) {
+            state.dirty.push_back(id);
+            drop(state);
+            self.ready.notify_one();
+        }
     }
 
     pub(crate) fn show(&self, id: u32, target: T) {
         let mut state = self.lock();
         state.targets.insert(id, target);
-        state.dirty.insert(id);
-        drop(state);
-        self.ready.notify_one();
+        if state.dirty_set.insert(id) {
+            state.dirty.push_back(id);
+            drop(state);
+            self.ready.notify_one();
+        }
     }
 
     pub(crate) fn forget(&self, id: u32) {
         let mut state = self.lock();
+        state.dirty_set.remove(&id);
         if state.targets.remove(&id).is_some() {
             state.gone.push(id);
             drop(state);
@@ -55,13 +68,20 @@ impl<T: Clone> Queue<T> {
     pub(crate) fn next(&self) -> Next<T> {
         let mut state = self.lock();
         loop {
-            if !state.gone.is_empty() {
-                return (std::mem::take(&mut state.gone), None);
-            }
-            while let Some(id) = state.dirty.pop_first() {
-                if let Some(target) = state.targets.get(&id) {
-                    return (Vec::new(), Some((id, target.clone())));
+            let next = loop {
+                let Some(id) = state.dirty.pop_front() else {
+                    break None;
+                };
+                if !state.dirty_set.remove(&id) {
+                    continue;
                 }
+                if let Some(target) = state.targets.get(&id) {
+                    break Some((id, target.clone()));
+                }
+            };
+            let gone = std::mem::take(&mut state.gone);
+            if !gone.is_empty() || next.is_some() {
+                return (gone, next);
             }
             state = self.ready.wait(state).unwrap_or_else(|e| e.into_inner());
         }
@@ -83,5 +103,50 @@ mod tests {
         queue.forget(1);
         queue.forget(3);
         assert_eq!(queue.next(), (vec![1], None));
+    }
+
+    #[test]
+    fn repeated_redraws_do_not_starve_other_targets() {
+        let queue = Queue::default();
+        queue.show(1, "a");
+        queue.show(2, "b");
+        queue.redraw(1);
+        assert_eq!(queue.next(), (vec![], Some((1, "a"))));
+        queue.redraw(1);
+        assert_eq!(queue.next(), (vec![], Some((2, "b"))));
+        assert_eq!(queue.next(), (vec![], Some((1, "a"))));
+    }
+
+    #[test]
+    fn redraw_skips_absent_and_already_dirty_targets() {
+        let queue = Queue::default();
+        queue.redraw(1);
+        {
+            let state = queue.lock();
+            assert!(state.dirty.is_empty());
+            assert!(state.dirty_set.is_empty());
+        }
+        queue.show(1, "a");
+        queue.redraw(1);
+        queue.redraw(1);
+        queue.show(2, "b");
+        assert_eq!(queue.lock().dirty.len(), 2);
+        assert_eq!(queue.next(), (vec![], Some((1, "a"))));
+        assert_eq!(queue.next(), (vec![], Some((2, "b"))));
+        let state = queue.lock();
+        assert!(state.dirty.is_empty());
+        assert!(state.dirty_set.is_empty());
+    }
+
+    #[test]
+    fn next_returns_gone_together_with_next_target() {
+        let queue = Queue::default();
+        queue.show(1, "a");
+        queue.show(2, "b");
+        queue.forget(1);
+        queue.show(1, "c");
+        assert_eq!(queue.next(), (vec![1], Some((1, "c"))));
+        assert_eq!(queue.next(), (vec![], Some((2, "b"))));
+        assert!(queue.lock().dirty_set.is_empty());
     }
 }

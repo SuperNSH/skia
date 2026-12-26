@@ -19,7 +19,7 @@ use std::{
     cell::RefCell,
     rc::Rc,
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, OnceLock,
         atomic::{AtomicU32, Ordering},
     },
 };
@@ -53,7 +53,14 @@ pub(crate) fn surface_props(device_independent_fonts: bool) -> Option<skia_safe:
 }
 
 #[cfg(any(target_os = "linux", test))]
-pub(crate) struct Pending(Mutex<Option<FxHashSet<u32>>>);
+#[derive(Default)]
+struct PendingState {
+    ids: FxHashSet<u32>,
+    scheduled: bool,
+}
+
+#[cfg(any(target_os = "linux", test))]
+pub(crate) struct Pending(Mutex<Option<PendingState>>);
 
 #[cfg(any(target_os = "linux", test))]
 impl Pending {
@@ -61,12 +68,20 @@ impl Pending {
         Self(Mutex::new(None))
     }
     pub(crate) fn mark(&self, id: u32) -> bool {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(id)
+        let mut guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let state = guard.get_or_insert_default();
+        state.ids.insert(id);
+        let schedule = !state.scheduled;
+        state.scheduled = true;
+        schedule
     }
-    pub(crate) fn clear(&self, id: u32) {
-        if let Some(ids) = self.0.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-            ids.remove(&id);
-        }
+    pub(crate) fn take(&self) -> Vec<u32> {
+        let mut guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(state) = guard.as_mut() else {
+            return Vec::new();
+        };
+        state.scheduled = false;
+        state.ids.drain().collect()
     }
 }
 
@@ -86,12 +101,13 @@ pub(crate) fn frame(id: u32) -> Option<Frame> {
 }
 
 pub(crate) fn show(id: u32, picture: Picture, reads_target: bool) {
-    PICTURES
+    let old = PICTURES
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .get_or_insert_default()
         .pictures
         .insert(id, (picture, reads_target));
+    drop(old);
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     apple::redraw(id);
     #[cfg(target_os = "linux")]
@@ -112,10 +128,11 @@ impl SkiaHost {
         NEXT.fetch_add(1, Ordering::Relaxed)
     }
     pub fn release(id: u32) {
-        if let Some(frames) = PICTURES.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-            frames.pictures.remove(&id);
+        let old = PICTURES.lock().unwrap_or_else(|e| e.into_inner()).as_mut().and_then(|frames| {
             frames.device_independent_fonts.remove(&id);
-        }
+            frames.pictures.remove(&id)
+        });
+        drop(old);
     }
     pub fn set_device_independent_fonts(id: u32, enabled: bool) {
         let mut frames = PICTURES.lock().unwrap_or_else(|e| e.into_inner());
@@ -149,32 +166,44 @@ pub struct SkiaImageProps {
     pub scale: Prop<f64>,
 }
 
+#[derive(Default)]
+struct Held {
+    surface: Option<(Surface, bool)>,
+    pool: [Option<Arc<Vec<u8>>>; 2],
+}
+
 #[component]
 pub fn SkiaImage(props: SkiaImageProps) -> impl IntoElement {
-    let held = Rc::new(RefCell::new(None));
+    let held = Rc::new(RefCell::new(Held::default()));
     let src = move || {
         props.frame.get();
         let (w, h, scale) = (props.width.get() as f32, props.height.get() as f32, props.scale.get() as f32);
-        let (pw, ph, pixels) = pixels(&held, props.canvas.get(), w, h, scale).unwrap_or((1, 1, vec![0; 4]));
-        ImageSrc::rgba(pw, ph, Pixels(Arc::new(pixels))).size(Size::new(px(w), px(h)))
+        let (pw, ph, pixels) = pixels(&held, props.canvas.get(), w, h, scale).unwrap_or_else(|| {
+            static EMPTY: OnceLock<Arc<Vec<u8>>> = OnceLock::new();
+            (1, 1, Arc::clone(EMPTY.get_or_init(|| Arc::new(vec![0; 4]))))
+        });
+        ImageSrc::rgba(pw, ph, Pixels(pixels)).size(Size::new(px(w), px(h)))
     };
     image(src)
 }
 
-fn pixels(held: &RefCell<Option<(Surface, bool)>>, id: u32, w: f32, h: f32, scale: f32) -> Option<(u32, u32, Vec<u8>)> {
+fn pixels(held: &RefCell<Held>, id: u32, w: f32, h: f32, scale: f32) -> Option<(u32, u32, Arc<Vec<u8>>)> {
     let frame = frame(id)?;
     let (pw, ph) = ((w * scale).round().max(1.0) as i32, (h * scale).round().max(1.0) as i32);
     let mut held = held.borrow_mut();
     if held
+        .surface
         .as_ref()
         .is_none_or(|(s, dif)| (s.width(), s.height()) != (pw, ph) || *dif != frame.device_independent_fonts)
     {
-        *held = None;
+        held.surface = None;
         let info = ImageInfo::new((pw, ph), ColorType::RGBA8888, AlphaType::Premul, None);
         let props = surface_props(frame.device_independent_fonts);
-        *held = Some((skia_safe::surfaces::raster(&info, None, props.as_ref())?, frame.device_independent_fonts));
+        held.surface =
+            Some((skia_safe::surfaces::raster(&info, None, props.as_ref())?, frame.device_independent_fonts));
     }
-    let (surface, _) = held.as_mut()?;
+    let Held { surface, pool } = &mut *held;
+    let (surface, _) = surface.as_mut()?;
     let canvas = surface.canvas();
     canvas.clear(skia_safe::Color::TRANSPARENT);
     canvas.save();
@@ -182,8 +211,27 @@ fn pixels(held: &RefCell<Option<(Surface, bool)>>, id: u32, w: f32, h: f32, scal
     canvas.restore();
     let info = ImageInfo::new((pw, ph), ColorType::RGBA8888, AlphaType::Unpremul, None);
     let row = pw as usize * 4;
-    let mut out = vec![0; row * ph as usize];
-    surface.read_pixels(&info, &mut out, row, (0, 0)).then_some((pw as u32, ph as u32, out))
+    let needed = row * ph as usize;
+    let out = if let Some(i) = pool.iter().position(|s| s.as_ref().is_some_and(|a| Arc::strong_count(a) == 1)) {
+        let Some(arc) = pool[i].as_mut() else { return None };
+        let Some(buf) = Arc::get_mut(arc) else { return None };
+        buf.resize(needed, 0);
+        if !surface.read_pixels(&info, buf, row, (0, 0)) {
+            return None;
+        }
+        Arc::clone(arc)
+    } else {
+        let mut buf = vec![0; needed];
+        if !surface.read_pixels(&info, &mut buf, row, (0, 0)) {
+            return None;
+        }
+        let arc = Arc::new(buf);
+        if let Some(empty) = pool.iter_mut().find(|s| s.is_none()) {
+            *empty = Some(Arc::clone(&arc));
+        }
+        arc
+    };
+    Some((pw as u32, ph as u32, out))
 }
 
 struct Pixels(Arc<Vec<u8>>);
@@ -236,37 +284,61 @@ mod tests {
         let id = u32::MAX - 4;
         let rect = skia_safe::Rect::from_wh(2., 2.);
         let empty = crate::canvas::record(rect, |_| Ok(())).unwrap();
-        let held = RefCell::new(None);
+        let held = RefCell::new(Held::default());
         put(id, empty);
         SkiaHost::set_device_independent_fonts(id, false);
         assert!(pixels(&held, id, 2., 2., 1.).is_some());
         assert_eq!(
-            held.borrow().as_ref().map(|(s, dif)| (s.props().is_use_device_independent_fonts(), *dif)),
+            held.borrow().surface.as_ref().map(|(s, dif)| (s.props().is_use_device_independent_fonts(), *dif)),
             Some((false, false))
         );
         SkiaHost::set_device_independent_fonts(id, true);
         assert!(pixels(&held, id, 2., 2., 1.).is_some());
         assert_eq!(
-            held.borrow().as_ref().map(|(s, dif)| (s.props().is_use_device_independent_fonts(), *dif)),
+            held.borrow().surface.as_ref().map(|(s, dif)| (s.props().is_use_device_independent_fonts(), *dif)),
             Some((true, true))
         );
         SkiaHost::set_device_independent_fonts(id, false);
         assert!(pixels(&held, id, 2., 2., 1.).is_some());
         assert_eq!(
-            held.borrow().as_ref().map(|(s, dif)| (s.props().is_use_device_independent_fonts(), *dif)),
+            held.borrow().surface.as_ref().map(|(s, dif)| (s.props().is_use_device_independent_fonts(), *dif)),
             Some((false, false))
         );
         SkiaHost::release(id);
     }
 
     #[test]
-    fn a_canvas_is_pending_once_until_its_redraw_runs() {
+    fn pending_batches_dirty_ids_until_taken() {
         let pending = Pending::new();
         assert!(pending.mark(1));
         assert!(!pending.mark(1));
-        assert!(pending.mark(2));
-        pending.clear(1);
+        assert!(!pending.mark(2));
+        let mut taken = pending.take();
+        taken.sort_unstable();
+        assert_eq!(taken, vec![1, 2]);
+        assert!(pending.take().is_empty());
         assert!(pending.mark(1));
+    }
+
+    #[test]
+    fn image_frame_reuses_released_buffer_and_allocates_while_held() {
+        let id = u32::MAX - 5;
+        let rect = skia_safe::Rect::from_wh(2., 2.);
+        let empty = crate::canvas::record(rect, |_| Ok(())).unwrap();
+        let held = RefCell::new(Held::default());
+        put(id, empty);
+        let first = pixels(&held, id, 2., 2., 1.).unwrap().2;
+        let first_ptr = first.as_ptr();
+        let second = pixels(&held, id, 2., 2., 1.).unwrap().2;
+        let second_ptr = second.as_ptr();
+        assert_ne!(second_ptr, first_ptr);
+        drop(first);
+        let third = pixels(&held, id, 2., 2., 1.).unwrap().2;
+        assert_eq!(third.as_ptr(), first_ptr);
+        drop(second);
+        let fourth = pixels(&held, id, 2., 2., 1.).unwrap().2;
+        assert_eq!(fourth.as_ptr(), second_ptr);
+        SkiaHost::release(id);
     }
 
     #[test]
@@ -278,11 +350,11 @@ mod tests {
         })
         .unwrap();
         let empty = crate::canvas::record(rect, |_| Ok(())).unwrap();
-        let held = RefCell::new(None);
+        let held = RefCell::new(Held::default());
         put(u32::MAX, red);
-        assert_eq!(pixels(&held, u32::MAX, 2., 2., 1.).unwrap().2, [255, 0, 0, 255].repeat(4));
+        assert_eq!(*pixels(&held, u32::MAX, 2., 2., 1.).unwrap().2, [255, 0, 0, 255].repeat(4));
         put(u32::MAX, empty);
-        assert_eq!(pixels(&held, u32::MAX, 2., 2., 1.).unwrap().2, [0; 16]);
-        assert_eq!(held.borrow().as_ref().map(|(s, _)| (s.width(), s.height())), Some((2, 2)));
+        assert_eq!(*pixels(&held, u32::MAX, 2., 2., 1.).unwrap().2, [0; 16]);
+        assert_eq!(held.borrow().surface.as_ref().map(|(s, _)| (s.width(), s.height())), Some((2, 2)));
     }
 }

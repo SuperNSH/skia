@@ -1,6 +1,6 @@
 use std::{
     cell::{Cell, RefCell},
-    ffi::{CString, c_char, c_void},
+    ffi::{CStr, c_char, c_void},
     rc::Rc,
     sync::{OnceLock, atomic::Ordering},
 };
@@ -26,11 +26,13 @@ pub(crate) fn redraw(id: u32) {
     if !PENDING.mark(id) {
         return;
     }
-    glib::idle_add_full(glib::Priority::DEFAULT, move || {
-        PENDING.clear(id);
+    glib::idle_add_full(glib::Priority::DEFAULT, || {
+        let ids = PENDING.take();
         AREAS.with_borrow(|a| {
-            if let Some(area) = a.get(&id) {
-                area.queue_render();
+            for id in ids {
+                if let Some(area) = a.get(&id) {
+                    area.queue_render();
+                }
             }
         });
         glib::ControlFlow::Break
@@ -64,17 +66,16 @@ fn loaders() -> &'static [GetProc] {
     })
 }
 
-fn load(name: &str) -> *const c_void {
-    let Ok(function) = CString::new(name) else { return std::ptr::null() };
-    // SAFETY: what the loaders are asked for is a string.
-    let mut found = loaders().iter().map(|get| unsafe { get(function.as_ptr()) });
+fn load_cstr(name: &CStr) -> *const c_void {
+    // SAFETY: loaders accept a NUL-terminated C string.
+    let mut found = loaders().iter().map(|get| unsafe { get(name.as_ptr()) });
     found.find(|f| !f.is_null()).unwrap_or(std::ptr::null())
 }
 
 fn gl_int(name: u32) -> Option<i32> {
     static GET: OnceLock<Option<GetIntegerv>> = OnceLock::new();
-    // SAFETY: load gives null or glGetIntegerv, which has this type.
-    let get = GET.get_or_init(|| unsafe { std::mem::transmute(load("glGetIntegerv")) }).as_ref()?;
+    // SAFETY: load_cstr gives null or glGetIntegerv, which has this type.
+    let get = GET.get_or_init(|| unsafe { std::mem::transmute(load_cstr(c"glGetIntegerv")) }).as_ref()?;
     let mut v = 0;
     // SAFETY: a context is current.
     unsafe { get(name, &mut v) };
@@ -82,6 +83,7 @@ fn gl_int(name: u32) -> Option<i32> {
 }
 
 const GL_DRAW_FRAMEBUFFER_BINDING: u32 = 0x8CA6;
+const GL_RESOURCE_CACHE_LIMIT: usize = 64 * 1024 * 1024;
 
 type Framebuffer = (u32, (i32, i32), bool);
 
@@ -91,11 +93,26 @@ struct Gl {
 }
 
 fn draw(area: &gtk::GLArea, state: &mut Option<Gl>, id: u32) -> Option<()> {
+    let scale = area.scale_factor();
+    let (w, h) = (area.width() * scale, area.height() * scale);
+    if w <= 0 || h <= 0 {
+        return None;
+    }
     let frame = super::frame(id);
     let dif = frame.as_ref().is_some_and(|f| f.device_independent_fonts);
     if state.is_none() {
-        *state = direct_contexts::make_gl(gl::Interface::new_load_with(load)?, None)
-            .map(|context| Gl { surface: None, context });
+        #[cfg(debug_assertions)]
+        let options = gpu::ContextOptions::default();
+        #[cfg(not(debug_assertions))]
+        let options = {
+            let mut options = gpu::ContextOptions::default();
+            options.skip_gl_error_checks = gpu::ganesh::context_options::Enable::Yes;
+            options
+        };
+        *state = direct_contexts::make_gl(gl::Interface::new_load_with_cstr(load_cstr)?, &options).map(|mut context| {
+            context.set_resource_cache_limit(GL_RESOURCE_CACHE_LIMIT);
+            Gl { surface: None, context }
+        });
         if state.is_none() {
             eprintln!("nsh-skia: Skia made no GL context: canvases draw nothing");
         }
@@ -103,8 +120,7 @@ fn draw(area: &gtk::GLArea, state: &mut Option<Gl>, id: u32) -> Option<()> {
     let Gl { surface, context } = state.as_mut()?;
     // why: GTK4 draws its own widgets with this GL context, so the GL state Skia remembers is stale each frame.
     context.reset(None);
-    let scale = area.scale_factor();
-    let key = (gl_int(GL_DRAW_FRAMEBUFFER_BINDING)? as u32, (area.width() * scale, area.height() * scale), dif);
+    let key = (gl_int(GL_DRAW_FRAMEBUFFER_BINDING)? as u32, (w, h), dif);
     if surface.as_ref().is_none_or(|(made, _)| *made != key) {
         *surface = None;
         let info = gl::FramebufferInfo { fboid: key.0, format: gl::Format::RGBA8.into(), ..Default::default() };
@@ -173,9 +189,14 @@ impl NativeComponent for CanvasComponent {
         if name == "canvas" {
             let id = value.and_then(JsonValue::as_u64).unwrap_or(0) as u32;
             let old = self.id.replace(id);
+            if old == id {
+                return;
+            }
             AREAS.with_borrow_mut(|a| {
                 a.remove(&old);
-                a.insert(id, self.area.clone());
+                if id != 0 {
+                    a.insert(id, self.area.clone());
+                }
             });
             self.area.queue_render();
         }
