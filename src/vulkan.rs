@@ -1,7 +1,13 @@
 use std::ffi::{CStr, c_char};
 
 use ash::vk::{self, Handle};
-use skia_safe::gpu::{DirectContext, direct_contexts, vk as sk};
+use skia_safe::gpu::{
+    DirectContext, direct_contexts,
+    ganesh::context_options::{ContextOptions, PersistentCacheHandle},
+    vk as sk,
+};
+
+use crate::shader_cache;
 
 pub(crate) struct Vk {
     pub(crate) entry: ash::Entry,
@@ -156,7 +162,21 @@ impl Vk {
         })
     }
 
+    #[cfg(any(target_os = "android", windows))]
     pub(crate) fn context(&self) -> Option<DirectContext> {
+        let text = |list: &[&'static CStr]| list.iter().filter_map(|n| n.to_str().ok()).collect::<Vec<_>>();
+        let parts = Parts {
+            entry: &self.entry,
+            instance: &self.instance,
+            physical: self.physical,
+            device: &self.device,
+            queue: self.queue,
+            family: self.family,
+        };
+        parts.make_context(&text(&self.instance_extensions), &text(&self.device_extensions), None)
+    }
+
+    pub(crate) fn context_cached(&self) -> Option<(DirectContext, Option<PersistentCacheHandle>)> {
         let text = |list: &[&'static CStr]| list.iter().filter_map(|n| n.to_str().ok()).collect::<Vec<_>>();
         let parts = Parts {
             entry: &self.entry,
@@ -180,7 +200,24 @@ pub(crate) struct Parts<'a> {
 }
 
 impl Parts<'_> {
-    pub(crate) fn context(&self, instance_extensions: &[&str], device_extensions: &[&str]) -> Option<DirectContext> {
+    pub(crate) fn context(
+        &self,
+        instance_extensions: &[&str],
+        device_extensions: &[&str],
+    ) -> Option<(DirectContext, Option<PersistentCacheHandle>)> {
+        let mut options = ContextOptions::default();
+        let namespace = shader_cache::CacheNamespace::vulkan(self.instance, self.physical);
+        let persistent_cache = shader_cache::attach(&mut options, &namespace);
+        let context = self.make_context(instance_extensions, device_extensions, Some(&options))?;
+        Some((context, persistent_cache))
+    }
+
+    fn make_context(
+        &self,
+        instance_extensions: &[&str],
+        device_extensions: &[&str],
+        options: Option<&ContextOptions>,
+    ) -> Option<DirectContext> {
         let get_proc = |of: sk::GetProcOf| -> sk::GetProcResult {
             // SAFETY: Skia asks for functions by name, of the instance and device below.
             let found = unsafe {
@@ -206,7 +243,7 @@ impl Parts<'_> {
         .with_extensions(instance_extensions, device_extensions);
         // SAFETY: the handles outlive the context: its owners drop it before the device.
         let backend = unsafe { backend.build() };
-        direct_contexts::make_vulkan(&backend, None)
+        direct_contexts::make_vulkan(&backend, options)
     }
 }
 

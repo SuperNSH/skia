@@ -25,6 +25,8 @@ mod prop;
 #[cfg(not(target_arch = "wasm32"))]
 mod scene;
 #[cfg(not(target_arch = "wasm32"))]
+mod shader_cache;
+#[cfg(not(target_arch = "wasm32"))]
 mod skottie;
 #[cfg(not(target_arch = "wasm32"))]
 mod value;
