@@ -109,13 +109,15 @@ struct CachedShader {
     shader: Option<Shader>,
 }
 
+type CachedPatch = ([Point; 12], Option<[skia_safe::Color; 4]>, Option<[Point; 4]>);
+
 #[derive(Default)]
 struct Cache {
     path: Option<(u64, skia_safe::Path)>,
     text_blob: Option<CachedTextBlob>,
     glyphs: Option<(Vec<u16>, Vec<Point>)>,
     vertices: Option<skia_safe::Vertices>,
-    patch: Option<([Point; 12], Option<[skia_safe::Color; 4]>, Option<[Point; 4]>)>,
+    patch: Option<CachedPatch>,
     atlas: Option<(Vec<Rect>, Vec<RSXform>)>,
     atlas_colors: Option<Option<Box<[skia_safe::Color]>>>,
     raster_image: Option<((u32, bool), skia_safe::Image)>,

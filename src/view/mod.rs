@@ -213,8 +213,8 @@ fn pixels(held: &RefCell<Held>, id: u32, w: f32, h: f32, scale: f32) -> Option<(
     let row = pw as usize * 4;
     let needed = row * ph as usize;
     let out = if let Some(i) = pool.iter().position(|s| s.as_ref().is_some_and(|a| Arc::strong_count(a) == 1)) {
-        let Some(arc) = pool[i].as_mut() else { return None };
-        let Some(buf) = Arc::get_mut(arc) else { return None };
+        let arc = pool[i].as_mut()?;
+        let buf = Arc::get_mut(arc)?;
         buf.resize(needed, 0);
         if !surface.read_pixels(&info, buf, row, (0, 0)) {
             return None;
