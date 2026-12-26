@@ -1,7 +1,8 @@
 use std::{
     borrow::Cow,
-    cell::{RefCell, RefMut},
-    rc::Rc,
+    cell::{Cell, RefCell, RefMut},
+    collections::{BTreeMap, HashSet},
+    rc::{Rc, Weak},
 };
 
 use nsh_core::{
@@ -18,8 +19,10 @@ use skia_safe::{
 use crate::{
     args::enums,
     canvas::{SkCanvas, atlas_draw, default_blend, four_colors, raster, record, svg_on},
-    objects::{SkImage, SkPicture, SkRuntimeEffect, get, noise, set_uniform, vertices, with_gradient},
-    paint::{new_paint, set_plus_darker},
+    objects::{
+        SkFont, SkImage, SkMatrix, SkPicture, SkRuntimeEffect, get, noise, set_uniform, vertices, with_gradient,
+    },
+    paint::{SkPaint, new_paint, set_plus_darker},
     paragraph::SkParagraph,
     path::{Stroke, done, stroked, trimmed},
     prop::{KnownKey as P, PAINT_MASK},
@@ -92,9 +95,264 @@ pub(crate) struct Node {
     z_index: f32,
     children: Vec<NodeRc>,
     drawing: Vec<NodeRc>,
+    parents: Vec<Weak<RefCell<Node>>>,
+    subtree_dirty: Cell<bool>,
+    clean_frames: Cell<u8>,
     families: u16,
     cache: RefCell<Cache>,
     errors: Vec<String>,
+}
+
+const SUBTREE_CACHE_MAX_BYTES: usize = 32 * 1024 * 1024;
+const SUBTREE_CACHE_CLEAN_FRAMES: u8 = 2;
+const SUBTREE_CACHE_MIN_OPS: usize = 4;
+
+#[derive(Clone)]
+enum SubtreeDep {
+    Gen(Weak<Cell<u64>>, u64),
+    Image(Weak<RefCell<Node>>, P, u32),
+    Path(Weak<RefCell<Node>>, P, u64),
+}
+
+impl SubtreeDep {
+    fn valid(&self) -> bool {
+        match self {
+            SubtreeDep::Gen(weak, expected) => weak.upgrade().is_some_and(|cell| cell.get() == *expected),
+            SubtreeDep::Image(weak, key, expected) => weak.upgrade().is_some_and(|rc| {
+                let Ok(node) = rc.try_borrow() else { return false };
+                matches!(node.get(*key), Some(Value::Image(img)) if img.with(|i| i.0.unique_id()) == *expected)
+            }),
+            SubtreeDep::Path(weak, key, expected) => weak.upgrade().is_some_and(|rc| {
+                let Ok(node) = rc.try_borrow() else { return false };
+                matches!(node.get(*key), Some(Value::Path(path)) if path.with(|p| p.0.generation_id()) == *expected)
+            }),
+        }
+    }
+}
+
+struct SubtreeCacheKey {
+    share_gpu: bool,
+    parent_opacity_bits: u32,
+    parent_paint: Paint,
+}
+
+impl SubtreeCacheKey {
+    fn new(share_gpu: bool, parent: &Level) -> Self {
+        Self { share_gpu, parent_opacity_bits: parent.opacity.to_bits(), parent_paint: parent.paint.clone() }
+    }
+    fn matches(&self, share_gpu: bool, parent: &Level) -> bool {
+        self.share_gpu == share_gpu
+            && self.parent_opacity_bits == parent.opacity.to_bits()
+            && self.parent_paint == parent.paint
+    }
+}
+
+struct SubtreePicture {
+    picture: Picture,
+    reads_target: bool,
+    key: SubtreeCacheKey,
+    deps: Vec<SubtreeDep>,
+    approx_bytes: usize,
+    lru_seq: u64,
+}
+
+impl Drop for SubtreePicture {
+    fn drop(&mut self) {
+        lru_remove(self.lru_seq);
+    }
+}
+
+struct SubtreeLruEntry {
+    node: Weak<RefCell<Node>>,
+    bytes: usize,
+}
+
+#[derive(Default)]
+struct SubtreeLru {
+    next_seq: u64,
+    total_bytes: usize,
+    entries: BTreeMap<u64, SubtreeLruEntry>,
+    #[cfg(test)]
+    max_bytes_override: Option<usize>,
+    #[cfg(test)]
+    hits: u64,
+    #[cfg(test)]
+    misses: u64,
+}
+
+impl SubtreeLru {
+    fn max_bytes(&self) -> usize {
+        #[cfg(test)]
+        if let Some(cap) = self.max_bytes_override {
+            return cap;
+        }
+        SUBTREE_CACHE_MAX_BYTES
+    }
+    fn alloc_seq(&mut self) -> u64 {
+        self.next_seq = self.next_seq.wrapping_add(1);
+        if self.next_seq == 0 {
+            self.next_seq = 1;
+        }
+        self.next_seq
+    }
+}
+
+thread_local! {
+    static SUBTREE_LRU: RefCell<SubtreeLru> = RefCell::new(SubtreeLru::default());
+}
+
+fn lru_remove(seq: u64) {
+    let _ = SUBTREE_LRU.try_with(|lru| {
+        if let Ok(mut lru) = lru.try_borrow_mut()
+            && let Some(entry) = lru.entries.remove(&seq)
+        {
+            lru.total_bytes = lru.total_bytes.saturating_sub(entry.bytes);
+        }
+    });
+}
+
+fn lru_touch(old_seq: u64, node: Weak<RefCell<Node>>, bytes: usize) -> u64 {
+    SUBTREE_LRU.with(|lru| {
+        let mut lru = lru.borrow_mut();
+        if let Some(entry) = lru.entries.remove(&old_seq) {
+            lru.total_bytes = lru.total_bytes.saturating_sub(entry.bytes);
+        }
+        let seq = lru.alloc_seq();
+        lru.total_bytes = lru.total_bytes.saturating_add(bytes);
+        lru.entries.insert(seq, SubtreeLruEntry { node, bytes });
+        seq
+    })
+}
+
+fn lru_register(node: Weak<RefCell<Node>>, bytes: usize) -> Option<u64> {
+    let (seq, evicted) = SUBTREE_LRU.with(|lru| {
+        let mut lru = lru.borrow_mut();
+        let cap = lru.max_bytes();
+        if bytes > cap {
+            return (None, Vec::new());
+        }
+        let mut evicted = Vec::new();
+        while lru.total_bytes.saturating_add(bytes) > cap {
+            let Some((seq, entry)) = lru.entries.pop_first() else { break };
+            lru.total_bytes = lru.total_bytes.saturating_sub(entry.bytes);
+            evicted.push((seq, entry.node));
+        }
+        let seq = lru.alloc_seq();
+        lru.total_bytes = lru.total_bytes.saturating_add(bytes);
+        lru.entries.insert(seq, SubtreeLruEntry { node, bytes });
+        (Some(seq), evicted)
+    });
+    for (evicted_seq, weak_node) in evicted {
+        if let Some(rc) = weak_node.upgrade()
+            && let Ok(n) = rc.try_borrow()
+            && let Ok(mut cache) = n.cache.try_borrow_mut()
+            && cache.subtree_picture.as_ref().is_some_and(|p| p.lru_seq == evicted_seq)
+        {
+            cache.subtree_picture = None;
+        }
+    }
+    seq
+}
+
+#[cfg(test)]
+pub(crate) fn subtree_cache_stats() -> (u64, u64, usize) {
+    SUBTREE_LRU.with(|lru| {
+        let lru = lru.borrow();
+        (lru.hits, lru.misses, lru.total_bytes)
+    })
+}
+
+#[cfg(test)]
+pub(crate) fn reset_subtree_cache_stats() {
+    SUBTREE_LRU.with(|lru| {
+        let mut lru = lru.borrow_mut();
+        lru.hits = 0;
+        lru.misses = 0;
+    });
+}
+
+fn mark_subtree_dirty(start: &NodeRc) {
+    let mut stack = vec![start.clone()];
+    while let Some(rc) = stack.pop() {
+        let parents = {
+            let Ok(mut node) = rc.try_borrow_mut() else { continue };
+            if node.subtree_dirty.get() {
+                continue;
+            }
+            node.subtree_dirty.set(true);
+            node.clean_frames.set(0);
+            node.cache.get_mut().drop_subtree_picture();
+            node.parents.retain(|p| p.strong_count() > 0);
+            node.parents.iter().filter_map(Weak::upgrade).collect::<Vec<_>>()
+        };
+        stack.extend(parents);
+    }
+}
+
+fn subtree_drawing_at_least(node: &Node, target: usize) -> bool {
+    let mut count = 0usize;
+    let mut stack: Vec<NodeRc> = node.drawing.clone();
+    let mut visited = 0usize;
+    while let Some(rc) = stack.pop() {
+        visited += 1;
+        if visited > 64 {
+            return true;
+        }
+        let Ok(child) = rc.try_borrow() else { continue };
+        match child.kind {
+            Kind::Group | Kind::Layer => {
+                stack.extend(child.drawing.iter().cloned());
+            }
+            Kind::Box => {
+                count += 1 + child
+                    .children
+                    .iter()
+                    .filter(|c| c.try_borrow().is_ok_and(|s| s.kind == Kind::BoxShadow))
+                    .count();
+            }
+            Kind::Picture | Kind::ImageSVG => return true,
+            _ => count += 1,
+        }
+        if count >= target {
+            return true;
+        }
+    }
+    false
+}
+
+fn collect_subtree_deps(node_rc: &NodeRc, seen: &mut HashSet<usize>, deps: &mut Vec<SubtreeDep>) {
+    if !seen.insert(Rc::as_ptr(node_rc) as usize) {
+        return;
+    }
+    let Ok(node) = node_rc.try_borrow() else { return };
+    for (key, value) in &node.props {
+        match value {
+            Value::Paint(p) => {
+                let (version, weak) = p.with(SkPaint::gen_token);
+                deps.push(SubtreeDep::Gen(weak, version));
+            }
+            Value::Font(f) => {
+                let (version, weak) = f.with(SkFont::gen_token);
+                deps.push(SubtreeDep::Gen(weak, version));
+            }
+            Value::Matrix(m) => {
+                let (version, weak) = m.with(SkMatrix::gen_token);
+                deps.push(SubtreeDep::Gen(weak, version));
+            }
+            Value::Image(img) => {
+                let id = img.with(|i| i.0.unique_id());
+                deps.push(SubtreeDep::Image(Rc::downgrade(node_rc), *key, id));
+            }
+            Value::Path(path) => {
+                let version = path.with(|p| p.0.generation_id());
+                deps.push(SubtreeDep::Path(Rc::downgrade(node_rc), *key, version));
+            }
+            _ => {}
+        }
+    }
+    for child in &node.children {
+        collect_subtree_deps(child, seen, deps);
+    }
 }
 
 struct CachedTextBlob {
@@ -134,6 +392,8 @@ struct Cache {
     blend_image_filter: Option<(Vec<ImageFilter>, ImageFilter)>,
     path_effect: Option<(Option<Matrix>, Option<u64>, Option<PathEffect>)>,
     sum_path_effect: Option<(Vec<PathEffect>, PathEffect)>,
+    subtree_picture: Option<SubtreePicture>,
+    subtree_skip: bool,
 }
 
 impl Cache {
@@ -278,6 +538,11 @@ impl Cache {
         self.path_effect = None;
         self.sum_path_effect = None;
     }
+
+    fn drop_subtree_picture(&mut self) {
+        self.subtree_picture = None;
+        self.subtree_skip = false;
+    }
 }
 
 fn cached<'a, T>(
@@ -329,6 +594,7 @@ struct Drawn {
 }
 
 fn picture_of(root: &NodeRc, width: f32, height: f32, on_active_gpu: bool) -> Res<Drawn> {
+    root.borrow().subtree_dirty.set(false);
     let (mut errors, mut reads_target) = (Vec::new(), false);
     let picture = record(Rect::from_wh(width, height), |canvas| {
         let mut ctx = Ctx {
@@ -338,6 +604,7 @@ fn picture_of(root: &NodeRc, width: f32, height: f32, on_active_gpu: bool) -> Re
             share_gpu: on_active_gpu,
             reads_target: false,
             layer_depth: 0,
+            has_uncacheable: false,
             color_filters: Vec::new(),
             image_filters: Vec::new(),
             shaders: Vec::new(),
@@ -389,6 +656,9 @@ impl SkNode {
             z_index: 0.0,
             children: Vec::new(),
             drawing: Vec::new(),
+            parents: Vec::new(),
+            subtree_dirty: Cell::new(false),
+            clean_frames: Cell::new(0),
             families: 0,
             cache: RefCell::default(),
             errors: Vec::new(),
@@ -423,11 +693,38 @@ impl SkNode {
                 drawing.push(child.clone());
             }
         }
-        let mut node = self.0.borrow_mut();
-        node.children = children.0;
-        node.drawing = drawing;
-        node.families = families;
-        node.cache.get_mut().invalidate_children();
+        let self_weak = Rc::downgrade(&self.0);
+        let (removed, added) = {
+            let mut node = self.0.borrow_mut();
+            let same = node.children.len() == children.0.len()
+                && node.children.iter().zip(&children.0).all(|(a, b)| Rc::ptr_eq(a, b));
+            if same {
+                return;
+            }
+            let removed: Vec<NodeRc> =
+                node.children.iter().filter(|old| !children.0.iter().any(|c| Rc::ptr_eq(old, c))).cloned().collect();
+            let added: Vec<NodeRc> =
+                children.0.iter().filter(|new| !node.children.iter().any(|c| Rc::ptr_eq(new, c))).cloned().collect();
+            node.children = children.0;
+            node.drawing = drawing;
+            node.families = families;
+            node.cache.get_mut().invalidate_children();
+            (removed, added)
+        };
+        for child in removed {
+            if let Ok(mut c) = child.try_borrow_mut() {
+                c.parents.retain(|p| p.strong_count() > 0 && !p.ptr_eq(&self_weak));
+            }
+        }
+        for child in added {
+            if let Ok(mut c) = child.try_borrow_mut() {
+                c.parents.retain(|p| p.strong_count() > 0);
+                if !c.parents.iter().any(|p| p.ptr_eq(&self_weak)) {
+                    c.parents.push(self_weak.clone());
+                }
+            }
+        }
+        mark_subtree_dirty(&self.0);
     }
     pub fn picture(&self, width: f32, height: f32) -> Result<SkPicture, String> {
         let Drawn { picture, errors, .. } = picture_of(&self.0, width, height, false)?;
@@ -483,13 +780,16 @@ impl SkNode {
     }
     fn set_known(&self, key: P, value: Value) -> Result<(), String> {
         let value = value.prepared(key)?;
-        self.0.borrow_mut().put(key, value);
+        let changed = self.0.borrow_mut().put(key, value);
+        if changed {
+            mark_subtree_dirty(&self.0);
+        }
         Ok(())
     }
 }
 
 impl Node {
-    fn put(&mut self, key: P, value: Value) {
+    fn put(&mut self, key: P, value: Value) -> bool {
         let at = if self.present & key.bit() == 0 { None } else { self.props.iter().position(|(k, _)| *k == key) };
         match (at, value) {
             (Some(i), Value::Null) => {
@@ -499,18 +799,20 @@ impl Node {
                     self.z_index = 0.0;
                 }
                 self.cache.get_mut().invalidate(key);
+                true
             }
             (Some(i), value) => {
                 if self.props[i].1.same_scalar_or_bytes(&value) {
-                    return;
+                    return false;
                 }
                 if key == P::ZIndex {
                     self.z_index = value.number().unwrap_or(0.0);
                 }
                 self.props[i].1 = value;
                 self.cache.get_mut().invalidate(key);
+                true
             }
-            (None, Value::Null) => {}
+            (None, Value::Null) => false,
             (None, value) => {
                 if key == P::ZIndex {
                     self.z_index = value.number().unwrap_or(0.0);
@@ -518,6 +820,7 @@ impl Node {
                 self.props.push((key, value));
                 self.present |= key.bit();
                 self.cache.get_mut().invalidate(key);
+                true
             }
         }
     }
@@ -898,6 +1201,7 @@ fn make_color_filter(node: &Node) -> Res<ColorFilter> {
 fn push_color_filters<'a>(nodes: impl Iterator<Item = &'a NodeRc>, stack: &mut Vec<ColorFilter>) -> Res<()> {
     for node in nodes {
         let node = node.borrow();
+        node.subtree_dirty.set(false);
         let first = stack.len();
         push_color_filters(node.children.iter(), stack)?;
         if node.kind == Kind::LerpColorFilter {
@@ -978,6 +1282,7 @@ fn make_path_effect(node: &Node, raw: Option<Matrix>) -> Res<Option<PathEffect>>
 fn push_path_effects<'a>(nodes: impl Iterator<Item = &'a NodeRc>, stack: &mut Vec<PathEffect>) -> Res<()> {
     for node in nodes {
         let node = node.borrow();
+        node.subtree_dirty.set(false);
         let first = stack.len();
         push_path_effects(node.children.iter(), stack)?;
         if node.kind == Kind::SumPathEffect {
@@ -1079,6 +1384,7 @@ fn eval_shader(node: &Node, children: &[Shader], share_gpu: bool) -> Res<Option<
 fn push_shaders<'a>(nodes: impl Iterator<Item = &'a NodeRc>, stack: &mut Vec<Shader>, share_gpu: bool) -> Res<()> {
     for node in nodes {
         let node = node.borrow();
+        node.subtree_dirty.set(false);
         let first = stack.len();
         push_shaders(node.children.iter(), stack, share_gpu)?;
         let made = eval_shader(&node, &stack[first..], share_gpu)?;
@@ -1285,6 +1591,7 @@ fn push_image_filters<'a>(
 ) -> Res<()> {
     for node in nodes {
         let node = node.borrow();
+        node.subtree_dirty.set(false);
         if node.family() == Family::Shaders {
             let first = shader_stack.len();
             push_shaders(node.children.iter(), shader_stack, share_gpu)?;
@@ -1383,6 +1690,7 @@ fn push_image_filters<'a>(
 fn mask_filter(node: &Node) -> Res<Option<MaskFilter>> {
     let Some(mask) = node.of(Family::MaskFilters).last() else { return Ok(None) };
     let mask = mask.borrow();
+    mask.subtree_dirty.set(false);
     let made = cached(
         &mask.cache,
         |c| &mut c.mask,
@@ -1468,6 +1776,7 @@ struct Ctx<'a> {
     share_gpu: bool,
     reads_target: bool,
     layer_depth: usize,
+    has_uncacheable: bool,
     color_filters: Vec<ColorFilter>,
     image_filters: Vec<ImageFilter>,
     shaders: Vec<Shader>,
@@ -1554,7 +1863,7 @@ impl Ctx<'_> {
         let shaders = self.shaders.len();
         let path_effects = self.path_effects.len();
         let sort = self.sort.len();
-        let res = self.node(&node.borrow(), level);
+        let res = self.node(node, level);
         self.color_filters.truncate(color_filters);
         self.image_filters.truncate(image_filters);
         self.shaders.truncate(shaders);
@@ -1568,7 +1877,152 @@ impl Ctx<'_> {
         }
     }
 
-    fn node(&mut self, node: &Node, parent: &Level) -> Res<()> {
+    fn node(&mut self, node_rc: &NodeRc, parent: &Level) -> Res<()> {
+        let node = node_rc.borrow();
+        let was_dirty = node.subtree_dirty.replace(false);
+        if matches!(node.kind, Kind::BackdropFilter | Kind::Skottie) {
+            self.has_uncacheable = true;
+        }
+        let is_group = matches!(node.kind, Kind::Group | Kind::Layer);
+        if is_group && was_dirty {
+            node.clean_frames.set(0);
+            node.cache.borrow_mut().drop_subtree_picture();
+        } else if is_group
+            && self.declarations.is_empty()
+            && !node.has(Family::Paints)
+            && !node.cache.borrow().subtree_skip
+        {
+            enum Lookup {
+                Hit(Picture, bool, u64, usize),
+                Stale,
+                Empty,
+            }
+            let lookup = {
+                let cache = node.cache.borrow();
+                match cache.subtree_picture.as_ref() {
+                    Some(cached)
+                        if cached.key.matches(self.share_gpu, parent) && cached.deps.iter().all(SubtreeDep::valid) =>
+                    {
+                        Lookup::Hit(cached.picture.clone(), cached.reads_target, cached.lru_seq, cached.approx_bytes)
+                    }
+                    Some(_) => Lookup::Stale,
+                    None => Lookup::Empty,
+                }
+            };
+            match lookup {
+                Lookup::Hit(pic, reads_target, old_seq, bytes) => {
+                    let new_seq = lru_touch(old_seq, Rc::downgrade(node_rc), bytes);
+                    if let Ok(mut cache) = node.cache.try_borrow_mut()
+                        && let Some(cached) = cache.subtree_picture.as_mut()
+                        && cached.lru_seq == old_seq
+                    {
+                        cached.lru_seq = new_seq;
+                    }
+                    #[cfg(test)]
+                    SUBTREE_LRU.with(|lru| lru.borrow_mut().hits += 1);
+                    if self.layer_depth == 0 {
+                        self.reads_target |= reads_target;
+                    }
+                    done(self.canvas.draw_picture(&pic, None, None));
+                    return Ok(());
+                }
+                Lookup::Stale => {
+                    #[cfg(test)]
+                    SUBTREE_LRU.with(|lru| lru.borrow_mut().misses += 1);
+                    node.cache.borrow_mut().drop_subtree_picture();
+                    node.clean_frames.set(0);
+                }
+                Lookup::Empty => {
+                    let clean = node.clean_frames.get().saturating_add(1);
+                    node.clean_frames.set(clean);
+                    if clean >= SUBTREE_CACHE_CLEAN_FRAMES {
+                        return self.record_subtree(node_rc, &node, parent);
+                    }
+                }
+            }
+        }
+        self.node_body(&node, parent)
+    }
+
+    fn record_subtree(&mut self, node_rc: &NodeRc, node: &Node, parent: &Level) -> Res<()> {
+        if !subtree_drawing_at_least(node, SUBTREE_CACHE_MIN_OPS) {
+            node.cache.borrow_mut().subtree_skip = true;
+            return self.node_body(node, parent);
+        }
+        #[cfg(test)]
+        SUBTREE_LRU.with(|lru| lru.borrow_mut().misses += 1);
+        let mut sub_errors = Vec::new();
+        let mut sub_reads_target = false;
+        let mut sub_has_uncacheable = false;
+        let mut sub_declarations = Vec::new();
+        let mut body_err = None;
+        let picture = record(crate::canvas::EVERYTHING, |canvas| {
+            let mut sub_ctx = Ctx {
+                canvas,
+                declarations: Vec::new(),
+                errors: &mut sub_errors,
+                share_gpu: self.share_gpu,
+                reads_target: false,
+                layer_depth: 0,
+                has_uncacheable: false,
+                color_filters: Vec::new(),
+                image_filters: Vec::new(),
+                shaders: Vec::new(),
+                path_effects: Vec::new(),
+                sort: Vec::new(),
+                uniforms: Vec::new(),
+            };
+            if let Err(e) = sub_ctx.node_body(node, parent) {
+                body_err = Some(e);
+            }
+            sub_reads_target = sub_ctx.reads_target;
+            sub_has_uncacheable = sub_ctx.has_uncacheable;
+            sub_declarations = sub_ctx.declarations;
+            Ok(())
+        })?;
+        self.has_uncacheable |= sub_has_uncacheable;
+        if let Some(e) = body_err {
+            self.errors.extend(sub_errors);
+            return Err(e);
+        }
+        if self.layer_depth == 0 {
+            self.reads_target |= sub_reads_target;
+        }
+        self.errors.extend(sub_errors.iter().cloned());
+        if !sub_declarations.is_empty() {
+            self.declarations.extend(sub_declarations);
+            node.cache.borrow_mut().subtree_skip = true;
+            done(self.canvas.draw_picture(&picture, None, None));
+            return Ok(());
+        }
+        done(self.canvas.draw_picture(&picture, None, None));
+        if !sub_errors.is_empty() {
+            return Ok(());
+        }
+        if sub_has_uncacheable || picture.approximate_op_count_nested(true) < SUBTREE_CACHE_MIN_OPS {
+            node.cache.borrow_mut().subtree_skip = true;
+            return Ok(());
+        }
+        let approx_bytes = picture.approximate_bytes_used();
+        let Some(lru_seq) = lru_register(Rc::downgrade(node_rc), approx_bytes) else {
+            node.cache.borrow_mut().subtree_skip = true;
+            return Ok(());
+        };
+        let mut deps = Vec::new();
+        let mut seen = HashSet::new();
+        collect_subtree_deps(node_rc, &mut seen, &mut deps);
+        node.cache.borrow_mut().subtree_picture = Some(SubtreePicture {
+            picture,
+            reads_target: sub_reads_target,
+            key: SubtreeCacheKey::new(self.share_gpu, parent),
+            deps,
+            approx_bytes,
+            lru_seq,
+        });
+        Ok(())
+    }
+
+    fn node_body(&mut self, node: &Node, parent: &Level) -> Res<()> {
         let mut own = None;
         let has_effects = node.families & EFFECTS != 0;
         if has_effects || node.has_paint() {
@@ -1585,6 +2039,7 @@ impl Ctx<'_> {
         let level = own.as_ref().unwrap_or(parent);
         for paint in node.of(Family::Paints) {
             let paint = paint.borrow();
+            paint.subtree_dirty.set(false);
             let mut declared = Level { paint: new_paint(), opacity: level.opacity };
             set_paint(&mut declared, &paint, true)?;
             let mark = self.collect_effects(&paint)?;
@@ -1959,6 +2414,7 @@ impl Ctx<'_> {
         let mut inner = Vec::new();
         for shadow in node.children.iter().filter(|c| c.borrow().kind == Kind::BoxShadow) {
             let s = shadow.borrow();
+            s.subtree_dirty.set(false);
             let color = s.color().unwrap_or(Color4f::new(0., 0., 0., 1.));
             let mut p = new_paint();
             p.set_color4f(Color4f { a: color.a * paint.alpha_f(), ..color }, None);
@@ -3128,5 +3584,440 @@ mod tests {
 
         let invalid = SkNode::new("Rect".into()).unwrap();
         assert!(matches!(root_with(&invalid).present(u32::MAX, 4., 4.), Ok(Some(errs)) if !errs.is_empty()));
+    }
+
+    fn make_rect(x: f64, y: f64, w: f64, h: f64, color: &str) -> SkNode {
+        let rect = SkNode::new("Rect".into()).unwrap();
+        rect.set("x".into(), Value::Number(x)).unwrap();
+        rect.set("y".into(), Value::Number(y)).unwrap();
+        rect.set("width".into(), Value::Number(w)).unwrap();
+        rect.set("height".into(), Value::Number(h)).unwrap();
+        rect.set("color".into(), Value::Text(color.into())).unwrap();
+        rect
+    }
+
+    fn make_cacheable_group(color: &str) -> (SkNode, Vec<SkNode>) {
+        let group = SkNode::new("Group".into()).unwrap();
+        let children: Vec<SkNode> = (0..4).map(|i| make_rect(i as f64 * 2., 0., 2., 2., color)).collect();
+        group.set_children(Nodes(children.iter().map(SkNode::rc).collect()));
+        (group, children)
+    }
+
+    fn warm_until_cached(root: &SkNode, w: f32, h: f32) {
+        for _ in 0..=SUBTREE_CACHE_CLEAN_FRAMES {
+            root.picture(w, h).unwrap();
+        }
+    }
+
+    fn has_subtree_picture(node: &SkNode) -> bool {
+        node.rc().borrow().cache.borrow().subtree_picture.is_some()
+    }
+
+    fn is_dirty(node: &SkNode) -> bool {
+        node.rc().borrow().subtree_dirty.get()
+    }
+
+    struct LruCapGuard(Option<usize>);
+
+    impl LruCapGuard {
+        fn set(cap: usize) -> Self {
+            let prev = SUBTREE_LRU.with(|lru| lru.borrow_mut().max_bytes_override.replace(cap));
+            Self(prev)
+        }
+    }
+
+    impl Drop for LruCapGuard {
+        fn drop(&mut self) {
+            SUBTREE_LRU.with(|lru| lru.borrow_mut().max_bytes_override = self.0);
+        }
+    }
+
+    #[test]
+    fn dirty_propagation_stops_at_already_dirty_ancestor() {
+        let grandparent = SkNode::new("Group".into()).unwrap();
+        let parent = SkNode::new("Group".into()).unwrap();
+        let child = make_rect(0., 0., 4., 4., "red");
+        parent.set_children(Nodes(vec![child.rc()]));
+        grandparent.set_children(Nodes(vec![parent.rc()]));
+        grandparent.picture(10., 10.).unwrap();
+        assert!(!is_dirty(&grandparent));
+        assert!(!is_dirty(&parent));
+        assert!(!is_dirty(&child));
+
+        parent.rc().borrow().subtree_dirty.set(true);
+        child.set("width".into(), Value::Number(6.)).unwrap();
+        assert!(is_dirty(&child));
+        assert!(is_dirty(&parent));
+        assert!(!is_dirty(&grandparent));
+    }
+
+    #[test]
+    fn z_index_change_marks_parent_dirty() {
+        let (group, children) = make_cacheable_group("red");
+        let root = root_with(&group);
+        warm_until_cached(&root, 10., 10.);
+        assert!(has_subtree_picture(&group));
+
+        children[0].set("zIndex".into(), Value::Number(2.)).unwrap();
+        assert!(is_dirty(&group));
+        assert!(is_dirty(&root));
+        assert!(!has_subtree_picture(&group));
+
+        warm_until_cached(&root, 10., 10.);
+        assert!(has_subtree_picture(&group));
+        children[0].set("zIndex".into(), Value::Number(2.)).unwrap();
+        assert!(!is_dirty(&group));
+        assert!(has_subtree_picture(&group));
+    }
+
+    #[test]
+    fn set_children_and_shared_child_propagate_dirty() {
+        let (group_a, mut children_a) = make_cacheable_group("red");
+        let (group_b, _) = make_cacheable_group("blue");
+        let shared = make_rect(0., 0., 4., 4., "green");
+        let mut list_a: Vec<NodeRc> = children_a.iter().map(SkNode::rc).collect();
+        list_a.push(shared.rc());
+        group_a.set_children(Nodes(list_a.clone()));
+        let group_b_children: Vec<NodeRc> =
+            (0..4).map(|i| make_rect(i as f64 * 2., 0., 2., 2., "blue").rc()).chain([shared.rc()]).collect();
+        group_b.set_children(Nodes(group_b_children));
+        let root = SkNode::new("Group".into()).unwrap();
+        root.set_children(Nodes(vec![group_a.rc(), group_b.rc()]));
+        warm_until_cached(&root, 10., 10.);
+        assert!(has_subtree_picture(&group_a));
+        assert!(has_subtree_picture(&group_b));
+
+        group_a.set_children(Nodes(list_a.clone()));
+        assert!(!is_dirty(&group_a));
+        assert!(has_subtree_picture(&group_a));
+
+        shared.set("color".into(), Value::Text("yellow".into())).unwrap();
+        assert!(is_dirty(&group_a));
+        assert!(is_dirty(&group_b));
+        assert!(!has_subtree_picture(&group_a));
+        assert!(!has_subtree_picture(&group_b));
+
+        warm_until_cached(&root, 10., 10.);
+        assert!(has_subtree_picture(&group_a));
+        assert!(has_subtree_picture(&group_b));
+
+        children_a.swap(0, 1);
+        let reordered: Vec<NodeRc> = children_a.iter().map(SkNode::rc).chain([shared.rc()]).collect();
+        group_a.set_children(Nodes(reordered));
+        assert!(is_dirty(&group_a));
+        assert!(!has_subtree_picture(&group_a));
+
+        warm_until_cached(&root, 10., 10.);
+        let removed_shared: Vec<NodeRc> = children_a.iter().map(SkNode::rc).collect();
+        group_a.set_children(Nodes(removed_shared));
+        assert!(is_dirty(&group_a));
+        assert!(!has_subtree_picture(&group_a));
+
+        warm_until_cached(&root, 10., 10.);
+        shared.set("width".into(), Value::Number(8.)).unwrap();
+        assert!(!is_dirty(&group_a));
+        assert!(is_dirty(&group_b));
+        assert!(has_subtree_picture(&group_a));
+        assert!(!has_subtree_picture(&group_b));
+
+        let extra = make_rect(0., 0., 1., 1., "white");
+        let with_extra: Vec<NodeRc> = children_a.iter().map(SkNode::rc).chain([extra.rc()]).collect();
+        group_a.set_children(Nodes(with_extra));
+        assert!(is_dirty(&group_a));
+        assert!(!has_subtree_picture(&group_a));
+    }
+
+    #[test]
+    fn same_scalar_or_bytes_and_custom_prop_do_not_dirty_subtree() {
+        let (group, children) = make_cacheable_group("red");
+        let root = root_with(&group);
+        warm_until_cached(&root, 10., 10.);
+        assert!(has_subtree_picture(&group));
+
+        children[0].set("color".into(), Value::Text("red".into())).unwrap();
+        children[0].set("width".into(), Value::Number(2.)).unwrap();
+        children[0].set("customFlag".into(), Value::Bool(true)).unwrap();
+        assert!(!is_dirty(&children[0]));
+        assert!(!is_dirty(&group));
+        assert!(!is_dirty(&root));
+        assert!(has_subtree_picture(&group));
+    }
+
+    #[test]
+    fn external_mutations_invalidate_cached_subtree() {
+        use crate::{args::ColorArg, canvas::SkSurface};
+
+        let paint = Instance::new(SkPaint::new());
+        paint.with_mut(|p| p.set_color(ColorArg(Color4f::new(1., 0., 0., 1.))));
+        let p_rect = SkNode::new("Rect".into()).unwrap();
+        p_rect.set("width".into(), Value::Number(10.)).unwrap();
+        p_rect.set("height".into(), Value::Number(10.)).unwrap();
+        p_rect.set("paint".into(), Value::Paint(paint.clone())).unwrap();
+        let p_group = SkNode::new("Group".into()).unwrap();
+        p_group.set_children(Nodes(vec![
+            p_rect.rc(),
+            make_rect(0., 0., 1., 1., "black").rc(),
+            make_rect(1., 0., 1., 1., "black").rc(),
+            make_rect(2., 0., 1., 1., "black").rc(),
+        ]));
+        let p_root = root_with(&p_group);
+        warm_until_cached(&p_root, 10., 10.);
+        assert!(has_subtree_picture(&p_group));
+        assert_eq!(paint.with(SkPaint::gen_strong_count), 1);
+        assert_eq!(pixel(&p_root.snapshot(10., 10., 1.).unwrap(), 8, 8), [255, 0, 0, 255]);
+        paint.with_mut(|p| p.set_color(ColorArg(Color4f::new(0., 0., 1., 1.))));
+        assert_eq!(pixel(&p_root.snapshot(10., 10., 1.).unwrap(), 8, 8), [0, 0, 255, 255]);
+        assert!(!has_subtree_picture(&p_group));
+
+        let font = Instance::new(SkFont::new(None, Some(10.)));
+        let text = SkNode::new("Text".into()).unwrap();
+        text.set("font".into(), Value::Font(font.clone())).unwrap();
+        text.set("text".into(), Value::Text("A".into())).unwrap();
+        text.set("x".into(), Value::Number(0.)).unwrap();
+        text.set("y".into(), Value::Number(16.)).unwrap();
+        let f_group = SkNode::new("Group".into()).unwrap();
+        f_group.set_children(Nodes(vec![
+            text.rc(),
+            make_rect(0., 0., 1., 1., "red").rc(),
+            make_rect(1., 0., 1., 1., "red").rc(),
+            make_rect(2., 0., 1., 1., "red").rc(),
+        ]));
+        let f_root = root_with(&f_group);
+        warm_until_cached(&f_root, 40., 40.);
+        assert!(has_subtree_picture(&f_group));
+        assert_eq!(font.with(SkFont::gen_strong_count), 1);
+        font.with_mut(|f| f.set_size(24.));
+        reset_subtree_cache_stats();
+        f_root.picture(40., 40.).unwrap();
+        assert_eq!(subtree_cache_stats().0, 0);
+        assert!(!has_subtree_picture(&f_group));
+
+        let matrix = Instance::new(SkMatrix::new(None));
+        let m_group = SkNode::new("Group".into()).unwrap();
+        let m_rect = make_rect(0., 0., 4., 4., "red");
+        m_rect.set("matrix".into(), Value::Matrix(matrix.clone())).unwrap();
+        m_group.set_children(Nodes(vec![
+            m_rect.rc(),
+            make_rect(0., 6., 1., 1., "green").rc(),
+            make_rect(1., 6., 1., 1., "green").rc(),
+            make_rect(2., 6., 1., 1., "green").rc(),
+        ]));
+        let m_root = root_with(&m_group);
+        warm_until_cached(&m_root, 12., 12.);
+        assert!(has_subtree_picture(&m_group));
+        assert_eq!(matrix.with(SkMatrix::gen_strong_count), 1);
+        assert_eq!(pixel(&m_root.snapshot(12., 12., 1.).unwrap(), 1, 1), [255, 0, 0, 255]);
+        SkMatrix::translate(matrix, 6., 0.);
+        let img = m_root.snapshot(12., 12., 1.).unwrap();
+        assert_eq!((pixel(&img, 1, 1), pixel(&img, 7, 1)), (vec![0, 0, 0, 0], vec![255, 0, 0, 255]));
+        assert!(!has_subtree_picture(&m_group));
+
+        let red = SkSurface::make(4, 4).unwrap();
+        red.get_canvas()
+            .draw(|c| {
+                c.clear(skia_safe::Color::RED);
+            })
+            .unwrap();
+        let blue = SkSurface::make(4, 4).unwrap();
+        blue.get_canvas()
+            .draw(|c| {
+                c.clear(skia_safe::Color::BLUE);
+            })
+            .unwrap();
+        let output = red.make_image_snapshot(None, None).unwrap();
+        let img_node = SkNode::new("Image".into()).unwrap();
+        img_node.set("image".into(), Value::Image(output.clone())).unwrap();
+        img_node.set("width".into(), Value::Number(4.)).unwrap();
+        img_node.set("height".into(), Value::Number(4.)).unwrap();
+        let i_group = SkNode::new("Group".into()).unwrap();
+        i_group.set_children(Nodes(vec![
+            img_node.rc(),
+            make_rect(4., 0., 1., 1., "green").rc(),
+            make_rect(5., 0., 1., 1., "green").rc(),
+            make_rect(6., 0., 1., 1., "green").rc(),
+        ]));
+        let i_root = root_with(&i_group);
+        warm_until_cached(&i_root, 10., 10.);
+        assert!(has_subtree_picture(&i_group));
+        assert_eq!(pixel(&i_root.snapshot(10., 10., 1.).unwrap(), 2, 2), [255, 0, 0, 255]);
+        blue.make_image_snapshot(None, Some(output)).unwrap();
+        assert_eq!(pixel(&i_root.snapshot(10., 10., 1.).unwrap(), 2, 2), [0, 0, 255, 255]);
+        assert!(!has_subtree_picture(&i_group));
+    }
+
+    #[test]
+    fn subtree_cache_skips_backdrop_filter_skottie_and_parent_paint() {
+        let blur = SkNode::new("BlurImageFilter".into()).unwrap();
+        blur.set("blur".into(), Value::Number(2.)).unwrap();
+        let backdrop = SkNode::new("BackdropFilter".into()).unwrap();
+        backdrop.set_children(Nodes(vec![blur.rc()]));
+        let (bd_group, bd_children) = make_cacheable_group("red");
+        let mut bd_list: Vec<NodeRc> = bd_children.iter().map(SkNode::rc).collect();
+        bd_list.push(backdrop.rc());
+        bd_group.set_children(Nodes(bd_list));
+        let bd_root = root_with(&bd_group);
+        warm_until_cached(&bd_root, 10., 10.);
+        assert!(!has_subtree_picture(&bd_group));
+
+        let skottie = SkNode::new("Skottie".into()).unwrap();
+        let (sk_group, sk_children) = make_cacheable_group("red");
+        let mut sk_list: Vec<NodeRc> = sk_children.iter().map(SkNode::rc).collect();
+        sk_list.push(skottie.rc());
+        sk_group.set_children(Nodes(sk_list));
+        let sk_root = root_with(&sk_group);
+        warm_until_cached(&sk_root, 10., 10.);
+        assert!(!has_subtree_picture(&sk_group));
+
+        let paint_decl = SkNode::new("Paint".into()).unwrap();
+        paint_decl.set("color".into(), Value::Text("blue".into())).unwrap();
+        let inner = SkNode::new("Group".into()).unwrap();
+        inner.set_children(Nodes((0..4).map(|i| make_rect(i as f64 * 2., 0., 2., 2., "red").rc()).collect()));
+        let outer = SkNode::new("Group".into()).unwrap();
+        outer.set_children(Nodes(vec![paint_decl.rc(), inner.rc()]));
+        let root = root_with(&outer);
+        warm_until_cached(&root, 10., 10.);
+        assert!(!has_subtree_picture(&inner));
+        assert!(!has_subtree_picture(&outer));
+
+        let leaking = SkNode::new("Group".into()).unwrap();
+        let extra_paint = SkNode::new("Paint".into()).unwrap();
+        extra_paint.set("color".into(), Value::Text("blue".into())).unwrap();
+        let mut leaking_list: Vec<NodeRc> = (0..4).map(|_| SkNode::new("BoxShadow".into()).unwrap().rc()).collect();
+        leaking_list.push(extra_paint.rc());
+        leaking.set_children(Nodes(leaking_list));
+        let trailing = SkNode::new("Rect".into()).unwrap();
+        trailing.set("x".into(), Value::Number(0.)).unwrap();
+        trailing.set("y".into(), Value::Number(4.)).unwrap();
+        trailing.set("width".into(), Value::Number(4.)).unwrap();
+        trailing.set("height".into(), Value::Number(4.)).unwrap();
+        let leak_root = SkNode::new("Group".into()).unwrap();
+        leak_root.set_children(Nodes(vec![leaking.rc(), trailing.rc()]));
+        warm_until_cached(&leak_root, 10., 10.);
+        assert!(!has_subtree_picture(&leaking));
+        assert_eq!(pixel(&leak_root.snapshot(10., 10., 1.).unwrap(), 2, 6), [0, 0, 255, 255]);
+    }
+
+    #[test]
+    fn subtree_cache_key_includes_share_gpu_and_reads_target_rules() {
+        let (group, children) = make_cacheable_group("red");
+        children[0].set("blendMode".into(), Value::Text("multiply".into())).unwrap();
+        let root = root_with(&group);
+        for _ in 0..=SUBTREE_CACHE_CLEAN_FRAMES {
+            assert!(picture_of(&root.0, 10., 10., false).unwrap().reads_target);
+        }
+        assert!(has_subtree_picture(&group));
+
+        reset_subtree_cache_stats();
+        let drawn = picture_of(&root.0, 10., 10., false).unwrap();
+        assert!(drawn.reads_target);
+        assert_eq!(subtree_cache_stats().0, 1);
+
+        let isolated = SkNode::new("Group".into()).unwrap();
+        isolated.set("layer".into(), Value::Bool(true)).unwrap();
+        isolated.set_children(Nodes(vec![group.rc()]));
+        let isolated_root = root_with(&isolated);
+        reset_subtree_cache_stats();
+        let drawn_isolated = picture_of(&isolated_root.0, 10., 10., false).unwrap();
+        assert!(!drawn_isolated.reads_target);
+        assert_eq!(subtree_cache_stats().0, 1);
+
+        reset_subtree_cache_stats();
+        picture_of(&root.0, 10., 10., true).unwrap();
+        assert_eq!(subtree_cache_stats().0, 0);
+        assert!(!has_subtree_picture(&group));
+
+        warm_until_cached(&root, 10., 10.);
+        assert!(has_subtree_picture(&group));
+        let tinted_parent = SkNode::new("Group".into()).unwrap();
+        tinted_parent.set("opacity".into(), Value::Number(0.5)).unwrap();
+        tinted_parent.set_children(Nodes(vec![group.rc()]));
+        let tinted_root = root_with(&tinted_parent);
+        reset_subtree_cache_stats();
+        picture_of(&tinted_root.0, 10., 10., false).unwrap();
+        assert_eq!(subtree_cache_stats().0, 0);
+        assert!(!has_subtree_picture(&group));
+    }
+
+    #[test]
+    fn subtree_cache_does_not_swallow_or_cache_errors() {
+        let (group, mut children) = make_cacheable_group("red");
+        let bad_rect = SkNode::new("Rect".into()).unwrap();
+        let mut list: Vec<NodeRc> = children.drain(..).map(|c| c.rc()).collect();
+        list.push(bad_rect.rc());
+        group.set_children(Nodes(list));
+        let root = root_with(&group);
+        for _ in 0..=SUBTREE_CACHE_CLEAN_FRAMES {
+            assert!(root.picture(10., 10.).is_err());
+        }
+        assert!(!has_subtree_picture(&group));
+        assert!(root.picture(10., 10.).is_err());
+    }
+
+    #[test]
+    fn subtree_cache_lru_evicts_oldest_over_byte_cap() {
+        let (g1, _) = make_cacheable_group("red");
+        let (g2, _) = make_cacheable_group("green");
+        let (g3, _) = make_cacheable_group("blue");
+        let r1 = root_with(&g1);
+        let r2 = root_with(&g2);
+        let r3 = root_with(&g3);
+
+        warm_until_cached(&r1, 10., 10.);
+        let single_bytes = g1.rc().borrow().cache.borrow().subtree_picture.as_ref().unwrap().approx_bytes;
+        assert!(single_bytes > 0);
+        let _guard = LruCapGuard::set(single_bytes * 2);
+
+        warm_until_cached(&r2, 10., 10.);
+        assert!(has_subtree_picture(&g1));
+        assert!(has_subtree_picture(&g2));
+
+        r1.picture(10., 10.).unwrap();
+        warm_until_cached(&r3, 10., 10.);
+        assert!(has_subtree_picture(&g1));
+        assert!(!has_subtree_picture(&g2));
+        assert!(has_subtree_picture(&g3));
+        assert!(subtree_cache_stats().2 <= single_bytes * 2);
+    }
+
+    #[test]
+    fn subtree_cache_preserves_inverse_winding_and_fill() {
+        let fill = SkNode::new("Fill".into()).unwrap();
+        fill.set("color".into(), Value::Text("green".into())).unwrap();
+        let inv = SkNode::new("Path".into()).unwrap();
+        inv.set("path".into(), Value::Text("M2 2 H8 V8 H2 Z".into())).unwrap();
+        inv.set("fillType".into(), Value::Text("inverseWinding".into())).unwrap();
+        inv.set("color".into(), Value::Text("red".into())).unwrap();
+        let group = SkNode::new("Group".into()).unwrap();
+        group.set_children(Nodes(vec![
+            fill.rc(),
+            inv.rc(),
+            make_rect(1., 1., 1., 1., "blue").rc(),
+            make_rect(8., 8., 1., 1., "blue").rc(),
+        ]));
+        let warm_root = root_with(&group);
+        let cold_fill = SkNode::new("Fill".into()).unwrap();
+        cold_fill.set("color".into(), Value::Text("green".into())).unwrap();
+        let cold_inv = SkNode::new("Path".into()).unwrap();
+        cold_inv.set("path".into(), Value::Text("M2 2 H8 V8 H2 Z".into())).unwrap();
+        cold_inv.set("fillType".into(), Value::Text("inverseWinding".into())).unwrap();
+        cold_inv.set("color".into(), Value::Text("red".into())).unwrap();
+        let cold_group = SkNode::new("Group".into()).unwrap();
+        cold_group.set_children(Nodes(vec![
+            cold_fill.rc(),
+            cold_inv.rc(),
+            make_rect(1., 1., 1., 1., "blue").rc(),
+            make_rect(8., 8., 1., 1., "blue").rc(),
+        ]));
+        let cold_root = root_with(&cold_group);
+
+        warm_until_cached(&warm_root, 10., 10.);
+        assert!(has_subtree_picture(&group));
+        let cached_img = warm_root.snapshot(10., 10., 1.).unwrap();
+        let uncached_img = cold_root.snapshot(10., 10., 1.).unwrap();
+        assert_eq!(read_pixels_of(&cached_img), read_pixels_of(&uncached_img));
+    }
+
+    fn read_pixels_of(image: &SkImage) -> Vec<u8> {
+        crate::objects::read_pixels(&image.0).unwrap()
     }
 }

@@ -1,4 +1,8 @@
-use std::collections::HashMap;
+use std::{
+    cell::Cell,
+    collections::HashMap,
+    rc::{Rc, Weak},
+};
 
 use nsh_core::{
     element::{Arg, Class, JsError, JsHost, JsIn, JsOwned, Later, PropError, TsTypes},
@@ -52,7 +56,29 @@ pub(crate) fn inner<C: Class, T: Clone>(arg: &Option<Instance<C>>, field: fn(&C)
 }
 
 wrapper! { SkData(Data) }
-wrapper! { SkMatrix(Matrix) }
+
+#[class]
+pub struct SkMatrix(pub(crate) Matrix, Rc<Cell<u64>>);
+
+impl From<Matrix> for SkMatrix {
+    fn from(inner: Matrix) -> Self {
+        Self(inner, Rc::new(Cell::new(1)))
+    }
+}
+
+impl SkMatrix {
+    pub(crate) fn gen_token(&self) -> (u64, Weak<Cell<u64>>) {
+        (self.1.get(), Rc::downgrade(&self.1))
+    }
+    fn bump(&self) {
+        self.1.set(self.1.get().wrapping_add(1));
+    }
+    #[cfg(test)]
+    pub(crate) fn gen_strong_count(&self) -> usize {
+        Rc::strong_count(&self.1)
+    }
+}
+
 wrapper! { SkShader(Shader) }
 wrapper! { SkColorFilter(skia_safe::ColorFilter) }
 wrapper! { SkImageFilter(ImageFilter) }
@@ -62,7 +88,29 @@ wrapper! { SkImage(Image) }
 wrapper! { SkPicture(Picture) }
 wrapper! { SkTypeface(Typeface) }
 wrapper! { SkFontMgr(FontMgr) }
-wrapper! { SkFont(Font) }
+
+#[class]
+pub struct SkFont(pub(crate) Font, Rc<Cell<u64>>);
+
+impl From<Font> for SkFont {
+    fn from(inner: Font) -> Self {
+        Self(inner, Rc::new(Cell::new(1)))
+    }
+}
+
+impl SkFont {
+    pub(crate) fn gen_token(&self) -> (u64, Weak<Cell<u64>>) {
+        (self.1.get(), Rc::downgrade(&self.1))
+    }
+    fn bump(&self) {
+        self.1.set(self.1.get().wrapping_add(1));
+    }
+    #[cfg(test)]
+    pub(crate) fn gen_strong_count(&self) -> usize {
+        Rc::strong_count(&self.1)
+    }
+}
+
 wrapper! { SkTextBlob(TextBlob) }
 wrapper! { SkVertices(Vertices) }
 wrapper! { SkSvg(svg::Dom) }
@@ -80,46 +128,76 @@ impl SkData {
 #[class]
 impl SkMatrix {
     pub fn new(matrix: Option<MatrixArg>) -> Self {
-        Self(matrix.map_or_else(Matrix::default, |m| m.0))
+        Self::from(matrix.map_or_else(Matrix::default, |m| m.0))
     }
     pub fn concat(this: Instance<Self>, matrix: MatrixArg) -> Instance<Self> {
-        this.with_mut(|m| m.0.pre_concat(&matrix.0).to_owned());
+        this.with_mut(|m| {
+            let _ = m.0.pre_concat(&matrix.0);
+            m.bump();
+        });
         this
     }
     pub fn translate(this: Instance<Self>, x: f32, y: f32) -> Instance<Self> {
-        this.with_mut(|m| m.0.pre_translate((x, y)).to_owned());
+        this.with_mut(|m| {
+            let _ = m.0.pre_translate((x, y));
+            m.bump();
+        });
         this
     }
     pub fn scale(this: Instance<Self>, x: f32, y: Option<f32>) -> Instance<Self> {
-        this.with_mut(|m| m.0.pre_scale((x, y.unwrap_or(x)), None).to_owned());
+        this.with_mut(|m| {
+            let _ = m.0.pre_scale((x, y.unwrap_or(x)), None);
+            m.bump();
+        });
         this
     }
     pub fn skew(this: Instance<Self>, x: f32, y: f32) -> Instance<Self> {
-        this.with_mut(|m| m.0.pre_skew((x, y), None).to_owned());
+        this.with_mut(|m| {
+            let _ = m.0.pre_skew((x, y), None);
+            m.bump();
+        });
         this
     }
     pub fn rotate(this: Instance<Self>, theta: f32) -> Instance<Self> {
-        this.with_mut(|m| m.0.pre_rotate(theta.to_degrees(), None).to_owned());
+        this.with_mut(|m| {
+            let _ = m.0.pre_rotate(theta.to_degrees(), None);
+            m.bump();
+        });
         this
     }
     pub fn post_translate(this: Instance<Self>, x: f32, y: f32) -> Instance<Self> {
-        this.with_mut(|m| m.0.post_translate((x, y)).to_owned());
+        this.with_mut(|m| {
+            let _ = m.0.post_translate((x, y));
+            m.bump();
+        });
         this
     }
     pub fn post_scale(this: Instance<Self>, x: f32, y: Option<f32>) -> Instance<Self> {
-        this.with_mut(|m| m.0.post_scale((x, y.unwrap_or(x)), None).to_owned());
+        this.with_mut(|m| {
+            let _ = m.0.post_scale((x, y.unwrap_or(x)), None);
+            m.bump();
+        });
         this
     }
     pub fn post_skew(this: Instance<Self>, x: f32, y: f32) -> Instance<Self> {
-        this.with_mut(|m| m.0.post_skew((x, y), None).to_owned());
+        this.with_mut(|m| {
+            let _ = m.0.post_skew((x, y), None);
+            m.bump();
+        });
         this
     }
     pub fn post_rotate(this: Instance<Self>, theta: f32) -> Instance<Self> {
-        this.with_mut(|m| m.0.post_rotate(theta.to_degrees(), None).to_owned());
+        this.with_mut(|m| {
+            let _ = m.0.post_rotate(theta.to_degrees(), None);
+            m.bump();
+        });
         this
     }
     pub fn identity(this: Instance<Self>) -> Instance<Self> {
-        this.with_mut(|m| m.0 = Matrix::default());
+        this.with_mut(|m| {
+            m.0 = Matrix::default();
+            m.bump();
+        });
         this
     }
     pub fn get(&self) -> Vec<f32> {
@@ -1044,7 +1122,7 @@ impl SkFont {
         font.set_size(size.unwrap_or(14.0));
         font.set_edging(font::Edging::AntiAlias);
         font.set_subpixel(true);
-        Self(font)
+        Self::from(font)
     }
     pub fn measure_text(&self, text: String, paint: Option<Instance<SkPaint>>) -> RectOut {
         let paint = inner(&paint, |p| &p.0);
@@ -1100,24 +1178,31 @@ impl SkFont {
     }
     pub fn set_size(&mut self, size: f32) {
         self.0.set_size(size);
+        self.bump();
     }
     pub fn set_scale_x(&mut self, x: f32) {
         self.0.set_scale_x(x);
+        self.bump();
     }
     pub fn set_skew_x(&mut self, x: f32) {
         self.0.set_skew_x(x);
+        self.bump();
     }
     pub fn set_embolden(&mut self, on: bool) {
         self.0.set_embolden(on);
+        self.bump();
     }
     pub fn set_subpixel(&mut self, on: bool) {
         self.0.set_subpixel(on);
+        self.bump();
     }
     pub fn set_linear_metrics(&mut self, on: bool) {
         self.0.set_linear_metrics(on);
+        self.bump();
     }
     pub fn set_embedded_bitmaps(&mut self, on: bool) {
         self.0.set_embedded_bitmaps(on);
+        self.bump();
     }
     pub fn set_edging(&mut self, edging: i32) {
         self.0.set_edging(match edging {
@@ -1125,6 +1210,7 @@ impl SkFont {
             2 => font::Edging::SubpixelAntiAlias,
             _ => font::Edging::AntiAlias,
         });
+        self.bump();
     }
     pub fn set_hinting(&mut self, hinting: i32) {
         self.0.set_hinting(match hinting {
@@ -1133,10 +1219,12 @@ impl SkFont {
             3 => FontHinting::Full,
             _ => FontHinting::Normal,
         });
+        self.bump();
     }
     pub fn set_typeface(&mut self, typeface: Option<Instance<SkTypeface>>) {
         if let Some(face) = inner(&typeface, |t| &t.0).or_else(|| default_typeface(FontStyle::normal())) {
             self.0.set_typeface(face);
+            self.bump();
         }
     }
 }
