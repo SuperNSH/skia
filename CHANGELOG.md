@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.0] - 2026-12-27
+
+- Require NSH 0.11.1.
+
 ## [0.3.1] - 2026-12-27
 
 - Publish `nsh-skia-bindings` 0.158.1 and `nsh-skia-safe` 0.158.2 with `PersistentCache` / `PersistentCacheHandle` and `ContextOptions::set_persistent_cache`.
