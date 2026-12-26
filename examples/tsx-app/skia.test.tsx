@@ -1,11 +1,11 @@
-import { mount, signal } from "nsh";
+import { mount, signal, View } from "nsh";
 import { expect, open, test } from "nsh/test";
 import {
   AlphaType, BackdropBlur, BlendColor, BlendMode, Blur, BlurMask, BlurStyle, Box, BoxShadow, Canvas, type CanvasRef, Circle, ColorType, CornerPathEffect, createPicture, DashPathEffect, DisplacementMap, drawAsImage,
   drawAsPicture, Fill, FillType, FitBox, Group, Image, ImageFormat, ImageSVG, interpolate, interpolateColors, interpolatePaths,
-  interpolateVector, isSkiaError, Line, listFontFamilies, loadAnimatedImage, loadImage, LinearGradient, Mask, matchFont, Paint, Paragraph, Path,
+  interpolateVector, isSkiaError, Line, listFontFamilies, loadAnimatedImage, loadImage, LinearGradient, Mask, matchFont, mixColors, Paint, Paragraph, Path,
   PathOp, point, Points, Rect, rect, RoundedRect, rrect, Shader, Shadow, Skia, SkiaDecodeError, SkiaError,
-  SkiaValidationError, SkSLCompilationError, Sksl, type SkImage, Text, TileMode, usePathValue, vec,
+  SkiaValidationError, SkSLCompilationError, Sksl, type SkImage, type SkPoint, Text, TileMode, useClock, usePathValue, vec,
 } from "nsh-skia";
 import { SkiaHost, SkNode } from "nsh-skia/native";
 
@@ -546,12 +546,12 @@ test("accessors are props", () => {
 const flush = () => Promise.resolve();
 
 const observe = (el: unknown) => {
-  const target = el as { set: (name: string, value: unknown) => void };
+  const target = el as { setById: (id: number | undefined, name: string, value: unknown) => void };
   const calls: [string, unknown][] = [];
-  const orig = target.set.bind(target);
-  target.set = (name, value) => {
+  const orig = target.setById.bind(target);
+  target.setById = (id, name, value) => {
     calls.push([name, value]);
-    orig(name, value);
+    orig(id, name, value);
   };
   return calls;
 };
@@ -849,6 +849,218 @@ test("<Canvas> updates deviceIndependentFonts reactively and stops after unmount
       dispose?.();
     }
   });
+});
+
+test("SkNode.present returns null without errors and string[] on error", () => {
+  const id = SkiaHost.allocate();
+  try {
+    const cleanRoot = new SkNode("Group");
+    const ok = new SkNode("Rect");
+    ok.set("width", 10);
+    ok.set("height", 10);
+    ok.set("color", "red");
+    cleanRoot.setChildren([ok]);
+    expect(cleanRoot.present(id, 10, 10)).toBe(null);
+
+    const badRoot = new SkNode("Group");
+    const bad = new SkNode("Rect");
+    bad.set("color", "red");
+    badRoot.setChildren([bad]);
+    const errors = badRoot.present(id, 10, 10);
+    expect(Array.isArray(errors) && errors.length > 0).toBe(true);
+  } finally {
+    SkiaHost.release(id);
+  }
+});
+
+test("interpolateColors returns Float32Array and handles descending, clamp, and flat input ranges", () => {
+  const mid = interpolateColors(0.5, [0, 1], ["black", "red"]);
+  expect(mid instanceof Float32Array).toBe(true);
+  expect(mid.join()).toBe("0.5,0,0,1");
+
+  const descMid = interpolateColors(0.5, [0, 1], ["white", "black"]);
+  expect(descMid instanceof Float32Array).toBe(true);
+  expect(descMid.join()).toBe("0.5,0.5,0.5,1");
+
+  expect(interpolateColors(-1, [0, 1], ["white", "black"]).join()).toBe("1,1,1,1");
+  expect(interpolateColors(2, [0, 1], ["white", "black"]).join()).toBe("0,0,0,1");
+  expect(interpolateColors(-1, [0, 1], ["black", "red"]).join()).toBe("0,0,0,1");
+  expect(interpolateColors(2, [0, 1], ["black", "red"]).join()).toBe("1,0,0,1");
+
+  const flat = interpolateColors(0, [1, 1], ["red", "blue"]);
+  expect(flat instanceof Float32Array).toBe(true);
+  expect(flat.join()).toBe("1,0,0,1");
+});
+
+test("mixColors returns Float32Array", () => {
+  const mixed = mixColors(0.5, "red", "blue");
+  expect(mixed instanceof Float32Array).toBe(true);
+  expect(mixed.join()).toBe("0.5,0,0.5,1");
+  expect(mixColors(0, "red", "blue").join()).toBe("1,0,0,1");
+  expect(mixColors(1, "red", "blue").join()).toBe("0,0,1,1");
+});
+
+test("frozen prop equality skips redundant set and still detects mutated nested children", async () => {
+  const deepFrozen = Object.freeze({ a: Object.freeze({ b: 1 }) });
+  const frozenObj = signal<unknown>(deepFrozen, { equals: false });
+  const frozenObjCalls = observe(<Group {...({ probe: frozenObj } as any)} />);
+
+  const deepFrozenArr = Object.freeze([Object.freeze({ x: 1, y: 2 })]);
+  const frozenArr = signal<readonly SkPoint[]>(deepFrozenArr, { equals: false });
+  const frozenArrCalls = observe(<Points points={frozenArr} />);
+
+  const inner = { x: 1 };
+  const shallowFrozen = Object.freeze({ a: inner });
+  const shallowObj = signal<unknown>(shallowFrozen, { equals: false });
+  const shallowObjCalls = observe(<Group {...({ probe: shallowObj } as any)} />);
+
+  const mutablePoint = { x: 0, y: 0 };
+  const shallowFrozenArr = Object.freeze([mutablePoint]);
+  const shallowArr = signal<readonly SkPoint[]>(shallowFrozenArr, { equals: false });
+  const shallowArrCalls = observe(<Points points={shallowArr} />);
+
+  await flush();
+
+  frozenObj.set(deepFrozen);
+  frozenArr.set(deepFrozenArr);
+  await flush();
+  frozenObj.set(Object.freeze({ a: Object.freeze({ b: 1 }) }));
+  frozenArr.set(Object.freeze([Object.freeze({ x: 1, y: 2 })]));
+  await flush();
+  expect(frozenObjCalls.length).toBe(0);
+  expect(frozenArrCalls.length).toBe(0);
+
+  inner.x = 2;
+  shallowObj.set(shallowFrozen);
+  mutablePoint.x = 10;
+  shallowArr.set(shallowFrozenArr);
+  await flush();
+  expect(shallowObjCalls.length).toBe(1);
+  expect(shallowObjCalls[0][1]).toBe(shallowFrozen);
+  expect(shallowArrCalls.length).toBe(1);
+  expect(shallowArrCalls[0][1]).toBe(shallowFrozenArr);
+});
+
+test("useClock shares one rAF across subscribers and cancels rAF and retry timer on cleanup", async () => {
+  const origRaf = globalThis.requestAnimationFrame;
+  const origCancelRaf = globalThis.cancelAnimationFrame;
+  const origSetTimeout = globalThis.setTimeout;
+  const origClearTimeout = globalThis.clearTimeout;
+  let nextRaf = 1;
+  let nextTimer = 1;
+  const rafs = new Map<number, (time: number) => void>();
+  const timers = new Map<number, () => void>();
+  const canceledRafs: (number | undefined)[] = [];
+  const clearedTimers: (number | undefined)[] = [];
+  let rafRequests = 0;
+
+  globalThis.requestAnimationFrame = (cb) => {
+    const id = nextRaf++;
+    rafRequests++;
+    rafs.set(id, cb);
+    return id;
+  };
+  globalThis.cancelAnimationFrame = (id) => {
+    canceledRafs.push(id);
+    if (id !== undefined) rafs.delete(id);
+  };
+  globalThis.setTimeout = ((cb: () => void) => {
+    const id = nextTimer++;
+    timers.set(id, cb);
+    return id;
+  }) as typeof setTimeout;
+  globalThis.clearTimeout = (id) => {
+    clearedTimers.push(id);
+    if (id !== undefined) timers.delete(id);
+  };
+
+  let dispose: (() => void) | null = null;
+  try {
+    const show1 = signal(true);
+    const show2 = signal(true);
+    const show3 = signal(false);
+    let clock1!: () => number;
+    let clock2!: () => number;
+    let clock3!: () => number;
+    const Clock1 = () => {
+      clock1 = useClock();
+      return null;
+    };
+    const Clock2 = () => {
+      clock2 = useClock();
+      return null;
+    };
+    const Clock3 = () => {
+      clock3 = useClock();
+      return null;
+    };
+    dispose = mount(() => (
+      <View>
+        <If when={show1()}><Clock1 /></If>
+        <If when={show2()}><Clock2 /></If>
+        <If when={show3()}><Clock3 /></If>
+      </View>
+    ));
+
+    expect(rafRequests).toBe(1);
+    expect(rafs.size).toBe(1);
+    expect(timers.size).toBe(1);
+
+    const [[firstRafId, firstTick]] = Array.from(rafs.entries());
+    rafs.delete(firstRafId);
+    firstTick(100);
+    expect(clock1()).toBe(0);
+    expect(clock2()).toBe(0);
+    expect(timers.size).toBe(0);
+    expect(rafs.size).toBe(1);
+
+    show3.set(true);
+    await flush();
+    expect(rafRequests).toBe(2);
+
+    const [[secondRafId, secondTick]] = Array.from(rafs.entries());
+    rafs.delete(secondRafId);
+    secondTick(116);
+    expect(clock1()).toBe(16);
+    expect(clock2()).toBe(16);
+    expect(clock3()).toBe(0);
+    expect(rafs.size).toBe(1);
+
+    show1.set(false);
+    show2.set(false);
+    await flush();
+    expect(rafs.size).toBe(1);
+
+    const activeRafId = Array.from(rafs.keys())[0];
+    show3.set(false);
+    await flush();
+    expect(rafs.size).toBe(0);
+    expect(canceledRafs.includes(activeRafId)).toBe(true);
+
+    dispose();
+    dispose = null;
+
+    dispose = mount(() => {
+      useClock();
+      return null;
+    });
+    expect(rafs.size).toBe(1);
+    expect(timers.size).toBe(1);
+    const pendingRafId = Array.from(rafs.keys())[0];
+    const pendingTimerId = Array.from(timers.keys())[0];
+    dispose();
+    dispose = null;
+    expect(rafs.size).toBe(0);
+    expect(timers.size).toBe(0);
+    expect(canceledRafs.includes(pendingRafId)).toBe(true);
+    expect(clearedTimers.includes(pendingTimerId)).toBe(true);
+  } finally {
+    dispose?.();
+    globalThis.requestAnimationFrame = origRaf;
+    globalThis.cancelAnimationFrame = origCancelRaf;
+    globalThis.setTimeout = origSetTimeout;
+    globalThis.clearTimeout = origClearTimeout;
+  }
 });
 
 test("a <Canvas> lays out, follows its signals, and snapshots", async () => {

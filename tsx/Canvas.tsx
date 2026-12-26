@@ -55,10 +55,13 @@ export function Canvas(props: CanvasProps): JSX.Element {
     queued = false;
     const { width, height } = untracked(size);
     if (gone || width <= 0 || height <= 0) return;
-    for (const error of root.native.present(id, width, height)) {
-      if (warned.has(error)) continue;
-      warned.add(error);
-      console.warn(`<Canvas>: ${error}`);
+    const errors = root.native.present(id, width, height);
+    if (errors) {
+      for (const error of errors) {
+        if (warned.has(error)) continue;
+        warned.add(error);
+        console.warn(`<Canvas>: ${error}`);
+      }
     }
     if (!hasGpuView) frame.update((n) => n + 1);
   };

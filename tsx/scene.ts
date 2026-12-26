@@ -12,12 +12,15 @@ export class SceneNode {
     this.native = new SkNode(kind);
   }
 
-  set(name: string, value: unknown): void {
-    const id = PROP_IDS.get(name);
+  setById(id: number | undefined, name: string, value: unknown): void {
     const given = value === undefined ? null : value;
     if (id === undefined) this.native.set(name, given);
     else this.native.setId(id, given);
     this.changed();
+  }
+
+  set(name: string, value: unknown): void {
+    this.setById(PROP_IDS.get(name), name, value);
   }
 
   setChildren(children: SceneNode[]): void {
@@ -90,13 +93,57 @@ const hasOwn = Object.prototype.hasOwnProperty;
 
 const isPlain = (value: object): value is Props => Object.getPrototypeOf(value) === Object.prototype;
 
+const reusable = (copied: unknown, item: unknown, nextDepth: number): boolean => {
+  if (!Object.is(copied, item)) return false;
+  if (typeof item !== "object" || item === null) return true;
+  if (nextDepth > MAX_DEPTH || !Object.isFrozen(item)) return false;
+  return Array.isArray(item) ? item.length <= MAX_LENGTH : isPlain(item);
+};
+
 const copyValue = (value: unknown, depth: number): unknown => {
   if (typeof value !== "object" || value === null || depth > MAX_DEPTH) return value;
-  if (Array.isArray(value)) return value.length > MAX_LENGTH ? value : value.map((item) => copyValue(item, depth + 1));
+  const nextDepth = depth + 1;
+  const frozen = Object.isFrozen(value);
+  if (Array.isArray(value)) {
+    if (value.length > MAX_LENGTH) return value;
+    if (!frozen) return value.map((item) => copyValue(item, nextDepth));
+    let copy: unknown[] | null = null;
+    for (let i = 0; i < value.length; i++) {
+      const item = value[i];
+      const copied = copyValue(item, nextDepth);
+      if (copy) {
+        copy[i] = copied;
+      } else if (!reusable(copied, item, nextDepth)) {
+        copy = new Array(value.length);
+        for (let j = 0; j < i; j++) copy[j] = value[j];
+        copy[i] = copied;
+      }
+    }
+    return copy ?? value;
+  }
   if (!isPlain(value)) return value;
-  const copy: Props = {};
-  for (const key in value) if (hasOwn.call(value, key)) copy[key] = copyValue(value[key], depth + 1);
-  return copy;
+  if (!frozen) {
+    const copy: Props = {};
+    for (const key in value) if (hasOwn.call(value, key)) copy[key] = copyValue(value[key], nextDepth);
+    return copy;
+  }
+  let copy: Props | null = null;
+  for (const key in value) {
+    if (!hasOwn.call(value, key)) continue;
+    const item = value[key];
+    const copied = copyValue(item, nextDepth);
+    if (copy) {
+      copy[key] = copied;
+    } else if (!reusable(copied, item, nextDepth)) {
+      copy = {};
+      for (const prev in value) {
+        if (prev === key) break;
+        if (hasOwn.call(value, prev)) copy[prev] = value[prev];
+      }
+      copy[key] = copied;
+    }
+  }
+  return copy ?? value;
 };
 
 const sameObject = (a: Props, b: Props, depth: number): boolean => {
@@ -124,15 +171,16 @@ const sameValue = (a: unknown, b: unknown, depth: number): boolean => {
 };
 
 export function bind(node: SceneNode, name: string, get: () => unknown, isStatic: boolean): void {
+  const id = PROP_IDS.get(name);
   const initial = untracked(get);
-  if (initial !== undefined) node.set(name, initial);
+  if (initial !== undefined) node.setById(id, name, initial);
   if (isStatic) return;
   let last = copyValue(initial, 0);
   effect(() => {
     const now = get();
     if (sameValue(last, now, 0)) return;
     last = copyValue(now, 0);
-    untracked(() => node.set(name, now));
+    untracked(() => node.setById(id, name, now));
   });
 }
 
@@ -148,7 +196,12 @@ export function node(
     if (key === "children" || key === "key" || key === "ref" || skip.includes(key)) return;
     const field = Object.getOwnPropertyDescriptor(props, key);
     const isStatic = field ? "value" in field && typeof field.value !== "function" : !(key in props);
-    bind(made, key, () => read(props, key) ?? defaults[key], isStatic);
+    if (isStatic) {
+      const value = field ? (field.value ?? defaults[key]) : defaults[key];
+      if (value !== undefined) made.setById(PROP_IDS.get(key), key, value);
+      return;
+    }
+    bind(made, key, () => read(props, key) ?? defaults[key], false);
   };
   for (const key of Object.keys(defaults)) visit(key);
   for (const key of Object.keys(props)) if (!Object.prototype.hasOwnProperty.call(defaults, key)) visit(key);

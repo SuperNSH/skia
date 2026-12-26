@@ -14,27 +14,63 @@ import { type ExtrapolationType, interpolatePaths, interpolateVector } from "./a
 import { Skia } from "./Skia";
 import type { Vector } from "./types";
 
+type ClockListener = (time: number) => void;
+
+const clockListeners = new Set<ClockListener>();
+let clockFrame = 0;
+let clockRetry = 0;
+let clockStarted = false;
+
+const stopClock = () => {
+  cancelAnimationFrame(clockFrame);
+  clearTimeout(clockRetry);
+  clockFrame = 0;
+  clockRetry = 0;
+  clockStarted = false;
+};
+
+const tickClock = (time: number) => {
+  if (clockListeners.size === 0) {
+    stopClock();
+    return;
+  }
+  if (!clockStarted) {
+    clockStarted = true;
+    clearTimeout(clockRetry);
+    clockRetry = 0;
+  }
+  for (const listener of [...clockListeners]) {
+    if (clockListeners.has(listener)) listener(time);
+  }
+  if (clockListeners.size > 0) clockFrame = requestAnimationFrame(tickClock);
+  else stopClock();
+};
+
+const askClock = () => {
+  if (clockStarted || clockListeners.size === 0) return;
+  cancelAnimationFrame(clockFrame);
+  clockFrame = requestAnimationFrame(tickClock);
+  if (!clockStarted && clockListeners.size > 0) clockRetry = setTimeout(askClock, 250);
+};
+
+const subscribeClock = (listener: ClockListener): (() => void) => {
+  const wasEmpty = clockListeners.size === 0;
+  clockListeners.add(listener);
+  if (wasEmpty) askClock();
+  return () => {
+    if (!clockListeners.delete(listener)) return;
+    if (clockListeners.size === 0) stopClock();
+  };
+};
+
 export function useClock(): Accessor<number> {
   const clock = signal(0);
   let start: number | null = null;
-  let frame = 0;
-  let retry = 0;
-  const tick = (time: number) => {
+  const unsubscribe = subscribeClock((time) => {
     start ??= time;
     clock.set(time - start);
-    frame = requestAnimationFrame(tick);
-  };
-  const ask = () => {
-    if (start !== null) return;
-    cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(tick);
-    retry = setTimeout(ask, 250);
-  };
-  ask();
-  cleanup(() => {
-    cancelAnimationFrame(frame);
-    clearTimeout(retry);
   });
+  cleanup(unsubscribe);
   return clock;
 }
 
@@ -129,20 +165,34 @@ export function useAnimatedImageValue(source: Source, paused: () => boolean = ()
   const animated = useAnimatedImage(source);
   const frame = signal<SkImage | null>(null);
   let shown: SkAnimatedImage | null = null;
-  let since = 0;
-  useFrameCallback(({ timeSinceFirstFrame: now }) => {
+  let since: number | null = null;
+  effect(() => {
     const image = animated();
     if (image !== shown) {
       shown = image;
-      since = now;
-      frame.set(image ? image.getCurrentFrame() : null);
+      since = null;
+      untracked(() => frame.set(image ? image.getCurrentFrame() : null));
     }
-    if (!image || paused()) return;
-    const duration = image.currentFrameDuration();
-    if (duration < 0 || now - since < (duration || DEFAULT_FRAME_DURATION)) return;
-    since = now;
-    image.decodeNextFrame();
-    frame.set(image.getCurrentFrame());
+    if (!image || paused() || image.currentFrameDuration() < 0) return;
+    since = null;
+    let unsubscribe: (() => void) | undefined;
+    unsubscribe = subscribeClock((now) => {
+      if (since === null) {
+        since = now;
+        return;
+      }
+      const duration = image.currentFrameDuration();
+      if (duration < 0) {
+        unsubscribe?.();
+        return;
+      }
+      if (now - since < (duration || DEFAULT_FRAME_DURATION)) return;
+      since = now;
+      const nextDuration = image.decodeNextFrame();
+      frame.set(image.getCurrentFrame());
+      if (nextDuration < 0) unsubscribe?.();
+    });
+    return unsubscribe;
   });
   return frame;
 }
