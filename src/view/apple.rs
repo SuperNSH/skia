@@ -476,7 +476,8 @@ impl Gpu {
         drawable: Option<&ProtocolObject<dyn CAMetalDrawable>>,
         #[cfg_attr(not(test), allow(unused_variables))] completed: Option<Arc<std::sync::atomic::AtomicBool>>,
     ) -> Option<()> {
-        let _queue_lock = self.shared_queue.lock();
+        let queue = Arc::clone(&self.shared_queue);
+        let _queue_lock = queue.lock();
         self.context.check_async_work_completion();
         let canvas = surface.canvas();
         canvas.clear(Color4f::new(0.0, 0.0, 0.0, 0.0));
@@ -642,7 +643,8 @@ mod tests {
         objc2::rc::autoreleasepool(|_| {
             let drawable = layer.nextDrawable().expect("a drawable");
             gpu.state.clear_counters();
-            let _queue_lock = gpu.shared_queue.lock();
+            let queue = Arc::clone(&gpu.shared_queue);
+            let _queue_lock = queue.lock();
             assert_eq!(gpu.submit_and_present_locked(&drawable, |context| context.submit(SyncCpu::No)), Some(()));
             let counters = gpu.state.snapshot();
             assert_eq!((counters.created, counters.committed, counters.presented, counters.fallbacks), (0, 0, 0, 1));

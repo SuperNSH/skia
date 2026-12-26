@@ -299,8 +299,26 @@ fn compile_persistent_cache(
         cc_build.flag("-std=c++20").flag("-fno-rtti");
     }
 
-    if target.system == "android" && cargo::env_var("ANDROID_NDK").is_none() {
-        configure_android_without_ndk(&mut cc_build, target);
+    if target.system == "android" {
+        let ndk = cargo::env_var("ANDROID_NDK");
+        if ndk.is_none() {
+            configure_android_without_ndk(&mut cc_build, target);
+        } else {
+            let args = platform::bindgen_and_cc_args(target, sysroot);
+            if let Some(target_override) = &args.target_override {
+                for arg in args.shared_args {
+                    if !arg.starts_with("--target=") {
+                        cc_build.flag(&arg);
+                    }
+                }
+                cc_build.flag(format!("--target={target_override}"));
+            } else {
+                for arg in args.shared_args {
+                    cc_build.flag(&arg);
+                }
+            }
+        }
+        resolve_android_cxx(&mut cc_build, target, ndk.as_deref());
     } else {
         let args = platform::bindgen_and_cc_args(target, sysroot);
         for arg in args.shared_args {
@@ -317,19 +335,6 @@ fn compile_persistent_cache(
 }
 
 fn configure_android_without_ndk(cc_build: &mut cc::Build, target: &Target) {
-    let triple_env = target.to_string().replace('-', "_");
-    let cxx_env = format!("CXX_{triple_env}");
-    let cc_env = format!("CC_{triple_env}");
-    if cargo::env_var(&cxx_env).is_none() && cargo::env_var("CXX").is_none() {
-        if let Some(cc_path) = cargo::env_var(&cc_env).or_else(|| cargo::env_var("CC")) {
-            if cc_path.ends_with("clang") {
-                let cxx_path = format!("{cc_path}++");
-                if Path::new(&cxx_path).is_file() {
-                    cc_build.compiler(cxx_path);
-                }
-            }
-        }
-    }
     let target_str = target.to_string();
     let clang_target = if target_str.ends_with(|c: char| c.is_ascii_digit()) {
         target_str
@@ -338,6 +343,58 @@ fn configure_android_without_ndk(cc_build: &mut cc::Build, target: &Target) {
     };
     cc_build.flag(format!("--target={clang_target}"));
     cc_build.flag("-D__ANDROID_API__=26");
+}
+
+fn resolve_android_cxx(cc_build: &mut cc::Build, target: &Target, ndk: Option<&str>) {
+    let triple_env = target.to_string().replace('-', "_");
+    let cxx_env = format!("CXX_{triple_env}");
+    if cargo::env_var(&cxx_env).is_some() || cargo::env_var("CXX").is_some() {
+        return;
+    }
+    let cc_env = format!("CC_{triple_env}");
+    if let Some(cc_path) = cargo::env_var(&cc_env).or_else(|| cargo::env_var("CC")) {
+        if cc_path.ends_with("clang") {
+            let cxx_path = format!("{cc_path}++");
+            if Path::new(&cxx_path).is_file() {
+                cc_build.compiler(cxx_path);
+                return;
+            }
+        }
+    }
+    let ndk_owned = ndk.map(str::to_owned).or_else(|| {
+        cargo::env_var("ANDROID_NDK_HOME").or_else(|| cargo::env_var("ANDROID_NDK_LATEST_HOME"))
+    });
+    if let Some(ndk_dir) = ndk_owned {
+        let host_tag = if cfg!(target_os = "windows") {
+            "windows-x86_64"
+        } else if cfg!(target_os = "linux") {
+            "linux-x86_64"
+        } else if cfg!(target_os = "macos") {
+            "darwin-x86_64"
+        } else {
+            return;
+        };
+        let bin = Path::new(&ndk_dir)
+            .join("toolchains")
+            .join("llvm")
+            .join("prebuilt")
+            .join(host_tag)
+            .join("bin");
+        let target_str = target.to_string();
+        let versioned = if target_str.ends_with(|c: char| c.is_ascii_digit()) {
+            format!("{target_str}-clang++")
+        } else {
+            format!("{target_str}26-clang++")
+        };
+        let exe = if cfg!(target_os = "windows") { ".exe" } else { "" };
+        for name in [format!("{versioned}{exe}"), format!("clang++{exe}")] {
+            let path = bin.join(name);
+            if path.is_file() {
+                cc_build.compiler(path);
+                return;
+            }
+        }
+    }
 }
 
 fn build_from_source(

@@ -20,12 +20,12 @@ thread_local! {
     static RASTER_CALLS: Cell<usize> = const { Cell::new(0) };
 }
 
-#[cfg(test)]
+#[cfg(all(test, any(target_os = "linux", target_os = "macos", target_os = "ios")))]
 pub(crate) fn reset_raster_calls() {
     RASTER_CALLS.with(|c| c.set(0));
 }
 
-#[cfg(test)]
+#[cfg(all(test, any(target_os = "linux", target_os = "macos", target_os = "ios")))]
 pub(crate) fn raster_calls() -> usize {
     RASTER_CALLS.with(Cell::get)
 }
