@@ -16,12 +16,13 @@ use objc2_ui_kit::{
     UITraitEnvironment, UIView,
 };
 
-use super::apple;
+use super::apple::{self, ShownAction};
 
 #[derive(Default)]
 struct Ivars {
     id: Cell<u32>,
     background: Cell<bool>,
+    shown: apple::ShownCache,
 }
 
 define_class!(
@@ -101,14 +102,24 @@ impl CanvasView {
             && self.window().is_some()
             && size.width >= 1.0
             && size.height >= 1.0;
-        let layer = self.metal_layer();
-        let (Some(layer), true) = (layer, shown) else {
-            apple::forget(id);
+        if !shown {
+            if let ShownAction::Forget(old) = self.ivars().shown.update(None) {
+                apple::forget(old);
+            }
+            return;
+        }
+        let Some(layer) = self.metal_layer() else {
+            if let ShownAction::Forget(old) = self.ivars().shown.update(None) {
+                apple::forget(old);
+            }
             return;
         };
         // SAFETY: a plain getter of the view's trait collection.
         let scale = unsafe { self.traitCollection().displayScale() };
         let scale = if scale > 0.0 { scale } else { 1.0 };
+        if self.ivars().shown.update(Some((id, size.width, size.height, scale))) != ShownAction::Show {
+            return;
+        }
         self.setContentScaleFactor(scale);
         apple::show(id, layer, size, scale);
     }
@@ -116,7 +127,9 @@ impl CanvasView {
     fn set_id(&self, id: u32) {
         let old = self.ivars().id.replace(id);
         if old != id {
-            apple::forget(old);
+            if let Some(shown_id) = self.ivars().shown.forget() {
+                apple::forget(shown_id);
+            }
             self.changed();
         }
     }
@@ -139,8 +152,10 @@ impl Drop for CanvasComponent {
     fn drop(&mut self) {
         // SAFETY: the view was added as an observer in CanvasView::new; UIKit may keep the view after this.
         unsafe { NSNotificationCenter::defaultCenter().removeObserver(&self.0) };
-        let id = self.0.ivars().id.replace(0);
-        apple::forget(id);
+        self.0.ivars().id.set(0);
+        if let Some(id) = self.0.ivars().shown.forget() {
+            apple::forget(id);
+        }
     }
 }
 

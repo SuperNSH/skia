@@ -1,4 +1,7 @@
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use nsh_core::{JsonValue, prelude::*};
 use nsh_platform_macos::{ComponentContext, Components, NativeComponent};
@@ -11,11 +14,13 @@ use objc2_app_kit::{NSResponder, NSView, NSWindowDidChangeOcclusionStateNotifica
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSObject, NSObjectProtocol, NSRect, NSSize};
 use objc2_quartz_core::CAMetalLayer;
 
-use super::apple;
+use super::apple::{self, ShownAction};
 
 #[derive(Default)]
 struct Ivars {
     id: Cell<u32>,
+    layer: RefCell<Option<Retained<CAMetalLayer>>>,
+    shown: apple::ShownCache,
 }
 
 define_class!(
@@ -77,27 +82,43 @@ impl CanvasView {
         apple::prepare(&layer);
         view.setLayer(Some(&layer));
         view.setWantsLayer(true);
+        *view.ivars().layer.borrow_mut() = Some(layer);
         view
     }
 
     fn changed(&self) {
-        let Some(layer) = self.layer().and_then(|l| l.downcast::<CAMetalLayer>().ok()) else { return };
+        let Some(window) = self.window() else {
+            if let ShownAction::Forget(old) = self.ivars().shown.update(None) {
+                apple::forget(old);
+            }
+            return;
+        };
         let id = self.ivars().id.get();
         let size = self.frame().size;
-        let window = self.window();
-        let visible = window.as_ref().is_some_and(|w| w.occlusionState().contains(NSWindowOcclusionState::Visible));
-        let shown = id != 0 && visible && size.width >= 1.0 && size.height >= 1.0;
-        if !shown {
-            apple::forget(id);
+        let visible = window.occlusionState().contains(NSWindowOcclusionState::Visible);
+        if id == 0 || !visible || size.width < 1.0 || size.height < 1.0 {
+            if let ShownAction::Forget(old) = self.ivars().shown.update(None) {
+                apple::forget(old);
+            }
             return;
         }
-        apple::show(id, layer, size, window.map_or(1.0, |w| w.backingScaleFactor()));
+        let scale = window.backingScaleFactor();
+        let held = self.ivars().layer.borrow();
+        let Some(layer) = held.as_ref() else { return };
+        if self.ivars().shown.update(Some((id, size.width, size.height, scale))) != ShownAction::Show {
+            return;
+        }
+        let layer = layer.clone();
+        drop(held);
+        apple::show(id, layer, size, scale);
     }
 
     fn set_id(&self, id: u32) {
         let old = self.ivars().id.replace(id);
         if old != id {
-            apple::forget(old);
+            if let Some(shown_id) = self.ivars().shown.forget() {
+                apple::forget(shown_id);
+            }
             self.changed();
         }
     }
@@ -118,7 +139,10 @@ impl NativeComponent for CanvasComponent {
 
 impl Drop for CanvasComponent {
     fn drop(&mut self) {
-        apple::forget(self.0.ivars().id.get());
+        self.0.ivars().id.set(0);
+        if let Some(id) = self.0.ivars().shown.forget() {
+            apple::forget(id);
+        }
     }
 }
 

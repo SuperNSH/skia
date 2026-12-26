@@ -1,4 +1,7 @@
-use std::sync::{OnceLock, atomic::Ordering};
+use std::{
+    cell::Cell,
+    sync::{OnceLock, atomic::Ordering},
+};
 
 use objc2::{rc::Retained, runtime::ProtocolObject};
 use objc2_core_foundation::CGSize;
@@ -39,10 +42,38 @@ pub(crate) fn forget(id: u32) {
     work().forget(id);
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ShownAction {
+    Skip,
+    Forget(u32),
+    Show,
+}
+
+#[derive(Default)]
+pub(crate) struct ShownCache(Cell<Option<(u32, u64, u64, u64)>>);
+
+impl ShownCache {
+    pub(crate) fn update(&self, next: Option<(u32, f64, f64, f64)>) -> ShownAction {
+        let Some((id, width, height, scale)) = next else {
+            return self.forget().map_or(ShownAction::Skip, ShownAction::Forget);
+        };
+        let key = (id, width.to_bits(), height.to_bits(), scale.to_bits());
+        if self.0.get() == Some(key) {
+            return ShownAction::Skip;
+        }
+        self.0.set(Some(key));
+        ShownAction::Show
+    }
+
+    pub(crate) fn forget(&self) -> Option<u32> {
+        self.0.take().map(|(id, _, _, _)| id)
+    }
+}
+
 pub(crate) fn prepare(layer: &CAMetalLayer) {
     layer.setDevice(device());
     layer.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
-    layer.setFramebufferOnly(false);
+    layer.setFramebufferOnly(true);
     layer.setOpaque(false);
     // SAFETY: a constant of CoreGraphics.
     let srgb = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }));
@@ -137,9 +168,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn shown_cache_skips_unchanged_and_forgets_only_when_previously_shown() {
+        let cache = ShownCache::default();
+        assert_eq!(cache.update(None), ShownAction::Skip);
+        assert_eq!(cache.forget(), None);
+        assert_eq!(cache.update(Some((1, 100.0, 50.0, 2.0))), ShownAction::Show);
+        assert_eq!(cache.update(Some((1, 100.0, 50.0, 2.0))), ShownAction::Skip);
+        assert_eq!(cache.update(Some((1, 100.5, 50.0, 2.0))), ShownAction::Show);
+        assert_eq!(cache.update(Some((1, 100.5, 51.0, 2.0))), ShownAction::Show);
+        assert_eq!(cache.update(Some((1, 100.5, 51.0, 3.0))), ShownAction::Show);
+        assert_eq!(cache.update(Some((2, 100.5, 51.0, 3.0))), ShownAction::Show);
+        assert_eq!(cache.update(None), ShownAction::Forget(2));
+        assert_eq!(cache.update(None), ShownAction::Skip);
+        assert_eq!(cache.update(Some((2, 100.5, 51.0, 3.0))), ShownAction::Show);
+        assert_eq!(cache.forget(), Some(2));
+        assert_eq!(cache.forget(), None);
+        assert_eq!(cache.update(None), ShownAction::Skip);
+    }
+
+    #[test]
     fn a_layer_is_framebuffer_only_unless_its_picture_reads_it() {
         let layer = CAMetalLayer::new();
         prepare(&layer);
+        assert!(layer.framebufferOnly());
         layer.setDrawableSize(CGSize::new(4.0, 4.0));
         let mut gpu = Gpu::new().expect("a Metal device");
         let picture = crate::canvas::record(skia_safe::Rect::from_wh(4., 4.), |c| {
