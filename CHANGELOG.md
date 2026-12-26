@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.1] - 2026-12-27
+
+- Publish `nsh-skia-bindings` 0.158.1 and `nsh-skia-safe` 0.158.2 with `PersistentCache` / `PersistentCacheHandle` and `ContextOptions::set_persistent_cache`.
+- Persist compiled Skia Ganesh shader caches to disk across Metal, Vulkan, and Linux GL contexts.
+
 ## [0.3.0] - 2026-12-24
 
 - Require NSH 0.11.0.
