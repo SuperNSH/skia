@@ -115,7 +115,7 @@ struct Cache {
     text_blob: Option<CachedTextBlob>,
     glyphs: Option<(Vec<u16>, Vec<Point>)>,
     vertices: Option<skia_safe::Vertices>,
-    patch: Option<([Point; 12], Option<[Color4f; 4]>, Option<[Point; 4]>)>,
+    patch: Option<([Point; 12], Option<[skia_safe::Color; 4]>, Option<[Point; 4]>)>,
     atlas: Option<(Vec<Rect>, Vec<RSXform>)>,
     atlas_colors: Option<Option<Box<[skia_safe::Color]>>>,
     raster_image: Option<((u32, bool), skia_safe::Image)>,

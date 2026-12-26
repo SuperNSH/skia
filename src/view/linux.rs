@@ -109,10 +109,11 @@ fn draw(area: &gtk::GLArea, state: &mut Option<Gl>, id: u32) -> Option<()> {
             options.skip_gl_error_checks = gpu::ganesh::context_options::Enable::Yes;
             options
         };
-        *state = direct_contexts::make_gl(gl::Interface::new_load_with_cstr(load_cstr)?, &options).map(|mut context| {
-            context.set_resource_cache_limit(GL_RESOURCE_CACHE_LIMIT);
-            Gl { surface: None, context }
-        });
+        *state =
+            direct_contexts::make_gl(gl::Interface::new_load_with_cstr(load_cstr)?, &options).map(|mut context| {
+                context.set_resource_cache_limit(GL_RESOURCE_CACHE_LIMIT);
+                Gl { surface: None, context }
+            });
         if state.is_none() {
             eprintln!("nsh-skia: Skia made no GL context: canvases draw nothing");
         }
