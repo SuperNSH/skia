@@ -2824,7 +2824,8 @@ mod tests {
         lerp.set("t".into(), Value::Number(0.5)).unwrap();
         lerp.set_children(Nodes(vec![cf_a.rc(), cf_b.rc()]));
         let lerp_root = make_rect(&lerp);
-        let lerp_get = |n: &SkNode| n.rc().borrow().cache.borrow().lerp_color_filter.as_ref().map(|(_, _, o)| o.clone());
+        let lerp_get =
+            |n: &SkNode| n.rc().borrow().cache.borrow().lerp_color_filter.as_ref().map(|(_, _, o)| o.clone());
         lerp_root.picture(8., 8.).unwrap();
         let l1 = lerp_get(&lerp).expect("cached lerp");
         lerp.set("zIndex".into(), Value::Number(1.)).unwrap();
@@ -2966,7 +2967,7 @@ mod tests {
         assert!(node.rc().borrow().cache.borrow().patch.is_some());
         node.set("blendMode".into(), Value::Text("dst".into())).unwrap();
         assert!(node.rc().borrow().cache.borrow().patch.is_some());
-        node.set("blendMode".into(), Value::Text("modulate".into())).unwrap();
+        node.set("blendMode".into(), Value::Null).unwrap();
         node.set("colors".into(), Value::Colors(Box::new([blue; 4]))).unwrap();
         assert!(node.rc().borrow().cache.borrow().patch.is_none());
         assert_eq!(pixel(&root.snapshot(10., 10., 1.).unwrap(), 5, 5), [0, 0, 255, 255]);
