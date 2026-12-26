@@ -622,14 +622,23 @@ mod tests {
         .unwrap();
         let id = u32::MAX - 6;
         super::super::show(id, picture, false);
+        assert_eq!(objc2::rc::autoreleasepool(|_| gpu.draw(id, &layer, 1.0)), Some(()));
+        let first = gpu.state.snapshot();
+        assert_eq!((first.created, first.committed, first.presented, first.fallbacks), (1, 1, 1, 0));
+        let Some(CbEvent::Create(cb_id)) = first.events.first().copied() else {
+            panic!("expected Create event first, got {:?}", first.events);
+        };
+        assert_eq!(first.events, vec![CbEvent::Create(cb_id), CbEvent::Present(cb_id), CbEvent::Commit(cb_id)]);
+        assert!(gpu.state.take_drawable().is_none());
         gpu.state.clear_counters();
         assert_eq!(objc2::rc::autoreleasepool(|_| gpu.draw(id, &layer, 1.0)), Some(()));
-        let counters = gpu.state.snapshot();
-        assert_eq!((counters.created, counters.committed, counters.presented, counters.fallbacks), (1, 1, 1, 0));
-        let Some(CbEvent::Create(cb_id)) = counters.events.first().copied() else {
-            panic!("expected Create event first, got {:?}", counters.events);
+        let second = gpu.state.snapshot();
+        assert_eq!((second.created, second.committed, second.presented, second.fallbacks), (1, 1, 1, 0));
+        let Some(CbEvent::Create(cb_id2)) = second.events.first().copied() else {
+            panic!("expected Create event first, got {:?}", second.events);
         };
-        assert_eq!(counters.events, vec![CbEvent::Create(cb_id), CbEvent::Present(cb_id), CbEvent::Commit(cb_id)]);
+        assert_ne!(cb_id2, cb_id);
+        assert_eq!(second.events, vec![CbEvent::Create(cb_id2), CbEvent::Present(cb_id2), CbEvent::Commit(cb_id2)]);
         assert!(gpu.state.take_drawable().is_none());
         forget(id);
     }
