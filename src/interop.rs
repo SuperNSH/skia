@@ -1157,6 +1157,7 @@ mod handoff_tests {
 
     #[test]
     fn vulkan_shared_context_hands_off_gpu_images_without_raster_and_keeps_guards_until_fence() {
+        let _shared = vulkan::shared_test();
         let Some(vk) = Vk::new(&[], &[]) else {
             crate::no_gpu("no Vulkan device");
             return;
