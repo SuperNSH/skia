@@ -329,7 +329,7 @@ pub(crate) fn probe(display: &gdk::Display) -> bool {
         log::info!("nsh-skia: DMA-BUF unavailable, using GLArea");
         return false;
     };
-    crate::vulkan::register_shared(&vk);
+    let vk = crate::vulkan::register_view(vk, |_| false);
     *PROBED.lock().unwrap_or_else(|e| e.into_inner()) = Some(Probed { vk, chosen });
     true
 }
@@ -947,7 +947,7 @@ impl Gpu {
         let modifier_plane_counts = chosen.modifier_plane_counts.iter().copied().collect();
         Some(Self {
             state: State {
-                borrowed: BorrowedCache::default(),
+                borrowed: BorrowedCache::on(vk.shared()),
                 context,
                 _persistent_cache: persistent_cache,
                 vk,

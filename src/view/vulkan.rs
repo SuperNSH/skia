@@ -22,7 +22,7 @@ use skia_safe::{
 use super::queue::Queue;
 use crate::{
     interop::{BorrowedCache, SourceImageGuard},
-    vulkan::Vk,
+    vulkan::{SharedVk, Vk},
 };
 
 pub(crate) trait Window: Clone + PartialEq + Send + 'static {
@@ -98,6 +98,14 @@ pub(crate) fn render_loop<B: Backend>(work: &'static Queue<B::Target>) {
             }
         }
         let Some((id, target)) = job else { continue };
+        if gpu.as_ref().is_some_and(|active| active.device().is_lost()) {
+            log::warn!("nsh-skia: the GPU device was lost: making a new one");
+            if let Some(lost) = gpu.take() {
+                lost.lose();
+            }
+            losses += 1;
+            work.redraw_all();
+        }
         if gpu.is_none() {
             gpu = open(losses);
         }
@@ -186,19 +194,19 @@ impl<W: Window> Backend for Gpu<W> {
     type Target = Target<W>;
 
     fn open() -> Option<Self> {
-        let shared = crate::vulkan::shared()
-            .filter(|s| s.has_extensions(&[khr::surface::NAME, W::EXTENSION], &[khr::swapchain::NAME]));
-        let vk = shared
+        let suits = |held: &SharedVk| held.has_extensions(&[khr::surface::NAME, W::EXTENSION], &[khr::swapchain::NAME]);
+        let vk = crate::vulkan::shared()
+            .filter(|held| suits(held))
             .map(Vk::from_shared)
             .or_else(|| PROBED.lock().unwrap_or_else(|e| e.into_inner()).take().filter(|vk| !vk.is_lost()))
             .or_else(vk::<W>)?;
-        crate::vulkan::register_shared(&vk);
+        let vk = crate::vulkan::register_view(vk, suits);
         let (context, persistent_cache) = vk.context_cached()?;
         let surfaces = khr::surface::Instance::new(&vk.entry, &vk.instance);
         let swapchains = khr::swapchain::Device::new(&vk.instance, &vk.device);
         Some(Self {
             state: State {
-                borrowed: BorrowedCache::default(),
+                borrowed: BorrowedCache::on(vk.shared()),
                 context,
                 _persistent_cache: persistent_cache,
                 surfaces,
@@ -666,6 +674,31 @@ mod tests {
         work.redraw(id);
         assert!(presented(&window, 2), "a lost device was never replaced");
         work.forget(id);
+    }
+
+    #[test]
+    fn a_view_leaves_a_device_that_was_marked_lost_elsewhere() {
+        let _shared = crate::vulkan::shared_test();
+        let id = u32::MAX - 22;
+        let Some((work, window)) = shown(id) else { return };
+        crate::vulkan::shared().expect("the view's device").mark_lost();
+        work.redraw(id);
+        assert!(presented(&window, 2), "the canvas was not drawn again");
+        assert!(crate::vulkan::shared().is_some(), "the view stayed on the lost device");
+        work.forget(id);
+    }
+
+    #[test]
+    fn a_view_takes_the_shared_slot_from_a_device_that_cannot_present() {
+        let _shared = crate::vulkan::shared_test();
+        let (Some(plain), Some(_)) = (Vk::new(&[], &[]), vk::<Headless>()) else {
+            crate::no_gpu("no Vulkan device with a headless surface");
+            return;
+        };
+        crate::vulkan::register_shared(&plain);
+        let view = Gpu::<Headless>::open().expect("a view");
+        let shared = crate::vulkan::shared().expect("a shared device");
+        assert!(Arc::ptr_eq(&shared, &view.device().shared()), "JS would hand images over to another device");
     }
 
     #[test]

@@ -194,6 +194,10 @@ pub(crate) fn redraw(id: u32) {
     work().redraw(id);
 }
 
+pub(crate) fn device() -> Option<crate::vulkan::Vk> {
+    vulkan::vk::<NativeWindow>()
+}
+
 pub(crate) fn works() -> bool {
     static WORKS: OnceLock<bool> = OnceLock::new();
     *WORKS.get_or_init(vulkan::works::<NativeWindow>)

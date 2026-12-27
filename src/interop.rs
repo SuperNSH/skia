@@ -259,15 +259,17 @@ mod native {
     #[cfg(target_os = "linux")]
     fn registered() -> Option<Arc<SharedVk>> {
         let vk = Vk::new_with_optional(&[], &[], &crate::view::linux::VIEW_DEVICE_EXTENSIONS, |_, _, _, _| true)?;
-        crate::vulkan::register_shared(&vk);
-        Some(vk.shared())
+        Some(crate::vulkan::register_shared(&vk))
     }
 
     #[cfg(not(target_os = "linux"))]
-    fn registered() -> Option<Arc<SharedVk>> {
-        let vk = Vk::new(&[], &[])?;
-        crate::vulkan::register_shared(&vk);
-        Some(vk.shared())
+    pub(super) fn registered() -> Option<Arc<SharedVk>> {
+        #[cfg(target_os = "android")]
+        let for_views = crate::view::android::device();
+        #[cfg(windows)]
+        let for_views = crate::view::windows::device();
+        let vk = for_views.or_else(|| Vk::new(&[], &[]))?;
+        Some(crate::vulkan::register_shared(&vk))
     }
 
     pub(super) fn handoff(
@@ -501,18 +503,29 @@ struct BorrowedEntry {
     last_used: u64,
 }
 
-#[derive(Default)]
+#[cfg_attr(any(target_os = "macos", target_os = "ios"), derive(Default))]
 pub(crate) struct BorrowedCache {
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    device: Arc<crate::vulkan::SharedVk>,
     entries: FxHashMap<(u32, u64), BorrowedEntry>,
     frame: u64,
 }
 
 impl BorrowedCache {
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    pub(crate) fn on(device: Arc<crate::vulkan::SharedVk>) -> Self {
+        Self { device, entries: FxHashMap::default(), frame: 0 }
+    }
+
     pub(crate) fn begin_frame(&mut self) {
         self.frame = self.frame.wrapping_add(1);
     }
 
     pub(crate) fn borrow(&mut self, context: &mut DirectContext, handoff: &GpuImageHandoff) -> Option<Image> {
+        #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+        if !Arc::ptr_eq(&self.device, handoff.owner()) {
+            return None;
+        }
         let key = (handoff.unique_id, handoff.raw_handle());
         if let Some(entry) = self.entries.get_mut(&key) {
             if entry.image.is_valid(Some(context.as_recorder())) {
@@ -1127,6 +1140,23 @@ mod handoff_tests {
     }
 
     #[test]
+    fn an_image_of_another_device_is_not_borrowed() {
+        on_js_thread(|| {
+            activate().unwrap();
+            let red = red_gpu_image();
+            let handoff = red.with(|i| handoff_image(&i.0)).expect("a hand-off");
+            let other = Vk::new(&[], &[]).expect("a second device");
+            let (mut other_context, _other_cache) = other.shared().context_cached().expect("its context");
+            assert!(BorrowedCache::on(other.shared()).borrow(&mut other_context, &handoff).is_none());
+            let own = owner();
+            let (mut own_context, _own_cache) = own.context_cached().expect("a context");
+            assert!(BorrowedCache::on(Arc::clone(&own)).borrow(&mut own_context, &handoff).is_some());
+            drop(handoff);
+            release();
+        });
+    }
+
+    #[test]
     fn surface_pixels_waits_for_the_queue_lock() {
         on_js_thread(|| {
             activate().unwrap();
@@ -1396,7 +1426,7 @@ mod handoff_tests {
         let shader_frame = frames.pop().unwrap();
         let image_frame = frames.pop().unwrap();
         let (mut view_ctx, _view_cache) = shared.context_cached().expect("view context");
-        let mut borrowed = BorrowedCache::default();
+        let mut borrowed = BorrowedCache::on(Arc::clone(&shared));
         let info = ImageInfo::new((4, 4), ColorType::RGBA8888, AlphaType::Premul, None);
         let mut target = gpu::surfaces::render_target(
             &mut view_ctx,
@@ -1467,5 +1497,26 @@ mod handoff_tests {
         drop(target);
         drop(view_ctx);
         js_thread.join().unwrap();
+    }
+}
+
+#[cfg(all(test, any(target_os = "android", windows)))]
+mod view_device_tests {
+    use ash::khr;
+
+    use super::*;
+
+    #[test]
+    fn the_device_made_for_js_has_what_views_need() {
+        #[cfg(target_os = "android")]
+        let (for_views, surface) = (crate::view::android::device(), khr::android_surface::NAME);
+        #[cfg(windows)]
+        let (for_views, surface) = (crate::view::windows::device(), khr::win32_surface::NAME);
+        if for_views.is_none() {
+            crate::no_gpu("no Vulkan device that can present");
+            return;
+        }
+        let shared = native::registered().expect("a device");
+        assert!(shared.has_extensions(&[khr::surface::NAME, surface], &[khr::swapchain::NAME]));
     }
 }

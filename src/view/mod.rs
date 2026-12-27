@@ -464,7 +464,7 @@ fn read_back_frame(frame: &GpuFrame, size: (i32, i32), scale: f32, device_indepe
             (owner.clone(), context, persistent_cache)
         }
     };
-    let mut borrowed = BorrowedCache::default();
+    let mut borrowed = BorrowedCache::on(owner.clone());
     let info = ImageInfo::new(size, ColorType::RGBA8888, AlphaType::Premul, None);
     let props = surface_props(device_independent_fonts);
     let mut surface = skia_safe::gpu::surfaces::render_target(

@@ -64,17 +64,28 @@ pub(crate) fn shared_test() -> SharedTest {
 
 static KEPT: Mutex<Vec<Arc<SharedVk>>> = Mutex::new(Vec::new());
 
+pub(crate) fn register_shared(vk: &Vk) -> Arc<SharedVk> {
+    let mut slot = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(held) = slot.as_ref().filter(|held| !held.is_lost()) {
+        return Arc::clone(held);
+    }
+    *slot = Some(vk.shared());
+    vk.shared()
+}
+
+pub(crate) fn register_view(vk: Vk, suits: impl Fn(&SharedVk) -> bool) -> Vk {
+    let mut slot = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(held) = slot.as_ref().filter(|held| !held.is_lost() && suits(held)) {
+        return Vk::from_shared(Arc::clone(held));
+    }
+    *slot = Some(vk.shared());
+    vk
+}
+
 pub(crate) fn keep(device: &Arc<SharedVk>) {
     let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
     if !kept.iter().any(|held| Arc::ptr_eq(held, device)) {
         kept.push(Arc::clone(device));
-    }
-}
-
-pub(crate) fn register_shared(vk: &Vk) {
-    let mut slot = SHARED.lock().unwrap_or_else(|e| e.into_inner());
-    if slot.as_ref().is_none_or(|held| held.is_lost()) {
-        *slot = Some(vk.shared());
     }
 }
 
