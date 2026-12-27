@@ -205,10 +205,15 @@ fn paragraph_style(v: &Value) -> ParagraphStyle {
             _ => TextHeightBehavior::All,
         });
     }
-    if let Some(t) = v.field("textStyle") {
-        let style = text_style(s.text_style().clone(), t);
-        s.set_text_style(&style);
+    let mut base = s.text_style().clone();
+    if let Some(n) = v.num_field("heightMultiplier") {
+        // why: Skia m158 ignores ParagraphStyle::setHeight; only text and strut styles set line heights.
+        base.set_height(n).set_height_override(true);
     }
+    if let Some(t) = v.field("textStyle") {
+        base = text_style(base, t);
+    }
+    s.set_text_style(&base);
     s
 }
 

@@ -33,6 +33,15 @@ const rejected = (promise: Promise<unknown>): Promise<any> =>
 const redBlue = () =>
   Skia.Image.MakeRaster({ width: 2, height: 1, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul }, bytes(255, 0, 0, 255, 0, 0, 255, 255), 8);
 
+test("a paragraph's heightMultiplier sets its line height", () => {
+  const height = (style: object) => {
+    const paragraph = Skia.ParagraphBuilder.Make(style).addText("one\ntwo").build();
+    paragraph.layout(500);
+    return paragraph.getHeight();
+  };
+  expect(height({ heightMultiplier: 3 }) > height({}) * 2).toBe(true);
+});
+
 test("the imperative API draws", () => {
   const surface = Skia.Surface.MakeOffscreen(100, 100)!;
   const canvas = surface.getCanvas();
@@ -498,6 +507,21 @@ test("interpolation", () => {
   expect(width(2)).toBe(60);
   expect(width(2, "clamp")).toBe(40);
   expect(() => width(2, "identity")).toThrow("Identity");
+});
+
+test("a composited canvas is laid out and draws", async () => {
+  const holder: { current: CanvasRef | null } = { current: null };
+  const dispose = mount(() => (
+    <Canvas composited ref={(c) => (holder.current = c)} style={{ width: 10, height: 10 }}>
+      <Fill color="red" />
+    </Canvas>
+  ));
+  try {
+    await waitFor(() => holder.current!.getSize().width > 0, "layout");
+    expect(pixel(holder.current!.makeImageSnapshot(), 5, 5)).toBe(RED);
+  } finally {
+    dispose();
+  }
 });
 
 test("usePathValue follows what it reads", () => {
