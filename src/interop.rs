@@ -87,6 +87,17 @@ mod native {
         owner.lock()
     }
 
+    // why: MTLCommandQueue is thread-safe, so only Vulkan needs the lock around ordinary draws.
+    pub(super) fn draw_lock(_owner: &Owner) -> Option<MutexGuard<'_, ()>> {
+        None
+    }
+
+    pub(super) fn lost(_owner: &Owner) -> bool {
+        false
+    }
+
+    pub(super) fn mark_lost(_owner: &Owner) {}
+
     pub(super) fn can_handoff(_owner: &Owner) -> bool {
         true
     }
@@ -148,7 +159,7 @@ mod native {
 
 #[cfg(not(any(target_os = "macos", target_os = "ios")))]
 mod native {
-    use std::sync::{Arc, MutexGuard};
+    use std::sync::Arc;
 
     use ash::vk::{self as ash_vk, Handle};
     use skia_safe::{
@@ -160,7 +171,7 @@ mod native {
     };
 
     use super::{Backend, Use};
-    use crate::vulkan::{Parts, SharedVk, Vk};
+    use crate::vulkan::{Parts, QueueGuard, SharedVk, Vk};
 
     pub(super) const BACKEND: Backend = Backend::Vulkan;
     pub(super) type Owner = Arc<SharedVk>;
@@ -169,6 +180,7 @@ mod native {
     pub(super) struct TextureData {
         info: vk::ImageInfo,
         raw: u64,
+        owner: Arc<SharedVk>,
     }
 
     impl TextureData {
@@ -176,7 +188,14 @@ mod native {
             self.raw
         }
 
+        pub(super) fn owner(&self) -> &Arc<SharedVk> {
+            &self.owner
+        }
+
         pub(super) fn backend_texture(&self, size: (i32, i32)) -> Option<BackendTexture> {
+            if self.owner.is_lost() {
+                return None;
+            }
             // SAFETY: `SourceImageGuard` keeps the JS `Image` alive until the view fence signals.
             unsafe { Some(backend_textures::make_vk(size, &self.info, "handoff")) }
         }
@@ -193,22 +212,56 @@ mod native {
         }
     }
 
-    pub(super) fn lock_owner(owner: &Owner) -> MutexGuard<'_, ()> {
+    pub(super) fn lock_owner(owner: &Owner) -> QueueGuard<'_> {
         owner.lock_queue()
     }
 
+    pub(super) fn draw_lock(owner: &Owner) -> Option<QueueGuard<'_>> {
+        Some(owner.lock_queue())
+    }
+
+    pub(super) fn lost(owner: &Owner) -> bool {
+        owner.is_lost()
+    }
+
+    pub(super) fn mark_lost(owner: &Owner) {
+        owner.mark_lost();
+    }
+
     pub(super) fn can_handoff(owner: &Owner) -> bool {
+        #[cfg(target_os = "linux")]
+        if crate::view::linux::draws_with_gl() {
+            return false;
+        }
         crate::vulkan::shared().is_some_and(|shared| Arc::ptr_eq(&shared, owner))
     }
 
     pub(super) fn open() -> Option<(DirectContext, Option<PersistentCacheHandle>, Owner)> {
         #[cfg(target_os = "android")]
-        let _ = crate::view::android::works();
+        if crate::vulkan::shared().is_none() {
+            let _ = crate::view::android::works();
+        }
         #[cfg(windows)]
-        let _ = crate::view::windows::works();
-        let shared = crate::vulkan::shared().or_else(|| Vk::new(&[], &[]).map(|vk| vk.shared()))?;
+        if crate::vulkan::shared().is_none() {
+            let _ = crate::view::windows::works();
+        }
+        let shared = crate::vulkan::shared().or_else(registered)?;
         let (context, persistent_cache) = shared.context_cached()?;
         Some((context, persistent_cache, shared))
+    }
+
+    #[cfg(target_os = "linux")]
+    fn registered() -> Option<Arc<SharedVk>> {
+        let vk = Vk::new_with_optional(&[], &[], &crate::view::linux::VIEW_DEVICE_EXTENSIONS, |_, _, _, _| true)?;
+        crate::vulkan::register_shared(&vk);
+        Some(vk.shared())
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn registered() -> Option<Arc<SharedVk>> {
+        let vk = Vk::new(&[], &[])?;
+        crate::vulkan::register_shared(&vk);
+        Some(vk.shared())
     }
 
     pub(super) fn handoff(
@@ -256,7 +309,7 @@ mod native {
         };
         info.image_usage_flags = raw_info.image_usage_flags;
         info.sample_count = raw_info.sample_count;
-        Some((TextureData { info, raw }, origin))
+        Some((TextureData { info, raw, owner: owner.clone() }, origin))
     }
 
     pub(super) fn wgpu_context(
@@ -430,6 +483,11 @@ impl GpuImageHandoff {
     fn backend_texture(&self) -> Option<BackendTexture> {
         self.texture.backend_texture(self.size)
     }
+
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    pub(crate) fn owner(&self) -> &Arc<crate::vulkan::SharedVk> {
+        self.texture.owner()
+    }
 }
 
 struct BorrowedEntry {
@@ -498,8 +556,40 @@ thread_local! {
     static ACTIVE: RefCell<Option<Active>> = RefCell::default();
 }
 
-pub fn activate() -> Option<Backend> {
+fn replace_lost(slot: &mut Option<Active>) {
+    let Some(active) = slot.as_mut() else { return };
+    if !native::lost(&active._owner) && !active.context.is_device_lost() {
+        return;
+    }
+    native::mark_lost(&active._owner);
+    let Some(mut old) = slot.take() else { return };
+    old.context.release_resources_and_abandon();
+    let users = old.users;
+    drop(old);
+    *slot = native::open().map(|(context, persistent_cache, owner)| Active {
+        context,
+        users,
+        retire: Arc::new(Retire::default()),
+        _persistent_cache: persistent_cache,
+        _owner: owner,
+    });
+}
+
+fn with_active<R>(f: impl FnOnce(&mut Option<Active>) -> R) -> R {
     ACTIVE.with_borrow_mut(|active| {
+        replace_lost(active);
+        f(active)
+    })
+}
+
+pub(crate) fn locked<R>(f: impl FnOnce() -> R) -> R {
+    let owner = with_active(|active| active.as_ref().map(|a| a._owner.clone()));
+    let _guard = owner.as_ref().and_then(native::draw_lock);
+    f()
+}
+
+pub fn activate() -> Option<Backend> {
+    with_active(|active| {
         if active.is_none() {
             let (context, persistent_cache, owner) = native::open()?;
             *active = Some(Active {
@@ -528,7 +618,7 @@ pub fn release() {
 }
 
 pub fn with_context<R>(f: impl FnOnce(&mut DirectContext) -> R) -> Option<R> {
-    ACTIVE.with_borrow_mut(|active| {
+    with_active(|active| {
         let active = active.as_mut().filter(|a| a.users > 0)?;
         active.retire.drain();
         let _guard = native::lock_owner(&active._owner);
@@ -541,14 +631,14 @@ pub(crate) fn has_context() -> bool {
 }
 
 pub(crate) fn has_gpu_handoff() -> bool {
-    ACTIVE.with_borrow(|active| active.as_ref().is_some_and(|a| a.users > 0 && native::can_handoff(&a._owner)))
+    with_active(|active| active.as_ref().is_some_and(|a| a.users > 0 && native::can_handoff(&a._owner)))
 }
 
 pub(crate) fn handoff_image(image: &Image) -> Option<GpuImageHandoff> {
     if !image.is_texture_backed() {
         return None;
     }
-    ACTIVE.with_borrow_mut(|active| {
+    with_active(|active| {
         let active = active.as_mut().filter(|a| a.users > 0 && native::can_handoff(&a._owner))?;
         active.retire.drain();
         if !image.is_valid(Some(active.context.as_recorder())) {
@@ -579,7 +669,7 @@ pub(crate) fn retired_len() -> usize {
 }
 
 pub(crate) fn check_async_work_completion() {
-    ACTIVE.with_borrow_mut(|active| {
+    with_active(|active| {
         if let Some(active) = active {
             active.retire.drain();
             let _guard = native::lock_owner(&active._owner);
@@ -598,7 +688,7 @@ pub fn raster(image: &Image) -> Option<Image> {
     if !image.is_texture_backed() {
         return Some(image.clone());
     }
-    ACTIVE.with_borrow_mut(|active| {
+    with_active(|active| {
         let Some(active) = active.as_mut() else {
             return image.make_raster_image(None, None);
         };
@@ -975,7 +1065,10 @@ mod handoff_tests {
             });
             locked_rx.recv().unwrap();
             assert_eq!(surface.with(|s| s.pixels()).unwrap()[..4], RED);
-            assert!(released.load(std::sync::atomic::Ordering::SeqCst), "the queue was used while another thread held it");
+            assert!(
+                released.load(std::sync::atomic::Ordering::SeqCst),
+                "the queue was used while another thread held it"
+            );
             render.join().unwrap();
             release();
         });
@@ -1019,6 +1112,8 @@ mod handoff_tests {
                 })
                 .unwrap();
             assert_eq!(first_pixel(&drawn), RED);
+            let (_, _, bytes) = view::pixels(&Default::default(), id, 4., 4., 1.).expect("the in-memory view");
+            assert_eq!(bytes[..4], RED, "the in-memory view");
             view::SkiaHost::release(id);
             release();
         });

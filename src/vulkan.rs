@@ -1,7 +1,11 @@
 use std::{
+    cell::RefCell,
     ffi::{CStr, c_char},
     ops::Deref,
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{
+        Arc, Mutex, MutexGuard,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use ash::vk::{self, Handle};
@@ -21,7 +25,7 @@ pub(crate) struct SharedVk {
     pub(crate) queue: vk::Queue,
     pub(crate) family: u32,
     queue_lock: Mutex<()>,
-    lost: std::sync::atomic::AtomicBool,
+    lost: AtomicBool,
     instance_extensions: Vec<&'static CStr>,
     device_extensions: Vec<&'static CStr>,
 }
@@ -60,7 +64,7 @@ pub(crate) fn shared_test() -> SharedTest {
 
 pub(crate) fn register_shared(vk: &Vk) {
     let mut slot = SHARED.lock().unwrap_or_else(|e| e.into_inner());
-    if slot.is_none() {
+    if slot.as_ref().is_none_or(|held| held.is_lost()) {
         *slot = Some(vk.shared());
     }
 }
@@ -79,7 +83,23 @@ pub(crate) fn clear_shared() {
 }
 
 pub(crate) fn shared() -> Option<Arc<SharedVk>> {
-    SHARED.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    SHARED.lock().unwrap_or_else(|e| e.into_inner()).clone().filter(|held| !held.is_lost())
+}
+
+thread_local! {
+    static HELD: RefCell<Vec<*const SharedVk>> = const { RefCell::new(Vec::new()) };
+}
+
+pub(crate) struct QueueGuard<'a> {
+    held: Option<(*const SharedVk, MutexGuard<'a, ()>)>,
+}
+
+impl Drop for QueueGuard<'_> {
+    fn drop(&mut self) {
+        if let Some((key, _)) = &self.held {
+            HELD.with_borrow_mut(|held| held.retain(|k| k != key));
+        }
+    }
 }
 
 fn names(list: &[&'static CStr]) -> Vec<*const c_char> {
@@ -144,10 +164,12 @@ fn pick(
 }
 
 impl Vk {
+    #[cfg(any(target_os = "android", windows, test))]
     pub(crate) fn new(instance_extensions: &[&'static CStr], device_extensions: &[&'static CStr]) -> Option<Self> {
         Self::new_with(instance_extensions, device_extensions, |_, _, _, _| true)
     }
 
+    #[cfg(any(target_os = "android", windows, test))]
     pub(crate) fn new_with(
         instance_extensions: &[&'static CStr],
         device_extensions: &[&'static CStr],
@@ -168,6 +190,10 @@ impl Vk {
 
     pub(crate) fn shared(&self) -> Arc<SharedVk> {
         Arc::clone(&self.inner)
+    }
+
+    pub(crate) fn from_shared(inner: Arc<SharedVk>) -> Self {
+        Self { inner }
     }
 
     fn create(
@@ -235,11 +261,26 @@ impl SharedVk {
     }
 
     pub(crate) fn mark_lost(&self) {
-        self.lost.store(true, std::sync::atomic::Ordering::Release);
+        self.lost.store(true, Ordering::Release);
     }
 
-    pub(crate) fn lock_queue(&self) -> MutexGuard<'_, ()> {
-        self.queue_lock.lock().unwrap_or_else(|e| e.into_inner())
+    pub(crate) fn is_lost(&self) -> bool {
+        self.lost.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn has_extensions(&self, instance: &[&CStr], device: &[&CStr]) -> bool {
+        instance.iter().all(|n| self.instance_extensions.contains(n))
+            && device.iter().all(|n| self.device_extensions.contains(n))
+    }
+
+    pub(crate) fn lock_queue(&self) -> QueueGuard<'_> {
+        let key: *const SharedVk = self;
+        if HELD.with_borrow(|held| held.contains(&key)) {
+            return QueueGuard { held: None };
+        }
+        let guard = self.queue_lock.lock().unwrap_or_else(|e| e.into_inner());
+        HELD.with_borrow_mut(|held| held.push(key));
+        QueueGuard { held: Some((key, guard)) }
     }
 
     pub(crate) fn context_cached(&self) -> Option<(DirectContext, Option<PersistentCacheHandle>)> {

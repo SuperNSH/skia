@@ -423,9 +423,68 @@ pub(crate) fn frame(id: u32) -> Option<Frame> {
     })
 }
 
-#[cfg(target_os = "linux")]
-pub(crate) fn gl_picture(frame: &Frame, _size: (i32, i32), _scale: f32) -> Picture {
-    frame.picture.clone()
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+pub(crate) fn gl_picture(frame: &Frame, size: (i32, i32), scale: f32) -> Picture {
+    let dif = frame.device_independent_fonts;
+    frame.gpu.as_deref().and_then(|gpu| read_back_frame(gpu, size, scale, dif)).unwrap_or_else(|| frame.picture.clone())
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+type Readback = (
+    Arc<crate::vulkan::SharedVk>,
+    DirectContext,
+    Option<skia_safe::gpu::ganesh::context_options::PersistentCacheHandle>,
+);
+
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+thread_local! {
+    static READBACK: RefCell<Option<Readback>> = const { RefCell::new(None) };
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+fn read_back_frame(frame: &GpuFrame, size: (i32, i32), scale: f32, device_independent_fonts: bool) -> Option<Picture> {
+    use skia_safe::gpu::{Budgeted, SurfaceOrigin};
+
+    let owner = frame.handoffs.first()?.owner().clone();
+    if owner.is_lost() {
+        return None;
+    }
+    let _queue_lock = owner.lock_queue();
+    let (held, mut context, persistent_cache) = match READBACK.take() {
+        Some(kept) if Arc::ptr_eq(&kept.0, &owner) => kept,
+        _ => {
+            let (context, persistent_cache) = owner.context_cached()?;
+            (owner.clone(), context, persistent_cache)
+        }
+    };
+    let mut borrowed = BorrowedCache::default();
+    let info = ImageInfo::new(size, ColorType::RGBA8888, AlphaType::Premul, None);
+    let props = surface_props(device_independent_fonts);
+    let mut surface = skia_safe::gpu::surfaces::render_target(
+        &mut context,
+        Budgeted::No,
+        &info,
+        None,
+        SurfaceOrigin::TopLeft,
+        props.as_ref(),
+        false,
+        None,
+    )?;
+    let canvas = surface.canvas();
+    canvas.scale((scale, scale));
+    replay_gpu_frame(&mut context, &mut borrowed, canvas, frame);
+    context.flush_submit_and_sync_cpu();
+    let image = surface.image_snapshot().make_raster_image(Some(&mut context), None);
+    drop(surface);
+    drop(borrowed);
+    READBACK.set(Some((held, context, persistent_cache)));
+    let image = image?;
+    let bounds = Rect::from_wh(size.0 as f32 / scale, size.1 as f32 / scale);
+    crate::canvas::record(bounds, |c| {
+        c.draw_image_rect(&image, None, bounds, &Paint::default());
+        Ok(())
+    })
+    .ok()
 }
 
 pub(crate) fn show_frame(id: u32, picture: Picture, gpu: Option<Arc<GpuFrame>>, reads_target: bool) {
@@ -502,7 +561,7 @@ pub struct SkiaImageProps {
 }
 
 #[derive(Default)]
-struct Held {
+pub(crate) struct Held {
     surface: Option<(Surface, bool)>,
     pool: [Option<Arc<Vec<u8>>>; 2],
 }
@@ -522,7 +581,7 @@ pub fn SkiaImage(props: SkiaImageProps) -> impl IntoElement {
     image(src)
 }
 
-fn pixels(held: &RefCell<Held>, id: u32, w: f32, h: f32, scale: f32) -> Option<(u32, u32, Arc<Vec<u8>>)> {
+pub(crate) fn pixels(held: &RefCell<Held>, id: u32, w: f32, h: f32, scale: f32) -> Option<(u32, u32, Arc<Vec<u8>>)> {
     let frame = frame(id)?;
     let (pw, ph) = ((w * scale).round().max(1.0) as i32, (h * scale).round().max(1.0) as i32);
     let mut held = held.borrow_mut();
@@ -541,8 +600,12 @@ fn pixels(held: &RefCell<Held>, id: u32, w: f32, h: f32, scale: f32) -> Option<(
     let (surface, _) = surface.as_mut()?;
     let canvas = surface.canvas();
     canvas.clear(skia_safe::Color::TRANSPARENT);
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    let picture = gl_picture(&frame, (pw, ph), scale);
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    let picture = frame.picture;
     canvas.save();
-    canvas.scale((scale, scale)).draw_picture(&frame.picture, None, None);
+    canvas.scale((scale, scale)).draw_picture(&picture, None, None);
     canvas.restore();
     let info = ImageInfo::new((pw, ph), ColorType::RGBA8888, AlphaType::Unpremul, None);
     let row = pw as usize * 4;

@@ -182,7 +182,10 @@ impl Window for NativeWindow {
 fn work() -> &'static Queue<Target<NativeWindow>> {
     static WORK: OnceLock<Queue<Target<NativeWindow>>> = OnceLock::new();
     WORK.get_or_init(|| {
-        std::thread::Builder::new().name("nsh-skia".into()).spawn(|| vulkan::render_loop(work())).expect("a thread");
+        std::thread::Builder::new()
+            .name("nsh-skia".into())
+            .spawn(|| vulkan::render_loop::<vulkan::Gpu<NativeWindow>>(work()))
+            .expect("a thread");
         Queue::default()
     })
 }

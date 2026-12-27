@@ -1,6 +1,7 @@
 use std::{
     ffi::CStr,
     sync::{Arc, Mutex, atomic::Ordering},
+    time::Duration,
 };
 
 use ash::{
@@ -55,6 +56,82 @@ pub(crate) struct Target<W> {
 
 static PROBED: Mutex<Option<Vk>> = Mutex::new(None);
 
+pub(crate) trait Backend: Sized {
+    type Target: Clone + Send + 'static;
+    fn open() -> Option<Self>;
+    fn draw(&mut self, id: u32, target: &Self::Target) -> VkResult<()>;
+    fn drop_chain(&mut self, id: u32);
+    fn device(&self) -> &Vk;
+    fn lose(self);
+}
+
+const STALE_RETRIES: u32 = 3;
+
+fn backoff(attempt: u32) -> Duration {
+    Duration::from_millis(100 << attempt.min(5))
+}
+
+fn open<B: Backend>(losses: u32) -> Option<B> {
+    if losses == 0 {
+        return B::open();
+    }
+    // why: a driver that is still resetting refuses a new device for a moment.
+    std::thread::sleep(backoff(losses - 1));
+    (0..5).find_map(|attempt| {
+        B::open().or_else(|| {
+            std::thread::sleep(backoff(attempt));
+            None
+        })
+    })
+}
+
+pub(crate) fn render_loop<B: Backend>(work: &'static Queue<B::Target>) {
+    let mut gpu: Option<B> = None;
+    let mut losses = 0;
+    let mut stale = FxHashMap::<u32, u32>::default();
+    loop {
+        let (gone, job) = work.next();
+        for id in gone {
+            stale.remove(&id);
+            if let Some(gpu) = &mut gpu {
+                gpu.drop_chain(id);
+            }
+        }
+        let Some((id, target)) = job else { continue };
+        if gpu.is_none() {
+            gpu = open(losses);
+        }
+        let Some(active) = &mut gpu else {
+            log::error!("nsh-skia: no Vulkan device: canvas {id} draws nothing");
+            continue;
+        };
+        match active.draw(id, &target) {
+            Ok(()) => {
+                losses = 0;
+                stale.remove(&id);
+            }
+            Err(e) if e == vk::Result::ERROR_DEVICE_LOST || active.device().is_lost() => {
+                log::warn!("nsh-skia: the GPU device was lost: making a new one");
+                if let Some(lost) = gpu.take() {
+                    lost.lose();
+                }
+                losses += 1;
+                work.redraw_all();
+            }
+            Err(vk::Result::NOT_READY) => {}
+            Err(vk::Result::ERROR_OUT_OF_DATE_KHR) if stale.get(&id).is_none_or(|n| *n < STALE_RETRIES) => {
+                *stale.entry(id).or_default() += 1;
+                work.redraw(id);
+            }
+            Err(e) => {
+                log::warn!("nsh-skia: canvas {id} not drawn: {e}");
+                stale.remove(&id);
+                active.drop_chain(id);
+            }
+        }
+    }
+}
+
 pub(crate) fn vk<W: Window>() -> Option<Vk> {
     Vk::new_with(&[khr::surface::NAME, W::EXTENSION], &[khr::swapchain::NAME], W::can_present)
 }
@@ -88,7 +165,7 @@ struct State {
     vk: Vk,
 }
 
-struct Gpu<W> {
+pub(crate) struct Gpu<W> {
     state: State,
     chains: FxHashMap<u32, Chain<W>>,
 }
@@ -105,9 +182,16 @@ const ALPHAS: [vk::CompositeAlphaFlagsKHR; 4] = [
     vk::CompositeAlphaFlagsKHR::POST_MULTIPLIED,
 ];
 
-impl<W: Window> Gpu<W> {
-    fn new() -> Option<Self> {
-        let vk = PROBED.lock().unwrap_or_else(|e| e.into_inner()).take().or_else(vk::<W>)?;
+impl<W: Window> Backend for Gpu<W> {
+    type Target = Target<W>;
+
+    fn open() -> Option<Self> {
+        let shared = crate::vulkan::shared()
+            .filter(|s| s.has_extensions(&[khr::surface::NAME, W::EXTENSION], &[khr::swapchain::NAME]));
+        let vk = shared
+            .map(Vk::from_shared)
+            .or_else(|| PROBED.lock().unwrap_or_else(|e| e.into_inner()).take().filter(|vk| !vk.is_lost()))
+            .or_else(vk::<W>)?;
         crate::vulkan::register_shared(&vk);
         let (context, persistent_cache) = vk.context_cached()?;
         let surfaces = khr::surface::Instance::new(&vk.entry, &vk.instance);
@@ -149,6 +233,15 @@ impl<W: Window> Gpu<W> {
             super::FRAMES.fetch_add(1, Ordering::Relaxed);
             target.window.on_presented();
         })
+    }
+
+    fn device(&self) -> &Vk {
+        &self.state.vk
+    }
+
+    fn lose(mut self) {
+        self.state.vk.mark_lost();
+        self.state.context.release_resources_and_abandon();
     }
 }
 
@@ -293,7 +386,7 @@ impl State {
         unsafe { self.swapchains.acquire_next_image(chain.swapchain, u64::MAX, available, vk::Fence::null()) }
     }
 
-    fn present<W>(&mut self, id: u32, chain: &mut Chain<W>, target: &Target<W>) -> VkResult<()> {
+    fn present<W: Window>(&mut self, id: u32, chain: &mut Chain<W>, target: &Target<W>) -> VkResult<()> {
         #[cfg(test)]
         if target.window.device_lost(self.vk.device.handle()) {
             return Err(vk::Result::ERROR_DEVICE_LOST);
@@ -366,7 +459,11 @@ impl State {
             let flushed =
                 self.context.flush_surface_with_access(surface, surfaces::BackendSurfaceAccess::Present, &flush);
             if flushed.is_err() || !self.context.submit(SyncCpu::No) {
-                return Err(vk::Result::ERROR_DEVICE_LOST);
+                return Err(if self.context.is_device_lost() {
+                    vk::Result::ERROR_DEVICE_LOST
+                } else {
+                    vk::Result::ERROR_UNKNOWN
+                });
             }
             if self.context.has_new_vk_pipeline_cache_data() {
                 self.context.store_vk_pipeline_cache_data_with_max_size(crate::shader_cache::MAX_ENTRY_BYTES);
@@ -389,7 +486,7 @@ impl State {
         match present_result {
             Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
                 self.resize(chain)?;
-                Err(vk::Result::NOT_READY)
+                Err(vk::Result::ERROR_OUT_OF_DATE_KHR)
             }
             Ok(present_suboptimal) => {
                 if acquire_suboptimal || (present_suboptimal && chain.matches_transform) {
@@ -484,35 +581,11 @@ pub(crate) fn works<W: Window>() -> bool {
     ok
 }
 
-pub(crate) fn render_loop<W: Window>(work: &'static Queue<Target<W>>) {
-    let mut gpu: Option<Gpu<W>> = None;
-    loop {
-        let (gone, job) = work.next();
-        if let Some(gpu) = &mut gpu {
-            gone.into_iter().for_each(|id| gpu.drop_chain(id));
-        }
-        let Some((id, target)) = job else { continue };
-        if gpu.is_none() {
-            gpu = Gpu::new();
-        }
-        let Some(gpu) = &mut gpu else {
-            log::error!("nsh-skia: no Vulkan device: canvases draw nothing");
-            return;
-        };
-        if let Err(e) = gpu.draw(id, &target)
-            && e != vk::Result::NOT_READY
-        {
-            log::warn!("nsh-skia: canvas {id} not drawn: {e}");
-            gpu.drop_chain(id);
-        }
-    }
-}
-
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use std::{
         sync::atomic::{AtomicBool, AtomicU32},
-        time::{Duration, Instant},
+        time::Instant,
     };
 
     use super::*;
@@ -577,7 +650,7 @@ mod tests {
             return None;
         }
         let work: &'static Queue<Target<Headless>> = Box::leak(Box::default());
-        std::thread::spawn(move || render_loop(work));
+        std::thread::spawn(move || render_loop::<Gpu<Headless>>(work));
         let window = Headless::default();
         work.show(id, Target { window: window.clone(), size: (8, 8), scale: 1.0 });
         assert!(presented(&window, 1), "the canvas was never presented");

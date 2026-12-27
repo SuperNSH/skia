@@ -103,7 +103,7 @@ fn work() -> &'static Queue<Target<Hwnd>> {
                 unsafe {
                     let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
                 }
-                vulkan::render_loop(work());
+                vulkan::render_loop::<vulkan::Gpu<Hwnd>>(work());
             })
             .expect("a thread");
         Queue::default()

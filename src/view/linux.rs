@@ -25,6 +25,14 @@ use skia_safe::{
 use super::linux_dmabuf as dmabuf;
 use crate::shader_cache;
 
+pub(crate) use super::linux_dmabuf::VIEW_DEVICE_EXTENSIONS;
+
+static GL_VIEWS: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn draws_with_gl() -> bool {
+    GL_VIEWS.load(Ordering::Acquire)
+}
+
 mod imp {
     use std::cell::{Cell, RefCell};
 
@@ -192,6 +200,7 @@ pub(crate) fn on_dmabuf_fallback() {
         return;
     }
     DMABUF_ACTIVE.store(false, Ordering::Release);
+    GL_VIEWS.store(true, Ordering::Release);
     BACKEND.set(BackendMode::Gl);
     let views: Vec<Rc<ViewInner>> = DMABUF_VIEWS.with_borrow_mut(|views| views.drain().map(|(_, v)| v).collect());
     for view in views {
@@ -329,6 +338,7 @@ fn ensure_backend(inner: &Rc<ViewInner>) {
                 attach_dmabuf(inner);
             } else {
                 DMABUF_ACTIVE.store(false, Ordering::Release);
+                GL_VIEWS.store(true, Ordering::Release);
                 BACKEND.set(BackendMode::Gl);
                 attach_gl(inner);
             }

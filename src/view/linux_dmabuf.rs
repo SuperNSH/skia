@@ -42,6 +42,12 @@ const MIN_GTK_MINOR: u32 = 14;
 
 const REQUIRED_DEVICE_EXTENSIONS: [&CStr; 2] = [khr::external_memory_fd::NAME, ext::external_memory_dma_buf::NAME];
 const OPTIONAL_DEVICE_EXTENSIONS: [&CStr; 2] = [ext::image_drm_format_modifier::NAME, ext::queue_family_foreign::NAME];
+pub(crate) const VIEW_DEVICE_EXTENSIONS: [&CStr; 4] = [
+    REQUIRED_DEVICE_EXTENSIONS[0],
+    REQUIRED_DEVICE_EXTENSIONS[1],
+    OPTIONAL_DEVICE_EXTENSIONS[0],
+    OPTIONAL_DEVICE_EXTENSIONS[1],
+];
 
 const MEMORY_PLANE_ASPECTS: [vk::ImageAspectFlags; MAX_PLANES] = [
     vk::ImageAspectFlags::MEMORY_PLANE_0_EXT,
@@ -281,39 +287,45 @@ pub(crate) fn probe(display: &gdk::Display) -> bool {
     if !can_try_dmabuf(major, minor, true, true, &display_formats) {
         return false;
     }
-    let picked_formats: Mutex<FxHashMap<(u64, u32), ChosenFormat>> = Mutex::new(FxHashMap::default());
-    let vk = Vk::new_with_optional(
-        &[],
-        &REQUIRED_DEVICE_EXTENSIONS,
-        &OPTIONAL_DEVICE_EXTENSIONS,
-        |_entry, instance, physical, family| {
-            // SAFETY: a physical device of this live instance.
-            let props = unsafe { instance.get_physical_device_properties(physical) };
-            if props.api_version < vk::API_VERSION_1_1 {
-                return false;
-            }
-            // SAFETY: a physical device of this live instance.
-            let has_drm_modifier_ext =
-                unsafe { instance.enumerate_device_extension_properties(physical) }.is_ok_and(|offered| {
-                    offered.iter().any(|ext| ext.extension_name_as_c_str() == Ok(ext::image_drm_format_modifier::NAME))
-                });
-            let chosen = negotiate_format(
-                &display_formats,
-                |spec| query_format_support(instance, physical, spec, has_drm_modifier_ext),
-                |spec, modifier| query_modifier_exportable(instance, physical, spec.vk_format, modifier),
-            );
-            if let Some(chosen) = chosen {
-                picked_formats.lock().unwrap_or_else(|e| e.into_inner()).insert((physical.as_raw(), family), chosen);
-                true
-            } else {
-                false
-            }
-        },
-    );
-    let chosen = vk.as_ref().and_then(|vk| {
-        picked_formats.lock().unwrap_or_else(|e| e.into_inner()).remove(&(vk.physical.as_raw(), vk.family))
+    let choose = |instance: &ash::Instance, physical: vk::PhysicalDevice| {
+        // SAFETY: a physical device of this live instance.
+        let props = unsafe { instance.get_physical_device_properties(physical) };
+        if props.api_version < vk::API_VERSION_1_1 {
+            return None;
+        }
+        // SAFETY: a physical device of this live instance.
+        let has_drm_modifier_ext =
+            unsafe { instance.enumerate_device_extension_properties(physical) }.is_ok_and(|offered| {
+                offered.iter().any(|ext| ext.extension_name_as_c_str() == Ok(ext::image_drm_format_modifier::NAME))
+            });
+        negotiate_format(
+            &display_formats,
+            |spec| query_format_support(instance, physical, spec, has_drm_modifier_ext),
+            |spec, modifier| query_modifier_exportable(instance, physical, spec.vk_format, modifier),
+        )
+    };
+    // why: getNativeDevice may have made the device first, and GPU images only hand off on one device.
+    let reused = crate::vulkan::shared()
+        .filter(|s| s.has_extensions(&[], &REQUIRED_DEVICE_EXTENSIONS))
+        .and_then(|s| choose(&s.instance, s.physical).map(|chosen| (Vk::from_shared(s), chosen)));
+    let made = reused.or_else(|| {
+        let picked: Mutex<FxHashMap<(u64, u32), ChosenFormat>> = Mutex::new(FxHashMap::default());
+        let vk = Vk::new_with_optional(
+            &[],
+            &REQUIRED_DEVICE_EXTENSIONS,
+            &OPTIONAL_DEVICE_EXTENSIONS,
+            |_entry, instance, physical, family| {
+                choose(instance, physical)
+                    .map(|chosen| {
+                        picked.lock().unwrap_or_else(|e| e.into_inner()).insert((physical.as_raw(), family), chosen);
+                    })
+                    .is_some()
+            },
+        )?;
+        let chosen = picked.lock().unwrap_or_else(|e| e.into_inner()).remove(&(vk.physical.as_raw(), vk.family))?;
+        Some((vk, chosen))
     });
-    let (Some(vk), Some(chosen)) = (vk, chosen) else {
+    let Some((vk, chosen)) = made else {
         log::info!("nsh-skia: DMA-BUF unavailable, using GLArea");
         return false;
     };
