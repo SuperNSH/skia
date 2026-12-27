@@ -254,6 +254,7 @@ mod native {
         }
         let shared = crate::vulkan::shared().or_else(registered)?;
         let (context, persistent_cache) = shared.context_cached()?;
+        crate::vulkan::keep(&shared);
         Some((context, persistent_cache, shared))
     }
 
@@ -1055,6 +1056,21 @@ mod handoff_tests {
             assert!(!Arc::ptr_eq(&first, &owner()), "the lost device is still in use");
             assert!(surface.with_mut(|s| s.make_image_snapshot(None, None)).unwrap().with(|i| i.0.is_texture_backed()));
             assert_eq!(surface.with(|s| s.pixels()).unwrap()[..4], RED);
+            release();
+        });
+    }
+
+    #[test]
+    fn a_lost_device_stays_alive_for_what_was_made_on_it() {
+        on_js_thread(|| {
+            activate().unwrap();
+            let kept = red_surface();
+            let lost = Arc::downgrade(&owner());
+            owner().mark_lost();
+            let fresh = red_surface();
+            assert!(lost.upgrade().is_some(), "the lost device was destroyed under a surface");
+            drop(kept);
+            assert_eq!(fresh.with(|s| s.pixels()).unwrap()[..4], RED);
             release();
         });
     }

@@ -62,6 +62,15 @@ pub(crate) fn shared_test() -> SharedTest {
     SharedTest(guard)
 }
 
+static KEPT: Mutex<Vec<Arc<SharedVk>>> = Mutex::new(Vec::new());
+
+pub(crate) fn keep(device: &Arc<SharedVk>) {
+    let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    if !kept.iter().any(|held| Arc::ptr_eq(held, device)) {
+        kept.push(Arc::clone(device));
+    }
+}
+
 pub(crate) fn register_shared(vk: &Vk) {
     let mut slot = SHARED.lock().unwrap_or_else(|e| e.into_inner());
     if slot.as_ref().is_none_or(|held| held.is_lost()) {
@@ -363,7 +372,8 @@ impl Parts<'_> {
 
 impl Drop for SharedVk {
     fn drop(&mut self) {
-        // SAFETY: the last owner of both; nothing made of them is left.
+        // SAFETY: the last owner of both. A device whose objects the app can hold is in `KEPT` and never gets here; every
+        // other owner drops its Skia context before its reference to the device.
         unsafe {
             let _ = self.device.device_wait_idle();
             self.device.destroy_device(None);
