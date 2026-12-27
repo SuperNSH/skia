@@ -846,12 +846,14 @@ mod wgpu_tests {
     use super::*;
     use crate::objects::read_pixels;
 
-    fn wgpu_device() -> Option<(wgpu::Device, wgpu::Queue)> {
+    fn wgpu_device() -> Result<(wgpu::Device, wgpu::Queue), String> {
         let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
         desc.backends = if native::BACKEND == Backend::Metal { wgpu::Backends::METAL } else { wgpu::Backends::VULKAN };
         let instance = wgpu::Instance::new(desc);
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok()?;
-        pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).ok()
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+            .map_err(|error| error.to_string())?;
+        let descriptor = wgpu::DeviceDescriptor { required_limits: adapter.limits(), ..Default::default() };
+        pollster::block_on(adapter.request_device(&descriptor)).map_err(|error| error.to_string())
     }
 
     fn read_back(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture) -> Vec<u8> {
@@ -879,9 +881,12 @@ mod wgpu_tests {
 
     #[test]
     fn a_wgpu_texture_becomes_a_skia_image_and_a_skia_image_a_wgpu_texture() {
-        let Some((device, queue)) = wgpu_device() else {
-            crate::no_gpu(&format!("no {} adapter", native::BACKEND.name()));
-            return;
+        let (device, queue) = match wgpu_device() {
+            Ok(wgpu) => wgpu,
+            Err(error) => {
+                crate::no_gpu(&format!("no {} device: {error}", native::BACKEND.name()));
+                return;
+            }
         };
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: None,
