@@ -26,7 +26,9 @@ env:
   # why: kache stores test programs unless this is 0, and its action ignores `cache-executables: false`.
   KACHE_CACHE_EXECUTABLES: "0"
   NSH_VERSION: v0.11.1
-  LINUX_PACKAGES: dbus dbus-user-session libgtk-4-dev libwebkitgtk-6.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev clang llvm pkg-config libclang-dev libzstd-dev libssl-dev libasound2-dev libgl-dev libegl-dev libgles-dev libwayland-dev libx11-dev libfontconfig1-dev libfreetype-dev fonts-dejavu
+  LINUX_PACKAGES: dbus dbus-user-session libgtk-4-dev libwebkitgtk-6.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev clang llvm pkg-config libclang-dev libzstd-dev libssl-dev libasound2-dev libgl-dev libegl-dev libgles-dev libwayland-dev libx11-dev libfontconfig1-dev libfreetype-dev fonts-dejavu mesa-vulkan-drivers libvulkan1
+  # why: a test that finds no GPU fails instead of passing without running.
+  NSH_SKIA_REQUIRE_GPU: "1"
 
 jobs:
   format:
@@ -75,6 +77,9 @@ jobs:
           max-size: 4GiB
           save-cache: ${{ github.ref == 'refs/heads/master' }}
           pr-comment: false
+      - name: Install a software Vulkan driver
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/windows-vulkan
       - run: cargo clippy -p nsh-skia --all-targets --all-features -- -D warnings
       - name: Test
         run: cargo test -p nsh-skia --all-features --no-fail-fast

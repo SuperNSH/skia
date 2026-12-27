@@ -1,0 +1,20 @@
+name: Software Vulkan on Windows
+description: The Vulkan loader and Mesa's lavapipe driver, pinned by checksum.
+runs:
+  using: composite
+  steps:
+    - shell: pwsh
+      run: |
+        function Get-Pinned($url, $hash, $file) {
+          Invoke-WebRequest $url -OutFile $file -MaximumRetryCount 5 -RetryIntervalSec 10
+          if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $hash) { throw "$file does not match its checksum" }
+        }
+        $dir = "$env:RUNNER_TEMP\vulkan"
+        New-Item -ItemType Directory -Force $dir | Out-Null
+        Get-Pinned "https://sdk.lunarg.com/sdk/download/1.4.363.0/windows/VulkanRT-X64-1.4.363.0-Components.zip" a25a927aa8b9f0371048f1861cf88ac3b9bc9b1fb332c42d897c8ab32695769a "$dir\loader.zip"
+        Get-Pinned "https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z" 13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c "$dir\mesa.7z"
+        7z e "$dir\loader.zip" "-o$dir\bin" "*/x64/vulkan-1.dll" | Out-Null
+        7z e "$dir\mesa.7z" "-o$dir\bin" x64/vulkan_lvp.dll x64/lvp_icd.x86_64.json | Out-Null
+        if (-not (Test-Path "$dir\bin\vulkan-1.dll") -or -not (Test-Path "$dir\bin\vulkan_lvp.dll")) { throw "the archives did not hold the driver" }
+        "$dir\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+        "VK_DRIVER_FILES=$dir\bin\lvp_icd.x86_64.json" | Out-File -FilePath $env:GITHUB_ENV -Append
