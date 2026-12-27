@@ -149,7 +149,7 @@ fn render_loop() {
 
 pub(crate) fn device() -> Option<&'static ProtocolObject<dyn MTLDevice>> {
     static DEVICE: OnceLock<Option<Retained<ProtocolObject<dyn MTLDevice>>>> = OnceLock::new();
-    DEVICE.get_or_init(|| MTLCreateSystemDefaultDevice()).as_deref()
+    DEVICE.get_or_init(MTLCreateSystemDefaultDevice).as_deref()
 }
 
 pub(crate) fn context(
