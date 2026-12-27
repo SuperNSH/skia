@@ -572,6 +572,20 @@ mod tests {
     }
 
     #[test]
+    fn paragraph_height_multiplier_sets_the_line_height_of_its_text() {
+        let height = |style: Value| {
+            let builder = Instance::new(SkParagraphBuilder::new(style, None));
+            let builder = SkParagraphBuilder::add_text(builder, "one\ntwo".into());
+            let paragraph = builder.with_mut(SkParagraphBuilder::build);
+            paragraph.layout(500.);
+            paragraph.get_height()
+        };
+        let plain = height(Value::Null);
+        let tall = height(Value::Fields(Box::new([("heightMultiplier".into(), Value::Number(3.))])));
+        assert!(tall > plain * 2.0, "{tall} is not three times {plain}");
+    }
+
+    #[test]
     fn layout_caches_last_width_and_skips_redundant_borrow_mut() {
         let builder = Instance::new(SkParagraphBuilder::new(Value::Null, None));
         let builder = SkParagraphBuilder::add_text(builder, "hello world".into());

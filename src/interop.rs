@@ -790,7 +790,7 @@ mod wgpu_tests {
     #[test]
     fn a_wgpu_texture_becomes_a_skia_image_and_a_skia_image_a_wgpu_texture() {
         let Some((device, queue)) = wgpu_device() else {
-            eprintln!("no {} adapter: skipped", native::BACKEND.name());
+            crate::no_gpu(&format!("no {} adapter", native::BACKEND.name()));
             return;
         };
         let texture = device.create_texture(&wgpu::TextureDescriptor {
@@ -841,8 +841,8 @@ mod handoff_tests {
 
     use super::*;
     use crate::{
-        canvas::SkSurface,
-        objects::SkImage,
+        canvas::{SkPictureRecorder, SkSurface},
+        objects::{SkImage, SkImageFilter},
         scene::{Nodes, SkNode},
         value::Value,
         view,
@@ -855,6 +855,173 @@ mod handoff_tests {
         fn drop(&mut self) {
             vulkan::clear_shared_if(&self.0);
         }
+    }
+
+    fn owner() -> Arc<vulkan::SharedVk> {
+        ACTIVE.with_borrow(|a| Arc::clone(&a.as_ref().expect("a context")._owner))
+    }
+
+    fn on_js_thread(test: impl FnOnce() + Send + 'static) {
+        let _shared = vulkan::shared_test();
+        let Some(vk) = Vk::new(&[], &[]) else {
+            crate::no_gpu("no Vulkan device");
+            return;
+        };
+        drop(vk);
+        std::thread::spawn(test).join().expect("the test thread");
+    }
+
+    fn red_surface() -> Instance<SkSurface> {
+        let surface = Instance::new(SkSurface::make_offscreen(4, 4).unwrap());
+        surface
+            .with(|s| s.get_canvas())
+            .draw(|c| {
+                c.clear(Color::RED);
+            })
+            .unwrap();
+        surface
+    }
+
+    fn red_gpu_image() -> Instance<SkImage> {
+        let image = red_surface().with_mut(|s| s.make_image_snapshot(None, None)).unwrap();
+        assert!(image.with(|i| i.0.is_texture_backed()));
+        image
+    }
+
+    const RED: [u8; 4] = [255, 0, 0, 255];
+
+    fn first_pixel(surface: &SkSurface) -> [u8; 4] {
+        surface.pixels().unwrap()[..4].try_into().unwrap()
+    }
+
+    #[test]
+    fn a_gpu_image_drawn_off_the_gpu_is_read_back_first() {
+        on_js_thread(|| {
+            activate().unwrap();
+            let red = red_gpu_image();
+            let direct = SkSurface::make(4, 4).unwrap();
+            red.with(|i| direct.get_canvas().draw_image(i, 0., 0., None)).unwrap();
+            assert_eq!(first_pixel(&direct), RED, "drawImage onto a raster surface");
+
+            let mut recorder = SkPictureRecorder::new();
+            let recording = recorder.begin_recording(None);
+            red.with(|i| recording.draw_image(i, 0., 0., None)).unwrap();
+            let picture = recorder.finish_recording_as_picture().unwrap();
+            let replayed = SkSurface::make(4, 4).unwrap();
+            replayed
+                .get_canvas()
+                .draw(|c| {
+                    c.draw_picture(&picture.0, None, None);
+                })
+                .unwrap();
+            assert_eq!(first_pixel(&replayed), RED, "drawImage into a picture");
+
+            let shader = red.with(|i| i.make_shader_options(0, 0, None, None, None)).unwrap();
+            let filled = SkSurface::make(4, 4).unwrap();
+            filled
+                .get_canvas()
+                .draw(|c| {
+                    let mut paint = skia_safe::Paint::default();
+                    paint.set_shader(shader.0.clone());
+                    c.draw_paint(&paint);
+                })
+                .unwrap();
+            assert_eq!(first_pixel(&filled), RED, "an image shader");
+
+            let filter = red.with(|i| SkImageFilter::make_image(i, None, None, None, None)).unwrap();
+            let filtered = SkSurface::make(4, 4).unwrap();
+            filtered
+                .get_canvas()
+                .draw(|c| {
+                    let mut paint = skia_safe::Paint::default();
+                    paint.set_image_filter(filter.0.clone());
+                    c.draw_paint(&paint);
+                })
+                .unwrap();
+            assert_eq!(first_pixel(&filtered), RED, "an image filter");
+            release();
+        });
+    }
+
+    #[test]
+    fn a_lost_device_gets_a_new_context() {
+        on_js_thread(|| {
+            activate().unwrap();
+            let first = owner();
+            first.mark_lost();
+            let surface = red_surface();
+            assert!(!Arc::ptr_eq(&first, &owner()), "the lost device is still in use");
+            assert!(surface.with_mut(|s| s.make_image_snapshot(None, None)).unwrap().with(|i| i.0.is_texture_backed()));
+            assert_eq!(surface.with(|s| s.pixels()).unwrap()[..4], RED);
+            release();
+        });
+    }
+
+    #[test]
+    fn surface_pixels_waits_for_the_queue_lock() {
+        on_js_thread(|| {
+            activate().unwrap();
+            let surface = red_surface();
+            let shared = owner();
+            let (locked_tx, locked_rx) = mpsc::channel();
+            let released = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let flag = released.clone();
+            let render = std::thread::spawn(move || {
+                let guard = shared.lock_queue();
+                locked_tx.send(()).unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                flag.store(true, std::sync::atomic::Ordering::SeqCst);
+                drop(guard);
+            });
+            locked_rx.recv().unwrap();
+            assert_eq!(surface.with(|s| s.pixels()).unwrap()[..4], RED);
+            assert!(released.load(std::sync::atomic::Ordering::SeqCst), "the queue was used while another thread held it");
+            render.join().unwrap();
+            release();
+        });
+    }
+
+    #[test]
+    fn the_context_device_is_the_one_views_use() {
+        on_js_thread(|| {
+            activate().unwrap();
+            let shared = vulkan::shared().expect("the context's device is registered for views");
+            assert!(Arc::ptr_eq(&shared, &owner()));
+            assert!(has_gpu_handoff());
+            release();
+        });
+    }
+
+    #[test]
+    fn a_frame_with_gpu_images_is_still_drawn_on_the_gl_fallback() {
+        on_js_thread(|| {
+            let vk = Vk::new(&[], &[]).unwrap();
+            vulkan::register_shared(&vk);
+            activate().unwrap();
+            let red = red_gpu_image();
+            let node = SkNode::new("Image".into()).unwrap();
+            node.set("image".into(), Value::Image(red)).unwrap();
+            for (key, value) in [("x", 0.), ("y", 0.), ("width", 4.), ("height", 4.)] {
+                node.set(key.into(), Value::Number(value)).unwrap();
+            }
+            let root = SkNode::new("Group".into()).unwrap();
+            root.set_children(Nodes(vec![node.rc()]));
+            let id = u32::MAX - 30;
+            root.present(id, 4., 4.).unwrap();
+            let frame = view::frame(id).expect("a frame");
+            assert!(frame.gpu.is_some(), "the frame hands the image off");
+            let picture = view::gl_picture(&frame, (4, 4), 1.0);
+            let drawn = SkSurface::make(4, 4).unwrap();
+            drawn
+                .get_canvas()
+                .draw(|c| {
+                    c.draw_picture(&picture, None, None);
+                })
+                .unwrap();
+            assert_eq!(first_pixel(&drawn), RED);
+            view::SkiaHost::release(id);
+            release();
+        });
     }
 
     fn read_target(context: &mut DirectContext, surface: &mut skia_safe::Surface) -> Vec<u8> {
@@ -896,7 +1063,7 @@ mod handoff_tests {
     #[test]
     fn vulkan_shared_context_hands_off_gpu_images_without_raster_and_keeps_guards_until_fence() {
         let Some(vk) = Vk::new(&[], &[]) else {
-            eprintln!("no Vulkan device: skipped");
+            crate::no_gpu("no Vulkan device");
             return;
         };
         vulkan::register_shared(&vk);

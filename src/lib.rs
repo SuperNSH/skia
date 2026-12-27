@@ -35,6 +35,12 @@ mod view;
 #[cfg(any(target_os = "linux", target_os = "android", windows))]
 mod vulkan;
 
+#[cfg(test)]
+pub(crate) fn no_gpu(what: &str) {
+    assert!(std::env::var_os("NSH_SKIA_REQUIRE_GPU").is_none(), "{what}, and NSH_SKIA_REQUIRE_GPU is set");
+    eprintln!("{what}: skipped");
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 use nsh_core::prelude::*;
 

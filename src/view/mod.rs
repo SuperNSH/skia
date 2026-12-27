@@ -12,7 +12,7 @@ mod linux_dmabuf;
 pub(crate) mod macos;
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android", windows, target_os = "linux"))]
 mod queue;
-#[cfg(any(target_os = "android", windows))]
+#[cfg(any(target_os = "android", windows, all(test, target_os = "linux")))]
 mod vulkan;
 #[cfg(windows)]
 pub(crate) mod windows;
@@ -421,6 +421,11 @@ pub(crate) fn frame(id: u32) -> Option<Frame> {
         reads_target,
         device_independent_fonts: frames.device_independent_fonts.contains(&id),
     })
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn gl_picture(frame: &Frame, _size: (i32, i32), _scale: f32) -> Picture {
+    frame.picture.clone()
 }
 
 pub(crate) fn show_frame(id: u32, picture: Picture, gpu: Option<Arc<GpuFrame>>, reads_target: bool) {

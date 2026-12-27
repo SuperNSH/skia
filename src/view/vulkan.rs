@@ -36,6 +36,14 @@ pub(crate) trait Window: Clone + PartialEq + Send + 'static {
         true
     }
     fn on_presented(&self) {}
+    #[cfg(test)]
+    fn device_lost(&self, _device: vk::Device) -> bool {
+        false
+    }
+    #[cfg(test)]
+    fn presented_as(&self, result: VkResult<bool>) -> VkResult<bool> {
+        result
+    }
 }
 
 #[derive(Clone)]
@@ -286,6 +294,10 @@ impl State {
     }
 
     fn present<W>(&mut self, id: u32, chain: &mut Chain<W>, target: &Target<W>) -> VkResult<()> {
+        #[cfg(test)]
+        if target.window.device_lost(self.vk.device.handle()) {
+            return Err(vk::Result::ERROR_DEVICE_LOST);
+        }
         let frame = super::frame(id);
         let dif = frame.as_ref().is_some_and(|f| f.device_independent_fonts);
         if chain.wanted != target.size {
@@ -372,6 +384,8 @@ impl State {
             // SAFETY: the image was acquired above; presenting waits for Skia's work through `finished`.
             unsafe { self.swapchains.queue_present(self.vk.queue, &info) }
         };
+        #[cfg(test)]
+        let present_result = target.window.presented_as(present_result);
         match present_result {
             Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
                 self.resize(chain)?;
@@ -459,6 +473,7 @@ impl<W> Drop for Gpu<W> {
     }
 }
 
+#[cfg_attr(all(test, target_os = "linux"), allow(dead_code))]
 pub(crate) fn works<W: Window>() -> bool {
     let vk = vk::<W>();
     let ok = vk.is_some();
@@ -490,5 +505,104 @@ pub(crate) fn render_loop<W: Window>(work: &'static Queue<Target<W>>) {
             log::warn!("nsh-skia: canvas {id} not drawn: {e}");
             gpu.drop_chain(id);
         }
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use std::{
+        sync::atomic::{AtomicBool, AtomicU32},
+        time::{Duration, Instant},
+    };
+
+    use super::*;
+
+    #[derive(Default)]
+    struct Probe {
+        presented: AtomicU32,
+        lose: AtomicBool,
+        lost: Mutex<Option<vk::Device>>,
+        stale: AtomicBool,
+    }
+
+    #[derive(Clone, Default)]
+    struct Headless(Arc<Probe>);
+
+    impl PartialEq for Headless {
+        fn eq(&self, other: &Self) -> bool {
+            Arc::ptr_eq(&self.0, &other.0)
+        }
+    }
+
+    impl Window for Headless {
+        const EXTENSION: &'static CStr = ash::ext::headless_surface::NAME;
+
+        fn surface(&self, entry: &ash::Entry, instance: &ash::Instance) -> VkResult<vk::SurfaceKHR> {
+            let made = ash::ext::headless_surface::Instance::new(entry, instance);
+            // SAFETY: the instance was made with the headless surface extension.
+            unsafe { made.create_headless_surface(&vk::HeadlessSurfaceCreateInfoEXT::default(), None) }
+        }
+
+        fn on_presented(&self) {
+            self.0.presented.fetch_add(1, Ordering::SeqCst);
+        }
+
+        fn device_lost(&self, device: vk::Device) -> bool {
+            let mut lost = self.0.lost.lock().unwrap_or_else(|e| e.into_inner());
+            if self.0.lose.swap(false, Ordering::SeqCst) {
+                *lost = Some(device);
+            }
+            *lost == Some(device)
+        }
+
+        fn presented_as(&self, result: VkResult<bool>) -> VkResult<bool> {
+            if self.0.stale.swap(false, Ordering::SeqCst) { Err(vk::Result::ERROR_OUT_OF_DATE_KHR) } else { result }
+        }
+    }
+
+    fn presented(window: &Headless, at_least: u32) -> bool {
+        let start = Instant::now();
+        while window.0.presented.load(Ordering::SeqCst) < at_least {
+            if start.elapsed() > Duration::from_secs(20) {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        true
+    }
+
+    fn shown(id: u32) -> Option<(&'static Queue<Target<Headless>>, Headless)> {
+        if vk::<Headless>().is_none() {
+            crate::no_gpu("no Vulkan device with a headless surface");
+            return None;
+        }
+        let work: &'static Queue<Target<Headless>> = Box::leak(Box::default());
+        std::thread::spawn(move || render_loop(work));
+        let window = Headless::default();
+        work.show(id, Target { window: window.clone(), size: (8, 8), scale: 1.0 });
+        assert!(presented(&window, 1), "the canvas was never presented");
+        Some((work, window))
+    }
+
+    #[test]
+    fn a_canvas_is_drawn_again_after_the_device_is_lost() {
+        let _shared = crate::vulkan::shared_test();
+        let id = u32::MAX - 20;
+        let Some((work, window)) = shown(id) else { return };
+        window.0.lose.store(true, Ordering::SeqCst);
+        work.redraw(id);
+        assert!(presented(&window, 2), "a lost device was never replaced");
+        work.forget(id);
+    }
+
+    #[test]
+    fn an_out_of_date_swapchain_still_shows_the_frame() {
+        let _shared = crate::vulkan::shared_test();
+        let id = u32::MAX - 21;
+        let Some((work, window)) = shown(id) else { return };
+        window.0.stale.store(true, Ordering::SeqCst);
+        work.redraw(id);
+        assert!(presented(&window, 2), "the frame was dropped with the old swapchain");
+        work.forget(id);
     }
 }

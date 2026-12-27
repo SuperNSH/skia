@@ -21,6 +21,7 @@ pub(crate) struct SharedVk {
     pub(crate) queue: vk::Queue,
     pub(crate) family: u32,
     queue_lock: Mutex<()>,
+    lost: std::sync::atomic::AtomicBool,
     instance_extensions: Vec<&'static CStr>,
     device_extensions: Vec<&'static CStr>,
 }
@@ -38,6 +39,24 @@ impl Deref for Vk {
 }
 
 static SHARED: Mutex<Option<Arc<SharedVk>>> = Mutex::new(None);
+
+#[cfg(all(test, target_os = "linux"))]
+pub(crate) struct SharedTest(#[allow(dead_code)] MutexGuard<'static, ()>);
+
+#[cfg(all(test, target_os = "linux"))]
+impl Drop for SharedTest {
+    fn drop(&mut self) {
+        clear_shared();
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+pub(crate) fn shared_test() -> SharedTest {
+    static LOCK: Mutex<()> = Mutex::new(());
+    let guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    clear_shared();
+    SharedTest(guard)
+}
 
 pub(crate) fn register_shared(vk: &Vk) {
     let mut slot = SHARED.lock().unwrap_or_else(|e| e.into_inner());
@@ -201,6 +220,7 @@ impl Vk {
                 queue,
                 family,
                 queue_lock: Mutex::new(()),
+                lost: Default::default(),
                 instance_extensions: instance_extensions.to_vec(),
                 device_extensions: enabled_device_extensions,
             }),
@@ -212,6 +232,10 @@ impl SharedVk {
     #[cfg(target_os = "linux")]
     pub(crate) fn has_device_extension(&self, name: &CStr) -> bool {
         self.device_extensions.contains(&name)
+    }
+
+    pub(crate) fn mark_lost(&self) {
+        self.lost.store(true, std::sync::atomic::Ordering::Release);
     }
 
     pub(crate) fn lock_queue(&self) -> MutexGuard<'_, ()> {

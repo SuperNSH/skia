@@ -679,7 +679,7 @@ mod tests {
     #[test]
     fn ganesh_persistent_cache_hits_on_second_context() {
         let Some(probe) = make_test_gpu(&ContextOptions::default()) else {
-            eprintln!("no Ganesh GPU backend available: skipped");
+            crate::no_gpu("no Ganesh GPU backend available");
             return;
         };
         let namespace = probe.namespace.clone();

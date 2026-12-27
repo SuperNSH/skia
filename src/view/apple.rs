@@ -679,7 +679,7 @@ mod tests {
         };
 
         let Some(_) = device() else {
-            eprintln!("no Metal device: skipped");
+            crate::no_gpu("no Metal device");
             return;
         };
 
