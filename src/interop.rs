@@ -17,6 +17,13 @@ use skia_safe::{
 
 #[cfg(test)]
 thread_local! {
+    #[cfg_attr(
+        target_os = "android",
+        allow(
+            clippy::missing_const_for_thread_local,
+            reason = "fires on const blocks: rust-clippy issue 13422"
+        )
+    )]
     static RASTER_CALLS: Cell<usize> = const { Cell::new(0) };
 }
 

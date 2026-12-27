@@ -438,6 +438,13 @@ type Readback = (
 
 #[cfg(not(any(target_os = "macos", target_os = "ios")))]
 thread_local! {
+    #[cfg_attr(
+        target_os = "android",
+        allow(
+            clippy::missing_const_for_thread_local,
+            reason = "fires on const blocks: rust-clippy issue 13422"
+        )
+    )]
     static READBACK: RefCell<Option<Readback>> = const { RefCell::new(None) };
 }
 

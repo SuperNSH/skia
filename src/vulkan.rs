@@ -87,6 +87,13 @@ pub(crate) fn shared() -> Option<Arc<SharedVk>> {
 }
 
 thread_local! {
+    #[cfg_attr(
+        target_os = "android",
+        allow(
+            clippy::missing_const_for_thread_local,
+            reason = "fires on const blocks: rust-clippy issue 13422"
+        )
+    )]
     static HELD: RefCell<Vec<*const SharedVk>> = const { RefCell::new(Vec::new()) };
 }
 
