@@ -471,7 +471,7 @@ fn draw(area: &gtk::GLArea, state: &mut Option<Gl>, id: u32) -> Option<()> {
     if let Some(frame) = frame {
         canvas.save();
         canvas.scale((scale as f32, scale as f32));
-        canvas.draw_picture(&super::gl_picture(&frame, (w, h), scale as f32), None, None);
+        canvas.draw_picture(super::gl_picture(&frame, (w, h), scale as f32), None, None);
         canvas.restore();
         super::FRAMES.fetch_add(1, Ordering::Relaxed);
     }
