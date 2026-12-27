@@ -3470,7 +3470,7 @@ mod tests {
         interop::release();
     }
 
-    #[cfg(all(feature = "skottie", target_os = "linux"))]
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_skottie_node_draws_its_animation_with_the_image_assets_given() {
         use crate::{objects::Assets, skottie::SkSkottie};
