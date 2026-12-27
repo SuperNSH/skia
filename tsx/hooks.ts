@@ -6,13 +6,14 @@ import {
   type SkImage,
   type SkPath,
   type SkPathBuilder,
+  type SkPicture,
   type SkSvg,
   type SkTypeface,
   SkTypefaceFontProvider,
 } from "nsh-skia/native";
 import { type ExtrapolationType, interpolatePaths, interpolateVector } from "./animation";
 import { Skia } from "./Skia";
-import type { Vector } from "./types";
+import type { SkColor, SkPoint, SkRect, SkRSXform, Vector } from "./types";
 
 type ClockListener = (time: number) => void;
 
@@ -117,6 +118,45 @@ export const loadImage = async (source: DataSource): Promise<SkImage | null> =>
 
 export const loadAnimatedImage = async (source: DataSource): Promise<SkAnimatedImage | null> =>
   source === null || source === undefined ? null : Skia.AnimatedImage.MakeFromEncodedAsync(await loadData(source));
+
+export const useImageAsTexture = (source: Source, onError?: OnError): Accessor<SkImage | null> => {
+  const image = useImage(source, onError);
+  return computed(() => image()?.makeTextureImage() ?? null);
+};
+
+export const usePictureAsTexture = (
+  picture: SkPicture | null | (() => SkPicture | null),
+  size: { readonly width: number; readonly height: number },
+): Accessor<SkImage | null> =>
+  computed(() => {
+    const source = typeof picture === "function" ? picture() : picture;
+    if (!source) return null;
+    const surface = Skia.Surface.MakeOffscreen(size.width, size.height);
+    surface.getCanvas().drawPicture(source);
+    return surface.makeImageSnapshot();
+  });
+
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+
+const useBuffer = <T>(size: number, make: () => T, modifier: (value: T, index: number) => void): Accessor<readonly T[]> => {
+  const values = Array.from({ length: size }, make);
+  return computed(() => {
+    values.forEach(modifier);
+    return values.slice();
+  });
+};
+
+export const useRectBuffer = (size: number, modifier: (rect: Mutable<SkRect>, index: number) => void) =>
+  useBuffer<Mutable<SkRect>>(size, () => Skia.XYWHRect(0, 0, 0, 0), modifier);
+
+export const useRSXformBuffer = (size: number, modifier: (transform: Mutable<SkRSXform>, index: number) => void) =>
+  useBuffer<Mutable<SkRSXform>>(size, () => Skia.RSXform(1, 0, 0, 0), modifier);
+
+export const usePointBuffer = (size: number, modifier: (point: Mutable<SkPoint>, index: number) => void) =>
+  useBuffer<Mutable<SkPoint>>(size, () => Skia.Point(0, 0), modifier);
+
+export const useColorBuffer = (size: number, modifier: (color: SkColor, index: number) => void) =>
+  useBuffer(size, () => Skia.Color("black"), modifier);
 
 export const useData = (source: Source, onError?: OnError) => load<SkData>(source, (data) => data, onError);
 

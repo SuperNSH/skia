@@ -1,9 +1,11 @@
 import {
+  type Accessor,
   cleanup,
   effect,
   type JSX,
   nativeComponent,
   pixelRatio,
+  platform,
   signal,
   split,
   untracked,
@@ -33,6 +35,7 @@ export interface CanvasProps extends Omit<ViewProps, "ref" | "children" | "onLay
   ref?: CanvasRef | null | ((canvas: CanvasRef | null) => void) | { current: CanvasRef | null };
   onSize?: (size: SkSize) => void;
   deviceIndependentFonts?: boolean;
+  composited?: boolean;
 }
 
 const setRef = (ref: CanvasProps["ref"], canvas: CanvasRef | null) => {
@@ -41,13 +44,15 @@ const setRef = (ref: CanvasProps["ref"], canvas: CanvasRef | null) => {
 };
 
 export function Canvas(props: CanvasProps): JSX.Element {
-  const [own, rest] = split(props, ["children", "ref", "onSize", "deviceIndependentFonts"]);
+  const [own, rest] = split(props, ["children", "ref", "onSize", "deviceIndependentFonts", "composited"]);
   const id = SkiaHost.allocate();
   const root = new SceneNode("Group");
   const size = signal<SkSize>({ width: 0, height: 0 });
   const frame = signal(0);
   const warned = new Set<string>();
-  const hasGpuView = SkiaHost.hasGpuView();
+  // why: the Windows GPU view is a child window, which covers everything NSH draws in its box.
+  const covers = platform.os === "windows" && untracked(() => own.composited);
+  const hasGpuView = SkiaHost.hasGpuView() && !covers;
   let queued = false;
   let gone = false;
 
@@ -130,6 +135,32 @@ export function drawAsImage(element: JSX.Element, size: SkSize, scale = 1): SkIm
   const image = root.native.snapshot(size.width, size.height, scale);
   for (const error of root.native.errors) console.warn(`drawAsImage: ${error}`);
   return image;
+}
+
+export function useTexture(element: JSX.Element, size: SkSize): Accessor<SkImage | null> {
+  const root = new SceneNode("Group");
+  const texture = signal<SkImage | null>(null);
+  let queued = false;
+  let gone = false;
+  const draw = () => {
+    queued = false;
+    if (gone) return;
+    const image = root.native.snapshot(size.width, size.height, 1);
+    for (const error of root.native.errors) console.warn(`useTexture: ${error}`);
+    texture.set(image.makeTextureImage());
+  };
+  adopt(root, element);
+  root.onChange = () => {
+    if (queued || gone) return;
+    queued = true;
+    queueMicrotask(draw);
+  };
+  draw();
+  cleanup(() => {
+    gone = true;
+    root.onChange = null;
+  });
+  return texture;
 }
 
 export function drawAsPicture(element: JSX.Element, size: SkSize): SkPicture {
