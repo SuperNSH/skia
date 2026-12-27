@@ -143,7 +143,7 @@ fn platform_cache_dir() -> Option<PathBuf> {
             .or_else(|| std::env::var_os("HOME").filter(|h| !h.is_empty()).map(|h| PathBuf::from(h).join(".cache")))
             .map(|p| p.join("nsh-skia"))
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
     {
         std::env::var_os("HOME")
             .filter(|h| !h.is_empty())
@@ -153,10 +153,38 @@ fn platform_cache_dir() -> Option<PathBuf> {
     {
         std::env::var_os("LOCALAPPDATA").filter(|p| !p.is_empty()).map(|p| PathBuf::from(p).join("nsh-skia"))
     }
-    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+    #[cfg(target_os = "android")]
+    {
+        android_cache_dir().map(|p| p.join("nsh-skia"))
+    }
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "windows",
+        target_os = "android"
+    )))]
     {
         None
     }
+}
+
+#[cfg(target_os = "android")]
+fn android_cache_dir() -> Option<PathBuf> {
+    use nsh::jni::objects::{JObject, JString};
+
+    nsh::with_env(|env| {
+        // why: with_env fails before NSH has set up JNI, so ndk-context is read only after it did.
+        let context = ndk_context::android_context().context();
+        // SAFETY: ndk-context holds a global reference to the application context for the life of the process.
+        let context = unsafe { JObject::from_raw(context.cast()) };
+        let dir = env.call_method(&context, "getCacheDir", "()Ljava/io/File;", &[])?.l()?;
+        let path = env.call_method(&dir, "getAbsolutePath", "()Ljava/lang/String;", &[])?.l()?;
+        let path = JString::from(path);
+        let path = String::from(env.get_string(&path)?);
+        Ok(PathBuf::from(path))
+    })
+    .ok()
 }
 
 struct EntryMeta {
@@ -445,6 +473,13 @@ mod tests {
             fs::create_dir_all(&path).unwrap();
             Self(path)
         }
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn every_platform_names_a_cache_directory_of_its_own() {
+        let dir = platform_cache_dir().expect("a cache directory");
+        assert!(dir.is_absolute() && dir.ends_with("nsh-skia"), "{}", dir.display());
     }
 
     impl Drop for TempDir {

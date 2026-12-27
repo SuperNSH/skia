@@ -1859,6 +1859,7 @@ dependencies = [
  "base64",
  "libc",
  "log",
+ "ndk-context",
  "nsh-core",
  "nsh-platform-android",
  "nsh-platform-ios",
