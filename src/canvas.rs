@@ -14,7 +14,7 @@ use nsh_core::{
     prelude::*,
 };
 use skia_safe::{
-    AlphaType, Canvas, ColorType, CubicResampler, ImageInfo, Paint, Picture, PictureRecorder, Rect, Surface,
+    AlphaType, Canvas, ColorType, CubicResampler, Image, ImageInfo, Paint, Picture, PictureRecorder, Rect, Surface,
     canvas::{SaveLayerFlags, SaveLayerRec, SrcRectConstraint},
     gpu, surfaces,
 };
@@ -27,6 +27,7 @@ use crate::{
     },
     paint::SkPaint,
     path::{SkPath, bad},
+    shapes::SkShapeBlob,
     value::{Value, sampling_of},
 };
 
@@ -44,6 +45,7 @@ pub struct SkCanvas(Shared);
 impl SkCanvas {
     pub(crate) fn draw<R>(&self, f: impl FnOnce(&Canvas) -> R) -> Result<R, String> {
         match &mut *self.0.borrow_mut() {
+            Target::Surface { surface, gpu: true } => Ok(crate::interop::locked(|| f(surface.canvas()))),
             Target::Surface { surface, .. } => Ok(f(surface.canvas())),
             Target::Recorder(r) => r.recording_canvas().map(f).ok_or_else(|| "nothing is being recorded".into()),
             Target::Done => Err("the recording this canvas belongs to is finished".into()),
@@ -54,6 +56,10 @@ impl SkCanvas {
 impl SkCanvas {
     pub(crate) fn is_gpu(&self) -> bool {
         matches!(&*self.0.borrow(), Target::Surface { gpu: true, .. })
+    }
+
+    fn source(&self, image: &SkImage) -> Image {
+        if self.is_gpu() { image.0.clone() } else { image.readable() }
     }
 }
 
@@ -167,15 +173,17 @@ impl SkCanvas {
         colors: Option<Colors>,
         sampling: Option<Value>,
     ) -> Result<(), String> {
+        let atlas = self.source(atlas);
         let mode = mode.map(enums::blend).transpose()?;
         let colors = colors.map(|c| c.0);
         let sampling = sampling_of(sampling.as_ref())?;
-        self.draw(|c| atlas_on(c, &atlas.0, &sprites.0, &transforms.0, colors.as_deref(), mode, sampling, &paint.0))?
+        self.draw(|c| atlas_on(c, &atlas, &sprites.0, &transforms.0, colors.as_deref(), mode, sampling, &paint.0))?
     }
     pub fn draw_image(&self, image: &SkImage, x: f32, y: f32, paint: P) -> Result<(), String> {
+        let image = self.source(image);
         let paint = paint_of(&paint);
         self.draw(|c| {
-            c.draw_image(&image.0, (x, y), paint.as_ref());
+            c.draw_image(&image, (x, y), paint.as_ref());
         })
     }
     pub fn draw_image_options(
@@ -187,15 +195,17 @@ impl SkCanvas {
         mipmap: i32,
         paint: P,
     ) -> Result<(), String> {
+        let image = self.source(image);
         let (paint, sampling) = (paint_of(&paint), enums::sampling(Some(filter), Some(mipmap))?);
         self.draw(|c| {
-            c.draw_image_with_sampling_options(&image.0, (x, y), sampling, paint.as_ref());
+            c.draw_image_with_sampling_options(&image, (x, y), sampling, paint.as_ref());
         })
     }
     pub fn draw_image_cubic(&self, image: &SkImage, x: f32, y: f32, b: f32, c: f32, paint: P) -> Result<(), String> {
+        let image = self.source(image);
         let paint = paint_of(&paint);
         self.draw(|canvas| {
-            canvas.draw_image_with_sampling_options(&image.0, (x, y), CubicResampler { b, c }, paint.as_ref());
+            canvas.draw_image_with_sampling_options(&image, (x, y), CubicResampler { b, c }, paint.as_ref());
         })
     }
     pub fn draw_image_rect(
@@ -206,9 +216,10 @@ impl SkCanvas {
         paint: &SkPaint,
         fast_sample: Option<bool>,
     ) -> Result<(), String> {
+        let image = self.source(image);
         let constraint = if fast_sample == Some(true) { SrcRectConstraint::Fast } else { SrcRectConstraint::Strict };
         self.draw(|c| {
-            c.draw_image_rect(&image.0, Some((&src.0, constraint)), dest.0, &paint.0);
+            c.draw_image_rect(&image, Some((&src.0, constraint)), dest.0, &paint.0);
         })
     }
     pub fn draw_image_rect_options(
@@ -220,11 +231,12 @@ impl SkCanvas {
         mipmap: i32,
         paint: P,
     ) -> Result<(), String> {
+        let image = self.source(image);
         let sampling = enums::sampling(Some(filter), Some(mipmap))?;
         let paint = paint_of(&paint).unwrap_or_default();
         let src = Some((&src.0, SrcRectConstraint::Strict));
         self.draw(|c| {
-            c.draw_image_rect_with_sampling_options(&image.0, src, dest.0, sampling, &paint);
+            c.draw_image_rect_with_sampling_options(&image, src, dest.0, sampling, &paint);
         })
     }
     pub fn draw_image_rect_cubic(
@@ -236,11 +248,12 @@ impl SkCanvas {
         c: f32,
         paint: P,
     ) -> Result<(), String> {
+        let image = self.source(image);
         let paint = paint_of(&paint).unwrap_or_default();
         let src = Some((&src.0, SrcRectConstraint::Strict));
         self.draw(|canvas| {
             let sampling = CubicResampler { b, c };
-            canvas.draw_image_rect_with_sampling_options(&image.0, src, dest.0, sampling, &paint);
+            canvas.draw_image_rect_with_sampling_options(&image, src, dest.0, sampling, &paint);
         })
     }
     pub fn draw_image_nine(
@@ -251,9 +264,10 @@ impl SkCanvas {
         filter: i32,
         paint: P,
     ) -> Result<(), String> {
+        let image = self.source(image);
         let (paint, filter) = (paint_of(&paint), enums::filter(filter)?);
         self.draw(|c| {
-            c.draw_image_nine(&image.0, center.0.round(), dest.0, filter, paint.as_ref());
+            c.draw_image_nine(&image, center.0.round(), dest.0, filter, paint.as_ref());
         })
     }
     pub fn draw_text(&self, text: String, x: f32, y: f32, paint: &SkPaint, font: &SkFont) -> Result<(), String> {
@@ -280,6 +294,10 @@ impl SkCanvas {
         }
         let glyphs: Vec<u16> = glyphs.0.iter().map(|g| *g as u16).collect();
         self.draw(|c| c.draw_glyphs_at(&glyphs, &positions.0[..], (x, y), &font.0, &paint.0))
+    }
+    pub fn draw_shapes(&self, blob: &SkShapeBlob, paint: P) -> Result<(), String> {
+        let paint = paint_of(&paint);
+        self.draw(|c| blob.draw(c, paint.as_ref()))
     }
     pub fn draw_svg(&self, svg: &SkSvg, width: Option<f32>, height: Option<f32>) -> Result<(), String> {
         self.draw(|c| svg_on(c, &svg.0, width, height))
@@ -374,7 +392,11 @@ impl SkCanvas {
     }
     pub fn read_pixels(&self, src_x: i32, src_y: i32, image_info: InfoArg) -> Result<Later<Vec<u8>>, JsError> {
         match &mut *self.0.borrow_mut() {
-            Target::Surface { surface, .. } => Ok(pixels_later(surface.image_snapshot(), (src_x, src_y), image_info)),
+            Target::Surface { surface, .. } => {
+                let snapshot = surface.image_snapshot();
+                let image = crate::interop::raster(&snapshot).unwrap_or(snapshot);
+                Ok(pixels_later(image, (src_x, src_y), image_info))
+            }
             _ => Err(errors::validation("readPixels: this canvas has no pixels to read (it records a picture)")),
         }
     }
@@ -523,13 +545,15 @@ impl SkSurface {
         self.make_image_snapshot(None, None)
     }
     pub fn pixels(&self) -> Result<Vec<u8>, String> {
-        let Target::Surface { surface: s, .. } = &mut *self.target.borrow_mut() else {
+        let Target::Surface { surface: s, gpu } = &mut *self.target.borrow_mut() else {
             return Err("no surface".into());
         };
         let info = ImageInfo::new((self.width, self.height), ColorType::RGBA8888, AlphaType::Unpremul, None);
         let row = info.min_row_bytes();
         let mut out = zeroed(info.compute_byte_size(row)).ok_or_else(bad("pixels"))?;
-        s.read_pixels(&info, &mut out, row, (0, 0)).then_some(out).ok_or_else(bad("pixels"))
+        let mut read = || s.read_pixels(&info, &mut out, row, (0, 0));
+        let done = if *gpu { crate::interop::locked(read) } else { read() };
+        done.then_some(out).ok_or_else(bad("pixels"))
     }
     pub fn flush(&self) {
         if let Target::Surface { surface: s, .. } = &mut *self.target.borrow_mut() {

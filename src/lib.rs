@@ -27,6 +27,8 @@ mod scene;
 #[cfg(not(target_arch = "wasm32"))]
 mod shader_cache;
 #[cfg(not(target_arch = "wasm32"))]
+mod shapes;
+#[cfg(not(target_arch = "wasm32"))]
 mod skottie;
 #[cfg(not(target_arch = "wasm32"))]
 mod value;
@@ -90,6 +92,7 @@ fn native(registry: &mut Registry) {
         .class::<path::SkPath>()
         .class::<path::SkPathBuilder>()
         .class::<scene::SkNode>()
+        .class::<shapes::SkShapeBlob>()
         .class::<skottie::SkSkottie>()
         .module::<view::SkiaHost>()
         .register::<view::SkiaImage>();
