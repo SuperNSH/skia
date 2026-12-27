@@ -473,8 +473,13 @@ fn read_back_frame(frame: &GpuFrame, size: (i32, i32), scale: f32, device_indepe
     let canvas = surface.canvas();
     canvas.scale((scale, scale));
     replay_gpu_frame(&mut context, &mut borrowed, canvas, frame);
-    context.flush_submit_and_sync_cpu();
-    let image = surface.image_snapshot().make_raster_image(Some(&mut context), None);
+    let image = match context.flush_submit_and_sync_cpu() {
+        Ok(_) => surface.image_snapshot().make_raster_image(Some(&mut context), None),
+        Err(error) => {
+            eprintln!("nsh-skia: reading a GPU frame back failed: {error:?}");
+            None
+        }
+    };
     drop(surface);
     drop(borrowed);
     READBACK.set(Some((held, context, persistent_cache)));
