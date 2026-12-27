@@ -15,6 +15,10 @@ runs:
         Get-Pinned "https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z" 13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c "$dir\mesa.7z"
         7z e "$dir\loader.zip" "-o$dir\bin" "*/x64/vulkan-1.dll" | Out-Null
         7z e "$dir\mesa.7z" "-o$dir\bin" x64/vulkan_lvp.dll x64/lvp_icd.x86_64.json | Out-Null
-        if (-not (Test-Path "$dir\bin\vulkan-1.dll") -or -not (Test-Path "$dir\bin\vulkan_lvp.dll")) { throw "the archives did not hold the driver" }
+        foreach ($file in "vulkan-1.dll", "vulkan_lvp.dll", "lvp_icd.x86_64.json") {
+          if (-not (Test-Path "$dir\bin\$file")) { throw "the archives did not hold $file" }
+        }
         "$dir\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
-        "VK_DRIVER_FILES=$dir\bin\lvp_icd.x86_64.json" | Out-File -FilePath $env:GITHUB_ENV -Append
+        # why: the loader ignores VK_DRIVER_FILES in an elevated process, and GitHub's Windows runners run every step elevated.
+        reg add HKLM\SOFTWARE\Khronos\Vulkan\Drivers /v "$dir\bin\lvp_icd.x86_64.json" /t REG_DWORD /d 0 /f
+        if ($LASTEXITCODE -ne 0) { throw "the driver was not registered" }
