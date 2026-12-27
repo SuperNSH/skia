@@ -1,10 +1,8 @@
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     sync::{Arc, Mutex},
+    time::{Duration, Instant},
 };
-
-#[cfg(test)]
-use std::cell::Cell;
 
 use rustc_hash::FxHashMap;
 use skia_safe::{
@@ -560,11 +558,41 @@ impl Drop for Active {
     }
 }
 
-thread_local! {
-    static ACTIVE: RefCell<Option<Active>> = RefCell::default();
+#[derive(Clone, Copy, Default)]
+struct Waiting {
+    users: usize,
+    retry_at: Option<Instant>,
 }
 
-fn replace_lost(slot: &mut Option<Active>) {
+const REOPEN_PAUSE: Duration = Duration::from_millis(100);
+
+thread_local! {
+    static ACTIVE: RefCell<Option<Active>> = RefCell::default();
+    static WAITING: Cell<Waiting> = Cell::default();
+}
+
+#[cfg(all(test, target_os = "linux"))]
+thread_local! {
+    static REFUSED_OPENS: Cell<usize> = const { Cell::new(0) };
+}
+
+fn open_active(users: usize) -> Option<Active> {
+    #[cfg(all(test, target_os = "linux"))]
+    if REFUSED_OPENS.get() > 0 {
+        REFUSED_OPENS.set(REFUSED_OPENS.get() - 1);
+        return None;
+    }
+    let (context, persistent_cache, owner) = native::open()?;
+    Some(Active {
+        context,
+        users,
+        retire: Arc::new(Retire::default()),
+        _persistent_cache: persistent_cache,
+        _owner: owner,
+    })
+}
+
+fn drop_lost(slot: &mut Option<Active>) {
     let Some(active) = slot.as_mut() else { return };
     if !native::lost(&active._owner) && !active.context.is_device_lost() {
         return;
@@ -572,20 +600,26 @@ fn replace_lost(slot: &mut Option<Active>) {
     native::mark_lost(&active._owner);
     let Some(mut old) = slot.take() else { return };
     old.context.release_resources_and_abandon();
-    let users = old.users;
-    drop(old);
-    *slot = native::open().map(|(context, persistent_cache, owner)| Active {
-        context,
-        users,
-        retire: Arc::new(Retire::default()),
-        _persistent_cache: persistent_cache,
-        _owner: owner,
+    WAITING.set(Waiting { users: old.users, retry_at: None });
+}
+
+// why: a driver that is still resetting refuses a new device for a moment.
+fn reopen(slot: &mut Option<Active>) {
+    let waiting = WAITING.get();
+    if slot.is_some() || waiting.users == 0 || waiting.retry_at.is_some_and(|at| Instant::now() < at) {
+        return;
+    }
+    *slot = open_active(waiting.users);
+    WAITING.set(match slot {
+        Some(_) => Waiting::default(),
+        None => Waiting { retry_at: Some(Instant::now() + REOPEN_PAUSE), ..waiting },
     });
 }
 
 fn with_active<R>(f: impl FnOnce(&mut Option<Active>) -> R) -> R {
     ACTIVE.with_borrow_mut(|active| {
-        replace_lost(active);
+        drop_lost(active);
+        reopen(active);
         f(active)
     })
 }
@@ -599,14 +633,8 @@ pub(crate) fn locked<R>(f: impl FnOnce() -> R) -> R {
 pub fn activate() -> Option<Backend> {
     with_active(|active| {
         if active.is_none() {
-            let (context, persistent_cache, owner) = native::open()?;
-            *active = Some(Active {
-                context,
-                users: 0,
-                retire: Arc::new(Retire::default()),
-                _persistent_cache: persistent_cache,
-                _owner: owner,
-            });
+            *active = Some(open_active(WAITING.get().users)?);
+            WAITING.take();
         }
         active.as_mut()?.users += 1;
         Some(native::BACKEND)
@@ -615,7 +643,11 @@ pub fn activate() -> Option<Backend> {
 
 pub fn release() {
     ACTIVE.with_borrow_mut(|active| {
-        let Some(active) = active else { return };
+        let Some(active) = active else {
+            let waiting = WAITING.get();
+            WAITING.set(Waiting { users: waiting.users.saturating_sub(1), ..waiting });
+            return;
+        };
         active.retire.drain();
         active.users = active.users.saturating_sub(1);
         if active.users == 0 {
@@ -1072,6 +1104,25 @@ mod handoff_tests {
             drop(kept);
             assert_eq!(fresh.with(|s| s.pixels()).unwrap()[..4], RED);
             release();
+        });
+    }
+
+    #[test]
+    fn a_new_device_that_is_not_ready_is_asked_for_again() {
+        on_js_thread(|| {
+            activate().unwrap();
+            activate().unwrap();
+            activate().unwrap();
+            owner().mark_lost();
+            REFUSED_OPENS.set(1);
+            assert!(with_context(|_| ()).is_none());
+            release();
+            std::thread::sleep(REOPEN_PAUSE);
+            assert!(with_context(|_| ()).is_some(), "the users of the lost device were forgotten");
+            release();
+            assert!(with_context(|_| ()).is_some());
+            release();
+            assert!(with_context(|_| ()).is_none());
         });
     }
 

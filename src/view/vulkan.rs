@@ -564,7 +564,7 @@ impl<W> Drop for Gpu<W> {
             }
         }
         self.state.borrowed.clear();
-        if self.state.context.has_new_vk_pipeline_cache_data() {
+        if !self.state.vk.is_lost() && self.state.context.has_new_vk_pipeline_cache_data() {
             self.state.context.store_vk_pipeline_cache_data_with_max_size(crate::shader_cache::MAX_ENTRY_BYTES);
         }
     }
