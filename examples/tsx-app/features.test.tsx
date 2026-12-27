@@ -1,7 +1,7 @@
 import { signal } from "nsh";
 import { expect, test } from "nsh/test";
 import {
-  AlphaType, ColorType, Rect, rect, rrect, Skia, type SkImage, useColorBuffer, usePictureAsTexture, usePointBuffer,
+  AlphaType, ColorType, Rect, rect, rrect, Skia, type SkCanvas, type SkImage, useColorBuffer, usePictureAsTexture, usePointBuffer,
   useRectBuffer, useRSXformBuffer, useTexture, createPicture,
 } from "nsh-skia";
 
@@ -77,4 +77,29 @@ test("an element and a picture become textures", async () => {
   const picture = createPicture((canvas) => canvas.drawRect(rect(0, 0, 4, 4), paint));
   const shown = usePictureAsTexture(picture, { width: 4, height: 4 });
   expect(pixel(shown()!, 1, 1)).toBe(BLUE);
+});
+
+test("image draws and layers take no paint", () => {
+  const source = Skia.Surface.Make(4, 4);
+  source.getCanvas().clear("red");
+  const image = source.makeImageSnapshot();
+  const all = rect(0, 0, 4, 4);
+  const draws: ((canvas: SkCanvas) => void)[] = [
+    (canvas) => canvas.drawImage(image, 0, 0),
+    (canvas) => canvas.drawImageOptions(image, 0, 0, 0, 0),
+    (canvas) => canvas.drawImageCubic(image, 0, 0, 0, 0),
+    (canvas) => canvas.drawImageRectOptions(image, all, all, 0, 0),
+    (canvas) => canvas.drawImageRectCubic(image, all, all, 0, 0),
+    (canvas) => canvas.drawImageNine(image, rect(1, 1, 2, 2), all, 0),
+    (canvas) => {
+      canvas.saveLayer();
+      canvas.drawImage(image, 0, 0);
+      canvas.restore();
+    },
+  ];
+  for (const draw of draws) {
+    const surface = Skia.Surface.Make(4, 4);
+    draw(surface.getCanvas());
+    expect(pixel(surface.makeImageSnapshot(), 1, 1)).toBe(RED);
+  }
 });

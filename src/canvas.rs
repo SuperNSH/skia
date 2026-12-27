@@ -63,9 +63,7 @@ impl SkCanvas {
     }
 }
 
-type P = Option<Instance<SkPaint>>;
-
-fn paint_of(p: &P) -> Option<Paint> {
+fn paint_of(p: &Option<Instance<SkPaint>>) -> Option<Paint> {
     inner(p, |p| &p.0)
 }
 
@@ -152,7 +150,7 @@ impl SkCanvas {
         colors: Option<Colors>,
         texs: Option<Points>,
         mode: Option<i32>,
-        paint: P,
+        paint: Option<Instance<SkPaint>>,
     ) -> Result<(), String> {
         let cubics = cubics.0.try_into().map_err(|_| "a patch has 12 points")?;
         let colors = colors.map(|c| four_colors(&c.0)).transpose()?;
@@ -179,7 +177,7 @@ impl SkCanvas {
         let sampling = sampling_of(sampling.as_ref())?;
         self.draw(|c| atlas_on(c, &atlas, &sprites.0, &transforms.0, colors.as_deref(), mode, sampling, &paint.0))?
     }
-    pub fn draw_image(&self, image: &SkImage, x: f32, y: f32, paint: P) -> Result<(), String> {
+    pub fn draw_image(&self, image: &SkImage, x: f32, y: f32, paint: Option<Instance<SkPaint>>) -> Result<(), String> {
         let image = self.source(image);
         let paint = paint_of(&paint);
         self.draw(|c| {
@@ -193,7 +191,7 @@ impl SkCanvas {
         y: f32,
         filter: i32,
         mipmap: i32,
-        paint: P,
+        paint: Option<Instance<SkPaint>>,
     ) -> Result<(), String> {
         let image = self.source(image);
         let (paint, sampling) = (paint_of(&paint), enums::sampling(Some(filter), Some(mipmap))?);
@@ -201,7 +199,15 @@ impl SkCanvas {
             c.draw_image_with_sampling_options(&image, (x, y), sampling, paint.as_ref());
         })
     }
-    pub fn draw_image_cubic(&self, image: &SkImage, x: f32, y: f32, b: f32, c: f32, paint: P) -> Result<(), String> {
+    pub fn draw_image_cubic(
+        &self,
+        image: &SkImage,
+        x: f32,
+        y: f32,
+        b: f32,
+        c: f32,
+        paint: Option<Instance<SkPaint>>,
+    ) -> Result<(), String> {
         let image = self.source(image);
         let paint = paint_of(&paint);
         self.draw(|canvas| {
@@ -229,7 +235,7 @@ impl SkCanvas {
         dest: RectArg,
         filter: i32,
         mipmap: i32,
-        paint: P,
+        paint: Option<Instance<SkPaint>>,
     ) -> Result<(), String> {
         let image = self.source(image);
         let sampling = enums::sampling(Some(filter), Some(mipmap))?;
@@ -246,7 +252,7 @@ impl SkCanvas {
         dest: RectArg,
         b: f32,
         c: f32,
-        paint: P,
+        paint: Option<Instance<SkPaint>>,
     ) -> Result<(), String> {
         let image = self.source(image);
         let paint = paint_of(&paint).unwrap_or_default();
@@ -262,7 +268,7 @@ impl SkCanvas {
         center: RectArg,
         dest: RectArg,
         filter: i32,
-        paint: P,
+        paint: Option<Instance<SkPaint>>,
     ) -> Result<(), String> {
         let image = self.source(image);
         let (paint, filter) = (paint_of(&paint), enums::filter(filter)?);
@@ -295,7 +301,7 @@ impl SkCanvas {
         let glyphs: Vec<u16> = glyphs.0.iter().map(|g| *g as u16).collect();
         self.draw(|c| c.draw_glyphs_at(&glyphs, &positions.0[..], (x, y), &font.0, &paint.0))
     }
-    pub fn draw_shapes(&self, blob: &SkShapeBlob, paint: P) -> Result<(), String> {
+    pub fn draw_shapes(&self, blob: &SkShapeBlob, paint: Option<Instance<SkPaint>>) -> Result<(), String> {
         let paint = paint_of(&paint);
         self.draw(|c| blob.draw(c, paint.as_ref()))
     }
@@ -312,7 +318,7 @@ impl SkCanvas {
     }
     pub fn save_layer(
         &self,
-        paint: P,
+        paint: Option<Instance<SkPaint>>,
         bounds: Option<RectArg>,
         backdrop: Option<Instance<SkImageFilter>>,
         flags: Option<u32>,
