@@ -258,6 +258,7 @@ export const Skia = {
     MakeEmpty: () => SkPicture.makeEmpty(),
   },
   Surface: {
+    Make: (width: number, height: number) => SkSurface.make(width, height),
     MakeRaster: (width: number, height: number) => SkSurface.make(width, height),
     MakeOffscreen: (width: number, height: number) => SkSurface.makeOffscreen(width, height),
   },
