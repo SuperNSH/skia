@@ -1,0 +1,117 @@
+{
+  "$schema": "https://supernsh.dev/schemas/site-docs.v1.json",
+  "slug": "skia",
+  "name": "nsh-skia",
+  "shortName": "Skia",
+  "tagline": "Skia drawing for Native Shell apps with the react-native-skia API, driven by signals.",
+  "surface": "Rust + TSX",
+  "install": {
+    "tsx": "nsh add nsh-skia",
+    "rust": "cargo add nsh-skia wgpu@30"
+  },
+  "targets": [
+    "macOS",
+    "iOS",
+    "Android",
+    "Windows",
+    "Linux"
+  ],
+  "features": [
+    {
+      "title": "react-native-skia's API",
+      "body": "Canvas, the drawing components and the imperative Skia object keep their names."
+    },
+    {
+      "title": "Signals drive single props",
+      "body": "A signal changes one prop of one Rust node, then Rust records the frame. No reconciler."
+    },
+    {
+      "title": "Compared with the reference",
+      "body": "48 test scenes are compared with react-native-skia on CanvasKit. The 46 its web build draws differ by at most 2 of 255 per channel."
+    },
+    {
+      "title": "Named errors",
+      "body": "Failed decodes and shader compiles throw typed errors you can test with instanceof."
+    },
+    {
+      "title": "wgpu interop",
+      "body": "Rust code can run Skia on a wgpu Metal or Vulkan device and share textures without a CPU copy."
+    }
+  ],
+  "examples": [
+    {
+      "label": "TSX",
+      "file": "snippets/hero.tsx",
+      "displayFile": "src/screens/skia.tsx",
+      "lang": "typescript"
+    },
+    {
+      "label": "Rust",
+      "file": "snippets/hero.rs",
+      "displayFile": "src/skia.rs",
+      "lang": "rust"
+    }
+  ],
+  "groups": [
+    {
+      "label": "Getting Started",
+      "tab": "get-started",
+      "items": [
+        {
+          "slug": "overview",
+          "file": "overview.md",
+          "title": "Overview & Installation",
+          "lang": "both"
+        }
+      ]
+    },
+    {
+      "label": "Guides",
+      "tab": "guides",
+      "items": [
+        {
+          "slug": "guides/declarative-canvas",
+          "file": "guides/declarative-canvas.md",
+          "title": "Canvas & Animation",
+          "lang": "tsx"
+        },
+        {
+          "slug": "guides/imperative-and-assets",
+          "file": "guides/imperative-and-assets.md",
+          "title": "Imperative Drawing & Assets",
+          "lang": "tsx"
+        },
+        {
+          "slug": "guides/rust-interop",
+          "file": "guides/rust-interop.md",
+          "title": "Rust Interop",
+          "lang": "rust"
+        }
+      ]
+    },
+    {
+      "label": "Examples",
+      "tab": "examples",
+      "items": [
+        {
+          "slug": "examples/basic",
+          "file": "examples/basic.md",
+          "title": "Animated Gradient",
+          "lang": "tsx"
+        }
+      ]
+    },
+    {
+      "label": "API Reference",
+      "tab": "api",
+      "items": [
+        {
+          "slug": "api/rust-and-tsx",
+          "file": "api/rust-and-tsx.md",
+          "title": "TSX & Rust API",
+          "lang": "both"
+        }
+      ]
+    }
+  ]
+}
