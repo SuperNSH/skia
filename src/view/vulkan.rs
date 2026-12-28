@@ -249,7 +249,7 @@ impl<W: Window> Backend for Gpu<W> {
 
     fn lose(mut self) {
         self.state.vk.mark_lost();
-        self.state.context.release_resources_and_abandon();
+        self.state.vk.abandon(&mut self.state.context);
     }
 }
 
@@ -575,6 +575,7 @@ impl<W> Drop for Gpu<W> {
         if !self.state.vk.is_lost() && self.state.context.has_new_vk_pipeline_cache_data() {
             self.state.context.store_vk_pipeline_cache_data_with_max_size(crate::shader_cache::MAX_ENTRY_BYTES);
         }
+        self.state.vk.abandon(&mut self.state.context);
     }
 }
 

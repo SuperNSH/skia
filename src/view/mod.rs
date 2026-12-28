@@ -430,11 +430,18 @@ pub(crate) fn gl_picture(frame: &Frame, size: (i32, i32), scale: f32) -> Picture
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "ios")))]
-type Readback = (
-    Arc<crate::vulkan::SharedVk>,
-    DirectContext,
-    Option<skia_safe::gpu::ganesh::context_options::PersistentCacheHandle>,
-);
+struct Readback {
+    context: DirectContext,
+    _persistent_cache: Option<skia_safe::gpu::ganesh::context_options::PersistentCacheHandle>,
+    owner: Arc<crate::vulkan::SharedVk>,
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+impl Drop for Readback {
+    fn drop(&mut self) {
+        self.owner.abandon(&mut self.context);
+    }
+}
 
 #[cfg(not(any(target_os = "macos", target_os = "ios")))]
 thread_local! {
@@ -456,19 +463,20 @@ fn read_back_frame(frame: &GpuFrame, size: (i32, i32), scale: f32, device_indepe
     if owner.is_lost() {
         return None;
     }
+    let cached = READBACK.take().filter(|kept| Arc::ptr_eq(&kept.owner, &owner));
     let _queue_lock = owner.lock_queue();
-    let (held, mut context, persistent_cache) = match READBACK.take() {
-        Some(kept) if Arc::ptr_eq(&kept.0, &owner) => kept,
-        _ => {
+    let mut kept = match cached {
+        Some(kept) => kept,
+        None => {
             let (context, persistent_cache) = owner.context_cached()?;
-            (owner.clone(), context, persistent_cache)
+            Readback { context, _persistent_cache: persistent_cache, owner: owner.clone() }
         }
     };
     let mut borrowed = BorrowedCache::on(owner.clone());
     let info = ImageInfo::new(size, ColorType::RGBA8888, AlphaType::Premul, None);
     let props = surface_props(device_independent_fonts);
     let mut surface = skia_safe::gpu::surfaces::render_target(
-        &mut context,
+        &mut kept.context,
         Budgeted::No,
         &info,
         None,
@@ -479,9 +487,9 @@ fn read_back_frame(frame: &GpuFrame, size: (i32, i32), scale: f32, device_indepe
     )?;
     let canvas = surface.canvas();
     canvas.scale((scale, scale));
-    replay_gpu_frame(&mut context, &mut borrowed, canvas, frame);
-    let image = match context.flush_submit_and_sync_cpu() {
-        Ok(_) => surface.image_snapshot().make_raster_image(Some(&mut context), None),
+    replay_gpu_frame(&mut kept.context, &mut borrowed, canvas, frame);
+    let image = match kept.context.flush_submit_and_sync_cpu() {
+        Ok(_) => surface.image_snapshot().make_raster_image(Some(&mut kept.context), None),
         Err(error) => {
             eprintln!("nsh-skia: reading a GPU frame back failed: {error:?}");
             None
@@ -489,7 +497,7 @@ fn read_back_frame(frame: &GpuFrame, size: (i32, i32), scale: f32, device_indepe
     };
     drop(surface);
     drop(borrowed);
-    READBACK.set(Some((held, context, persistent_cache)));
+    READBACK.set(Some(kept));
     let image = image?;
     let bounds = Rect::from_wh(size.0 as f32 / scale, size.1 as f32 / scale);
     crate::canvas::record(bounds, |c| {

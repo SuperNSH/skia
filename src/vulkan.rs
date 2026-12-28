@@ -147,7 +147,7 @@ pub(crate) struct QueueGuard<'a> {
 impl Drop for QueueGuard<'_> {
     fn drop(&mut self) {
         if let Some((key, _)) = &self.held {
-            HELD.with_borrow_mut(|held| held.retain(|k| k != key));
+            let _ = HELD.try_with(|held| held.borrow_mut().retain(|k| k != key));
         }
     }
 }
@@ -328,12 +328,18 @@ impl SharedVk {
 
     pub(crate) fn lock_queue(&self) -> QueueGuard<'_> {
         let key: *const SharedVk = self;
-        if HELD.with_borrow(|held| held.contains(&key)) {
+        // why: contexts are destroyed while a thread ends, when this list may already be gone.
+        if HELD.try_with(|held| held.borrow().contains(&key)).unwrap_or(false) {
             return QueueGuard { held: None };
         }
         let guard = self.queue_lock.lock().unwrap_or_else(|e| e.into_inner());
-        HELD.with_borrow_mut(|held| held.push(key));
+        let _ = HELD.try_with(|held| held.borrow_mut().push(key));
         QueueGuard { held: Some((key, guard)) }
+    }
+
+    pub(crate) fn abandon(&self, context: &mut DirectContext) {
+        let _queue_lock = self.lock_queue();
+        context.release_resources_and_abandon();
     }
 
     pub(crate) fn context_cached(&self) -> Option<(DirectContext, Option<PersistentCacheHandle>)> {

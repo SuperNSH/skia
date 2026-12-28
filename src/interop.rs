@@ -1,5 +1,6 @@
 use std::{
     cell::{Cell, RefCell},
+    mem::ManuallyDrop,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -411,17 +412,27 @@ struct RetireState {
     images: Vec<Image>,
 }
 
-#[derive(Default)]
 struct Retire {
     state: Mutex<RetireState>,
+    owner: native::Owner,
 }
 
 impl Retire {
+    fn new(owner: native::Owner) -> Self {
+        Self { state: Mutex::default(), owner }
+    }
+
+    // why: once the thread has ended, the last image destroys its context, which submits to and waits on the queue.
+    fn release(&self, image: Image) {
+        let _queue = native::draw_lock(&self.owner);
+        drop(image);
+    }
+
     fn push(&self, image: Image) {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         if state.closed {
             drop(state);
-            drop(image);
+            self.release(image);
         } else {
             state.images.push(image);
         }
@@ -460,7 +471,7 @@ impl Drop for SourceImageGuard {
     fn drop(&mut self) {
         if let Some(image) = self.image.take() {
             if std::thread::current().id() == self.owner_thread {
-                drop(image);
+                self.retire.release(image);
             } else {
                 self.retire.push(image);
             }
@@ -558,7 +569,7 @@ impl BorrowedCache {
 }
 
 struct Active {
-    context: DirectContext,
+    context: ManuallyDrop<DirectContext>,
     users: usize,
     retire: Arc<Retire>,
     _persistent_cache: Option<PersistentCacheHandle>,
@@ -568,6 +579,10 @@ struct Active {
 impl Drop for Active {
     fn drop(&mut self) {
         self.retire.close_and_drain();
+        // why: Skia's context destructor submits to and waits on the queue, which Vulkan wants one thread at a time.
+        let _queue = native::draw_lock(&self._owner);
+        // SAFETY: `drop` runs once and nothing reads the context after it.
+        unsafe { ManuallyDrop::drop(&mut self.context) };
     }
 }
 
@@ -597,9 +612,9 @@ fn open_active(users: usize) -> Option<Active> {
     }
     let (context, persistent_cache, owner) = native::open()?;
     Some(Active {
-        context,
+        context: ManuallyDrop::new(context),
         users,
-        retire: Arc::new(Retire::default()),
+        retire: Arc::new(Retire::new(owner.clone())),
         _persistent_cache: persistent_cache,
         _owner: owner,
     })
@@ -612,7 +627,10 @@ fn drop_lost(slot: &mut Option<Active>) {
     }
     native::mark_lost(&active._owner);
     let Some(mut old) = slot.take() else { return };
-    old.context.release_resources_and_abandon();
+    {
+        let _queue = native::draw_lock(&old._owner);
+        old.context.release_resources_and_abandon();
+    }
     WAITING.set(Waiting { users: old.users, retry_at: None });
 }
 
@@ -747,7 +765,7 @@ pub fn raster(image: &Image) -> Option<Image> {
         };
         active.retire.drain();
         let _guard = native::lock_owner(&active._owner);
-        image.make_raster_image(Some(&mut active.context), None)
+        image.make_raster_image(Some(&mut *active.context), None)
     })
 }
 

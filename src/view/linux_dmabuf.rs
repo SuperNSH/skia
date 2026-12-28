@@ -1138,7 +1138,7 @@ impl Drop for Gpu {
         }
         self.state.borrowed.clear();
         shader_cache::flush_vk_pipeline_cache(&mut self.state.context);
-        self.state.context.release_resources_and_abandon();
+        self.state.vk.abandon(&mut self.state.context);
         crate::vulkan::clear_shared_if(&self.state.vk);
     }
 }
