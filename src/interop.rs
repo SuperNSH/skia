@@ -1224,29 +1224,97 @@ mod handoff_tests {
         });
     }
 
+    fn while_another_thread_holds_the_queue(shared: Arc<vulkan::SharedVk>, act: impl FnOnce()) {
+        let (locked_tx, locked_rx) = mpsc::channel();
+        let released = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = released.clone();
+        let render = std::thread::spawn(move || {
+            let guard = shared.lock_queue();
+            locked_tx.send(()).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            flag.store(true, std::sync::atomic::Ordering::SeqCst);
+            drop(guard);
+        });
+        locked_rx.recv().unwrap();
+        act();
+        assert!(released.load(std::sync::atomic::Ordering::SeqCst), "the queue was used while another thread held it");
+        render.join().unwrap();
+    }
+
     #[test]
     fn surface_pixels_waits_for_the_queue_lock() {
         on_js_thread(|| {
             activate().unwrap();
             let surface = red_surface();
-            let shared = owner();
-            let (locked_tx, locked_rx) = mpsc::channel();
-            let released = Arc::new(std::sync::atomic::AtomicBool::new(false));
-            let flag = released.clone();
-            let render = std::thread::spawn(move || {
-                let guard = shared.lock_queue();
-                locked_tx.send(()).unwrap();
-                std::thread::sleep(std::time::Duration::from_millis(300));
-                flag.store(true, std::sync::atomic::Ordering::SeqCst);
-                drop(guard);
+            while_another_thread_holds_the_queue(owner(), || {
+                assert_eq!(surface.with(|s| s.pixels()).unwrap()[..4], RED);
             });
-            locked_rx.recv().unwrap();
-            assert_eq!(surface.with(|s| s.pixels()).unwrap()[..4], RED);
-            assert!(
-                released.load(std::sync::atomic::Ordering::SeqCst),
-                "the queue was used while another thread held it"
-            );
-            render.join().unwrap();
+            release();
+        });
+    }
+
+    #[test]
+    fn a_thread_that_ends_destroys_its_context_under_the_queue_lock() {
+        on_js_thread(|| {
+            let (shared_tx, shared_rx) = mpsc::channel();
+            let (end_tx, end_rx) = mpsc::channel();
+            let js = std::thread::spawn(move || {
+                activate().unwrap();
+                drop(red_surface());
+                shared_tx.send(owner()).unwrap();
+                end_rx.recv().unwrap();
+            });
+            while_another_thread_holds_the_queue(shared_rx.recv().unwrap(), move || {
+                end_tx.send(()).unwrap();
+                js.join().expect("the thread ends");
+            });
+        });
+    }
+
+    #[test]
+    fn an_image_that_outlives_its_thread_is_dropped_under_the_queue_lock() {
+        on_js_thread(|| {
+            let (tx, rx) = mpsc::channel();
+            std::thread::spawn(move || {
+                activate().unwrap();
+                let handoff = red_gpu_image().with(|i| handoff_image(&i.0)).expect("a hand-off");
+                tx.send((owner(), handoff)).unwrap();
+            })
+            .join()
+            .expect("the thread ends");
+            let (shared, handoff) = rx.recv().unwrap();
+            while_another_thread_holds_the_queue(shared, move || drop(handoff));
+        });
+    }
+
+    #[test]
+    fn a_thread_that_read_a_frame_back_destroys_that_context_under_the_queue_lock() {
+        on_js_thread(|| {
+            activate().unwrap();
+            let node = SkNode::new("Image".into()).unwrap();
+            node.set("image".into(), Value::Image(red_gpu_image())).unwrap();
+            for (key, value) in [("x", 0.), ("y", 0.), ("width", 4.), ("height", 4.)] {
+                node.set(key.into(), Value::Number(value)).unwrap();
+            }
+            let root = SkNode::new("Group".into()).unwrap();
+            root.set_children(Nodes(vec![node.rc()]));
+            let id = u32::MAX - 31;
+            root.present(id, 4., 4.).unwrap();
+            let frame = view::frame(id).expect("a frame");
+            assert!(frame.gpu.is_some(), "the frame hands the image off");
+            let (read_tx, read_rx) = mpsc::channel();
+            let (end_tx, end_rx) = mpsc::channel();
+            let reader = std::thread::spawn(move || {
+                view::gl_picture(&frame, (4, 4), 1.0);
+                read_tx.send(()).unwrap();
+                end_rx.recv().unwrap();
+            });
+            read_rx.recv().unwrap();
+            while_another_thread_holds_the_queue(owner(), move || {
+                end_tx.send(()).unwrap();
+                reader.join().expect("the reader ends");
+            });
+            view::SkiaHost::release(id);
             release();
         });
     }
@@ -1563,7 +1631,10 @@ mod handoff_tests {
         // SAFETY: all GPU work referencing `fence` completed before destruction.
         unsafe { shared.device.destroy_fence(fence, None) };
         drop(target);
-        drop(view_ctx);
+        {
+            let _queue_lock = shared.lock_queue();
+            drop(view_ctx);
+        }
         js_thread.join().unwrap();
     }
 }
