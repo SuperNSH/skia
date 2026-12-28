@@ -300,6 +300,8 @@ fn compile_persistent_cache(
     }
 
     if target.system == "android" {
+        // why: cc links libc++_shared by default, which no APK carries; Skia's libraries already link c++_static.
+        cc_build.cpp_link_stdlib(None);
         let ndk = cargo::env_var("ANDROID_NDK");
         if ndk.is_none() {
             configure_android_without_ndk(&mut cc_build, target);

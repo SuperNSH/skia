@@ -12,7 +12,7 @@ mod linux_dmabuf;
 pub(crate) mod macos;
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android", windows, target_os = "linux"))]
 mod queue;
-#[cfg(any(target_os = "android", windows))]
+#[cfg(any(target_os = "android", windows, all(test, target_os = "linux")))]
 mod vulkan;
 #[cfg(windows)]
 pub(crate) mod windows;
@@ -423,6 +423,90 @@ pub(crate) fn frame(id: u32) -> Option<Frame> {
     })
 }
 
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+pub(crate) fn gl_picture(frame: &Frame, size: (i32, i32), scale: f32) -> Picture {
+    let dif = frame.device_independent_fonts;
+    frame.gpu.as_deref().and_then(|gpu| read_back_frame(gpu, size, scale, dif)).unwrap_or_else(|| frame.picture.clone())
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+struct Readback {
+    context: DirectContext,
+    _persistent_cache: Option<skia_safe::gpu::ganesh::context_options::PersistentCacheHandle>,
+    owner: Arc<crate::vulkan::SharedVk>,
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+impl Drop for Readback {
+    fn drop(&mut self) {
+        self.owner.abandon(&mut self.context);
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+thread_local! {
+    #[cfg_attr(
+        target_os = "android",
+        allow(
+            clippy::missing_const_for_thread_local,
+            reason = "fires on const blocks: rust-clippy issue 13422"
+        )
+    )]
+    static READBACK: RefCell<Option<Readback>> = const { RefCell::new(None) };
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+fn read_back_frame(frame: &GpuFrame, size: (i32, i32), scale: f32, device_independent_fonts: bool) -> Option<Picture> {
+    use skia_safe::gpu::{Budgeted, SurfaceOrigin};
+
+    let owner = frame.handoffs.first()?.owner().clone();
+    if owner.is_lost() {
+        return None;
+    }
+    let cached = READBACK.take().filter(|kept| Arc::ptr_eq(&kept.owner, &owner));
+    let _queue_lock = owner.lock_queue();
+    let mut kept = match cached {
+        Some(kept) => kept,
+        None => {
+            let (context, persistent_cache) = owner.context_cached()?;
+            Readback { context, _persistent_cache: persistent_cache, owner: owner.clone() }
+        }
+    };
+    let mut borrowed = BorrowedCache::on(owner.clone());
+    let info = ImageInfo::new(size, ColorType::RGBA8888, AlphaType::Premul, None);
+    let props = surface_props(device_independent_fonts);
+    let mut surface = skia_safe::gpu::surfaces::render_target(
+        &mut kept.context,
+        Budgeted::No,
+        &info,
+        None,
+        SurfaceOrigin::TopLeft,
+        props.as_ref(),
+        false,
+        None,
+    )?;
+    let canvas = surface.canvas();
+    canvas.scale((scale, scale));
+    replay_gpu_frame(&mut kept.context, &mut borrowed, canvas, frame);
+    let image = match kept.context.flush_submit_and_sync_cpu() {
+        Ok(_) => surface.image_snapshot().make_raster_image(Some(&mut kept.context), None),
+        Err(error) => {
+            eprintln!("nsh-skia: reading a GPU frame back failed: {error:?}");
+            None
+        }
+    };
+    drop(surface);
+    drop(borrowed);
+    READBACK.set(Some(kept));
+    let image = image?;
+    let bounds = Rect::from_wh(size.0 as f32 / scale, size.1 as f32 / scale);
+    crate::canvas::record(bounds, |c| {
+        c.draw_image_rect(&image, None, bounds, &Paint::default());
+        Ok(())
+    })
+    .ok()
+}
+
 pub(crate) fn show_frame(id: u32, picture: Picture, gpu: Option<Arc<GpuFrame>>, reads_target: bool) {
     let old = PICTURES
         .lock()
@@ -497,7 +581,7 @@ pub struct SkiaImageProps {
 }
 
 #[derive(Default)]
-struct Held {
+pub(crate) struct Held {
     surface: Option<(Surface, bool)>,
     pool: [Option<Arc<Vec<u8>>>; 2],
 }
@@ -517,7 +601,7 @@ pub fn SkiaImage(props: SkiaImageProps) -> impl IntoElement {
     image(src)
 }
 
-fn pixels(held: &RefCell<Held>, id: u32, w: f32, h: f32, scale: f32) -> Option<(u32, u32, Arc<Vec<u8>>)> {
+pub(crate) fn pixels(held: &RefCell<Held>, id: u32, w: f32, h: f32, scale: f32) -> Option<(u32, u32, Arc<Vec<u8>>)> {
     let frame = frame(id)?;
     let (pw, ph) = ((w * scale).round().max(1.0) as i32, (h * scale).round().max(1.0) as i32);
     let mut held = held.borrow_mut();
@@ -536,8 +620,12 @@ fn pixels(held: &RefCell<Held>, id: u32, w: f32, h: f32, scale: f32) -> Option<(
     let (surface, _) = surface.as_mut()?;
     let canvas = surface.canvas();
     canvas.clear(skia_safe::Color::TRANSPARENT);
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    let picture = gl_picture(&frame, (pw, ph), scale);
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    let picture = frame.picture;
     canvas.save();
-    canvas.scale((scale, scale)).draw_picture(&frame.picture, None, None);
+    canvas.scale((scale, scale)).draw_picture(&picture, None, None);
     canvas.restore();
     let info = ImageInfo::new((pw, ph), ColorType::RGBA8888, AlphaType::Unpremul, None);
     let row = pw as usize * 4;

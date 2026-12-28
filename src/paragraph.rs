@@ -205,10 +205,15 @@ fn paragraph_style(v: &Value) -> ParagraphStyle {
             _ => TextHeightBehavior::All,
         });
     }
-    if let Some(t) = v.field("textStyle") {
-        let style = text_style(s.text_style().clone(), t);
-        s.set_text_style(&style);
+    let mut base = s.text_style().clone();
+    if let Some(n) = v.num_field("heightMultiplier") {
+        // why: Skia m158 ignores ParagraphStyle::setHeight; only text and strut styles set line heights.
+        base.set_height(n).set_height_override(true);
     }
+    if let Some(t) = v.field("textStyle") {
+        base = text_style(base, t);
+    }
+    s.set_text_style(&base);
     s
 }
 
@@ -569,6 +574,20 @@ mod tests {
 
         builder.with_mut(SkParagraphBuilder::reset);
         assert!(!builder.with_mut(SkParagraphBuilder::build).reads_target());
+    }
+
+    #[test]
+    fn paragraph_height_multiplier_sets_the_line_height_of_its_text() {
+        let height = |style: Value| {
+            let builder = Instance::new(SkParagraphBuilder::new(style, None));
+            let builder = SkParagraphBuilder::add_text(builder, "one\ntwo".into());
+            let paragraph = builder.with_mut(SkParagraphBuilder::build);
+            paragraph.layout(500.);
+            paragraph.get_height()
+        };
+        let plain = height(Value::Null);
+        let tall = height(Value::Fields(Box::new([("heightMultiplier".into(), Value::Number(3.))])));
+        assert!(tall > plain * 2.0, "{tall} is not three times {plain}");
     }
 
     #[test]

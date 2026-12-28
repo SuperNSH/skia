@@ -587,7 +587,7 @@ impl SkImageFilter {
     ) -> Result<SkImageFilter, String> {
         let src = src_rect.map_or_else(|| Rect::from_iwh(image.0.width(), image.0.height()), |r| r.0);
         let dst = dst_rect.map_or(src, |r| r.0);
-        filter(image_filters::image(image.0.clone(), &src, &dst, nearest(filter_mode, mipmap)?))
+        filter(image_filters::image(image.readable(), &src, &dst, nearest(filter_mode, mipmap)?))
     }
     pub fn make_magnifier(
         lens_bounds: RectArg,
@@ -822,7 +822,8 @@ impl SkImage {
     ) -> Result<SkShader, String> {
         let tiles = (enums::tile(tx)?, enums::tile(ty)?);
         let m = local_matrix.map(|m| m.0);
-        self.0.to_shader(tiles, enums::sampling(filter, mipmap)?, m.as_ref()).map(Into::into).ok_or_else(bad("shader"))
+        let shader = self.readable().to_shader(tiles, enums::sampling(filter, mipmap)?, m.as_ref());
+        shader.map(Into::into).ok_or_else(bad("shader"))
     }
     pub fn make_shader_cubic(
         &self,
@@ -835,7 +836,7 @@ impl SkImage {
         let tiles = (enums::tile(tx)?, enums::tile(ty)?);
         let m = local_matrix.map(|m| m.0);
         let sampling = skia_safe::CubicResampler { b, c };
-        self.0.to_shader(tiles, sampling, m.as_ref()).map(Into::into).ok_or_else(bad("shader"))
+        self.readable().to_shader(tiles, sampling, m.as_ref()).map(Into::into).ok_or_else(bad("shader"))
     }
     pub fn get_image_info(&self) -> ImageInfoOut {
         ImageInfoOut {
@@ -881,7 +882,7 @@ impl SkImage {
 }
 
 impl SkImage {
-    fn readable(&self) -> Image {
+    pub(crate) fn readable(&self) -> Image {
         crate::interop::raster(&self.0).unwrap_or_else(|| self.0.clone())
     }
 }
@@ -936,17 +937,24 @@ pub(crate) fn zeroed(len: usize) -> Option<Vec<u8>> {
 
 const RGBA_8888: i32 = ColorType::RGBA8888 as i32;
 const BGRA_8888: i32 = ColorType::BGRA8888 as i32;
+const RGBA_F32: i32 = ColorType::RGBAF32 as i32;
 
 pub(crate) fn pixels_later(image: Image, at: (i32, i32), info: InfoArg) -> Later<Vec<u8>> {
     Later::new(errors::off_thread(move || {
         let [width, height, color, alpha] = info.0;
-        if width < 1 || height < 1 || ![RGBA_8888, BGRA_8888].contains(&color) {
+        let color = match color {
+            RGBA_8888 => ColorType::RGBA8888,
+            BGRA_8888 => ColorType::BGRA8888,
+            RGBA_F32 => ColorType::RGBAF32,
+            _ => ColorType::Unknown,
+        };
+        if width < 1 || height < 1 || color == ColorType::Unknown {
             return Err(errors::validation(format!(
-                "readPixels: {width}x{height} pixels of color type {color} cannot be read (RGBA_8888 or BGRA_8888, at \
-                 least 1x1)"
+                "readPixels: {width}x{height} pixels of color type {} cannot be read (RGBA_8888, BGRA_8888 or \
+                 RGBA_F32, at least 1x1)",
+                info.0[2]
             )));
         }
-        let color = if color == BGRA_8888 { ColorType::BGRA8888 } else { ColorType::RGBA8888 };
         let info = ImageInfo::new((width, height), color, enums::alpha(alpha), None);
         let row = info.min_row_bytes();
         let Some(mut out) = zeroed(info.compute_byte_size(row)) else {

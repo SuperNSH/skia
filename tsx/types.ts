@@ -54,7 +54,10 @@ export enum StrokeJoin { Miter, Round, Bevel }
 export enum Path1DEffectStyle { Translate, Rotate, Morph }
 export enum ImageFormat { JPEG = 3, PNG = 4, WEBP = 6 }
 export enum AlphaType { Unknown, Opaque, Premul, Unpremul }
-export enum ColorType { RGBA_8888 = 4, BGRA_8888 = 6 }
+export enum ColorType { RGBA_8888 = 4, BGRA_8888 = 6, RGBA_F32 = 18 }
+export interface ShapeBlobOptions {
+  rasterScale?: number;
+}
 export enum FontWeight {
   Invisible = 0, Thin = 100, ExtraLight = 200, Light = 300, Normal = 400, Medium = 500, SemiBold = 600, Bold = 700,
   ExtraBold = 800, Black = 900, ExtraBlack = 1000,

@@ -1859,6 +1859,7 @@ dependencies = [
  "base64",
  "libc",
  "log",
+ "ndk-context",
  "nsh-core",
  "nsh-platform-android",
  "nsh-platform-ios",
@@ -1881,7 +1882,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-skia-bindings"
-version = "0.158.1"
+version = "0.158.2"
 dependencies = [
  "bindgen",
  "cc",
@@ -1896,7 +1897,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-skia-safe"
-version = "0.158.2"
+version = "0.158.3"
 dependencies = [
  "base64",
  "bitflags 2.13.2",

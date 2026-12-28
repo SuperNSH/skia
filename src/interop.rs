@@ -1,10 +1,9 @@
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
+    mem::ManuallyDrop,
     sync::{Arc, Mutex},
+    time::{Duration, Instant},
 };
-
-#[cfg(test)]
-use std::cell::Cell;
 
 use rustc_hash::FxHashMap;
 use skia_safe::{
@@ -17,6 +16,13 @@ use skia_safe::{
 
 #[cfg(test)]
 thread_local! {
+    #[cfg_attr(
+        target_os = "android",
+        allow(
+            clippy::missing_const_for_thread_local,
+            reason = "fires on const blocks: rust-clippy issue 13422"
+        )
+    )]
     static RASTER_CALLS: Cell<usize> = const { Cell::new(0) };
 }
 
@@ -87,6 +93,17 @@ mod native {
         owner.lock()
     }
 
+    // why: MTLCommandQueue is thread-safe, so only Vulkan needs the lock around ordinary draws.
+    pub(super) fn draw_lock(_owner: &Owner) -> Option<MutexGuard<'_, ()>> {
+        None
+    }
+
+    pub(super) fn lost(_owner: &Owner) -> bool {
+        false
+    }
+
+    pub(super) fn mark_lost(_owner: &Owner) {}
+
     pub(super) fn can_handoff(_owner: &Owner) -> bool {
         true
     }
@@ -148,7 +165,7 @@ mod native {
 
 #[cfg(not(any(target_os = "macos", target_os = "ios")))]
 mod native {
-    use std::sync::{Arc, MutexGuard};
+    use std::sync::Arc;
 
     use ash::vk::{self as ash_vk, Handle};
     use skia_safe::{
@@ -160,7 +177,7 @@ mod native {
     };
 
     use super::{Backend, Use};
-    use crate::vulkan::{Parts, SharedVk, Vk};
+    use crate::vulkan::{Parts, QueueGuard, SharedVk, Vk};
 
     pub(super) const BACKEND: Backend = Backend::Vulkan;
     pub(super) type Owner = Arc<SharedVk>;
@@ -169,6 +186,7 @@ mod native {
     pub(super) struct TextureData {
         info: vk::ImageInfo,
         raw: u64,
+        owner: Arc<SharedVk>,
     }
 
     impl TextureData {
@@ -176,7 +194,14 @@ mod native {
             self.raw
         }
 
+        pub(super) fn owner(&self) -> &Arc<SharedVk> {
+            &self.owner
+        }
+
         pub(super) fn backend_texture(&self, size: (i32, i32)) -> Option<BackendTexture> {
+            if self.owner.is_lost() {
+                return None;
+            }
             // SAFETY: `SourceImageGuard` keeps the JS `Image` alive until the view fence signals.
             unsafe { Some(backend_textures::make_vk(size, &self.info, "handoff")) }
         }
@@ -193,22 +218,59 @@ mod native {
         }
     }
 
-    pub(super) fn lock_owner(owner: &Owner) -> MutexGuard<'_, ()> {
+    pub(super) fn lock_owner(owner: &Owner) -> QueueGuard<'_> {
         owner.lock_queue()
     }
 
+    pub(super) fn draw_lock(owner: &Owner) -> Option<QueueGuard<'_>> {
+        Some(owner.lock_queue())
+    }
+
+    pub(super) fn lost(owner: &Owner) -> bool {
+        owner.is_lost()
+    }
+
+    pub(super) fn mark_lost(owner: &Owner) {
+        owner.mark_lost();
+    }
+
     pub(super) fn can_handoff(owner: &Owner) -> bool {
+        #[cfg(target_os = "linux")]
+        if crate::view::linux::draws_with_gl() {
+            return false;
+        }
         crate::vulkan::shared().is_some_and(|shared| Arc::ptr_eq(&shared, owner))
     }
 
     pub(super) fn open() -> Option<(DirectContext, Option<PersistentCacheHandle>, Owner)> {
         #[cfg(target_os = "android")]
-        let _ = crate::view::android::works();
+        if crate::vulkan::shared().is_none() {
+            let _ = crate::view::android::works();
+        }
         #[cfg(windows)]
-        let _ = crate::view::windows::works();
-        let shared = crate::vulkan::shared().or_else(|| Vk::new(&[], &[]).map(|vk| vk.shared()))?;
+        if crate::vulkan::shared().is_none() {
+            let _ = crate::view::windows::works();
+        }
+        let shared = crate::vulkan::shared().or_else(registered)?;
         let (context, persistent_cache) = shared.context_cached()?;
+        crate::vulkan::keep(&shared);
         Some((context, persistent_cache, shared))
+    }
+
+    #[cfg(target_os = "linux")]
+    fn registered() -> Option<Arc<SharedVk>> {
+        let vk = Vk::new_with_optional(&[], &[], &crate::view::linux::VIEW_DEVICE_EXTENSIONS, |_, _, _, _| true)?;
+        Some(crate::vulkan::register_shared(&vk))
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub(super) fn registered() -> Option<Arc<SharedVk>> {
+        #[cfg(target_os = "android")]
+        let for_views = crate::view::android::device();
+        #[cfg(windows)]
+        let for_views = crate::view::windows::device();
+        let vk = for_views.or_else(|| Vk::new(&[], &[]))?;
+        Some(crate::vulkan::register_shared(&vk))
     }
 
     pub(super) fn handoff(
@@ -256,7 +318,7 @@ mod native {
         };
         info.image_usage_flags = raw_info.image_usage_flags;
         info.sample_count = raw_info.sample_count;
-        Some((TextureData { info, raw }, origin))
+        Some((TextureData { info, raw, owner: owner.clone() }, origin))
     }
 
     pub(super) fn wgpu_context(
@@ -350,17 +412,27 @@ struct RetireState {
     images: Vec<Image>,
 }
 
-#[derive(Default)]
 struct Retire {
     state: Mutex<RetireState>,
+    owner: native::Owner,
 }
 
 impl Retire {
+    fn new(owner: native::Owner) -> Self {
+        Self { state: Mutex::default(), owner }
+    }
+
+    // why: once the thread has ended, the last image destroys its context, which submits to and waits on the queue.
+    fn release(&self, image: Image) {
+        let _queue = native::draw_lock(&self.owner);
+        drop(image);
+    }
+
     fn push(&self, image: Image) {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         if state.closed {
             drop(state);
-            drop(image);
+            self.release(image);
         } else {
             state.images.push(image);
         }
@@ -399,7 +471,7 @@ impl Drop for SourceImageGuard {
     fn drop(&mut self) {
         if let Some(image) = self.image.take() {
             if std::thread::current().id() == self.owner_thread {
-                drop(image);
+                self.retire.release(image);
             } else {
                 self.retire.push(image);
             }
@@ -430,6 +502,11 @@ impl GpuImageHandoff {
     fn backend_texture(&self) -> Option<BackendTexture> {
         self.texture.backend_texture(self.size)
     }
+
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    pub(crate) fn owner(&self) -> &Arc<crate::vulkan::SharedVk> {
+        self.texture.owner()
+    }
 }
 
 struct BorrowedEntry {
@@ -437,18 +514,29 @@ struct BorrowedEntry {
     last_used: u64,
 }
 
-#[derive(Default)]
+#[cfg_attr(any(target_os = "macos", target_os = "ios"), derive(Default))]
 pub(crate) struct BorrowedCache {
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    device: Arc<crate::vulkan::SharedVk>,
     entries: FxHashMap<(u32, u64), BorrowedEntry>,
     frame: u64,
 }
 
 impl BorrowedCache {
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    pub(crate) fn on(device: Arc<crate::vulkan::SharedVk>) -> Self {
+        Self { device, entries: FxHashMap::default(), frame: 0 }
+    }
+
     pub(crate) fn begin_frame(&mut self) {
         self.frame = self.frame.wrapping_add(1);
     }
 
     pub(crate) fn borrow(&mut self, context: &mut DirectContext, handoff: &GpuImageHandoff) -> Option<Image> {
+        #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+        if !Arc::ptr_eq(&self.device, handoff.owner()) {
+            return None;
+        }
         let key = (handoff.unique_id, handoff.raw_handle());
         if let Some(entry) = self.entries.get_mut(&key) {
             if entry.image.is_valid(Some(context.as_recorder())) {
@@ -481,7 +569,7 @@ impl BorrowedCache {
 }
 
 struct Active {
-    context: DirectContext,
+    context: ManuallyDrop<DirectContext>,
     users: usize,
     retire: Arc<Retire>,
     _persistent_cache: Option<PersistentCacheHandle>,
@@ -491,24 +579,93 @@ struct Active {
 impl Drop for Active {
     fn drop(&mut self) {
         self.retire.close_and_drain();
+        // why: Skia's context destructor submits to and waits on the queue, which Vulkan wants one thread at a time.
+        let _queue = native::draw_lock(&self._owner);
+        // SAFETY: `drop` runs once and nothing reads the context after it.
+        unsafe { ManuallyDrop::drop(&mut self.context) };
     }
 }
 
+#[derive(Clone, Copy, Default)]
+struct Waiting {
+    users: usize,
+    retry_at: Option<Instant>,
+}
+
+const REOPEN_PAUSE: Duration = Duration::from_millis(100);
+
 thread_local! {
     static ACTIVE: RefCell<Option<Active>> = RefCell::default();
+    static WAITING: Cell<Waiting> = Cell::default();
+}
+
+#[cfg(all(test, target_os = "linux"))]
+thread_local! {
+    static REFUSED_OPENS: Cell<usize> = const { Cell::new(0) };
+}
+
+fn open_active(users: usize) -> Option<Active> {
+    #[cfg(all(test, target_os = "linux"))]
+    if REFUSED_OPENS.get() > 0 {
+        REFUSED_OPENS.set(REFUSED_OPENS.get() - 1);
+        return None;
+    }
+    let (context, persistent_cache, owner) = native::open()?;
+    Some(Active {
+        context: ManuallyDrop::new(context),
+        users,
+        retire: Arc::new(Retire::new(owner.clone())),
+        _persistent_cache: persistent_cache,
+        _owner: owner,
+    })
+}
+
+fn drop_lost(slot: &mut Option<Active>) {
+    let Some(active) = slot.as_mut() else { return };
+    if !native::lost(&active._owner) && !active.context.is_device_lost() {
+        return;
+    }
+    native::mark_lost(&active._owner);
+    let Some(mut old) = slot.take() else { return };
+    {
+        let _queue = native::draw_lock(&old._owner);
+        old.context.release_resources_and_abandon();
+    }
+    WAITING.set(Waiting { users: old.users, retry_at: None });
+}
+
+// why: a driver that is still resetting refuses a new device for a moment.
+fn reopen(slot: &mut Option<Active>) {
+    let waiting = WAITING.get();
+    if slot.is_some() || waiting.users == 0 || waiting.retry_at.is_some_and(|at| Instant::now() < at) {
+        return;
+    }
+    *slot = open_active(waiting.users);
+    WAITING.set(match slot {
+        Some(_) => Waiting::default(),
+        None => Waiting { retry_at: Some(Instant::now() + REOPEN_PAUSE), ..waiting },
+    });
+}
+
+fn with_active<R>(f: impl FnOnce(&mut Option<Active>) -> R) -> R {
+    ACTIVE.with_borrow_mut(|active| {
+        drop_lost(active);
+        reopen(active);
+        f(active)
+    })
+}
+
+pub(crate) fn locked<R>(f: impl FnOnce() -> R) -> R {
+    let owner = with_active(|active| active.as_ref().map(|a| a._owner.clone()));
+    let _guard = owner.as_ref().and_then(native::draw_lock);
+    f()
 }
 
 pub fn activate() -> Option<Backend> {
-    ACTIVE.with_borrow_mut(|active| {
+    with_active(|active| {
         if active.is_none() {
-            let (context, persistent_cache, owner) = native::open()?;
-            *active = Some(Active {
-                context,
-                users: 0,
-                retire: Arc::new(Retire::default()),
-                _persistent_cache: persistent_cache,
-                _owner: owner,
-            });
+            *active = Some(open_active(WAITING.get().users)?);
+            WAITING.take();
         }
         active.as_mut()?.users += 1;
         Some(native::BACKEND)
@@ -517,7 +674,11 @@ pub fn activate() -> Option<Backend> {
 
 pub fn release() {
     ACTIVE.with_borrow_mut(|active| {
-        let Some(active) = active else { return };
+        let Some(active) = active else {
+            let waiting = WAITING.get();
+            WAITING.set(Waiting { users: waiting.users.saturating_sub(1), ..waiting });
+            return;
+        };
         active.retire.drain();
         active.users = active.users.saturating_sub(1);
         if active.users == 0 {
@@ -528,7 +689,7 @@ pub fn release() {
 }
 
 pub fn with_context<R>(f: impl FnOnce(&mut DirectContext) -> R) -> Option<R> {
-    ACTIVE.with_borrow_mut(|active| {
+    with_active(|active| {
         let active = active.as_mut().filter(|a| a.users > 0)?;
         active.retire.drain();
         let _guard = native::lock_owner(&active._owner);
@@ -541,14 +702,14 @@ pub(crate) fn has_context() -> bool {
 }
 
 pub(crate) fn has_gpu_handoff() -> bool {
-    ACTIVE.with_borrow(|active| active.as_ref().is_some_and(|a| a.users > 0 && native::can_handoff(&a._owner)))
+    with_active(|active| active.as_ref().is_some_and(|a| a.users > 0 && native::can_handoff(&a._owner)))
 }
 
 pub(crate) fn handoff_image(image: &Image) -> Option<GpuImageHandoff> {
     if !image.is_texture_backed() {
         return None;
     }
-    ACTIVE.with_borrow_mut(|active| {
+    with_active(|active| {
         let active = active.as_mut().filter(|a| a.users > 0 && native::can_handoff(&a._owner))?;
         active.retire.drain();
         if !image.is_valid(Some(active.context.as_recorder())) {
@@ -579,7 +740,7 @@ pub(crate) fn retired_len() -> usize {
 }
 
 pub(crate) fn check_async_work_completion() {
-    ACTIVE.with_borrow_mut(|active| {
+    with_active(|active| {
         if let Some(active) = active {
             active.retire.drain();
             let _guard = native::lock_owner(&active._owner);
@@ -598,13 +759,13 @@ pub fn raster(image: &Image) -> Option<Image> {
     if !image.is_texture_backed() {
         return Some(image.clone());
     }
-    ACTIVE.with_borrow_mut(|active| {
+    with_active(|active| {
         let Some(active) = active.as_mut() else {
             return image.make_raster_image(None, None);
         };
         active.retire.drain();
         let _guard = native::lock_owner(&active._owner);
-        image.make_raster_image(Some(&mut active.context), None)
+        image.make_raster_image(Some(&mut *active.context), None)
     })
 }
 
@@ -756,12 +917,24 @@ mod wgpu_tests {
     use super::*;
     use crate::objects::read_pixels;
 
-    fn wgpu_device() -> Option<(wgpu::Device, wgpu::Queue)> {
+    fn wgpu_device() -> Result<(wgpu::Device, wgpu::Queue), String> {
         let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
         desc.backends = if native::BACKEND == Backend::Metal { wgpu::Backends::METAL } else { wgpu::Backends::VULKAN };
         let instance = wgpu::Instance::new(desc);
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok()?;
-        pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).ok()
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+            .map_err(|error| error.to_string())?;
+        #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+        {
+            // SAFETY: wgpu's own adapter, only read.
+            let hal = unsafe { adapter.as_hal::<wgpu::hal::api::Vulkan>() }.ok_or("not a Vulkan adapter")?;
+            let instance = hal.shared_instance().raw_instance();
+            // SAFETY: a device of this instance.
+            if crate::vulkan::refused(&unsafe { instance.get_physical_device_properties(hal.raw_physical_device()) }) {
+                return Err("its driver compiles no shader".into());
+            }
+        }
+        let descriptor = wgpu::DeviceDescriptor { required_limits: adapter.limits(), ..Default::default() };
+        pollster::block_on(adapter.request_device(&descriptor)).map_err(|error| error.to_string())
     }
 
     fn read_back(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture) -> Vec<u8> {
@@ -789,9 +962,12 @@ mod wgpu_tests {
 
     #[test]
     fn a_wgpu_texture_becomes_a_skia_image_and_a_skia_image_a_wgpu_texture() {
-        let Some((device, queue)) = wgpu_device() else {
-            eprintln!("no {} adapter: skipped", native::BACKEND.name());
-            return;
+        let (device, queue) = match wgpu_device() {
+            Ok(wgpu) => wgpu,
+            Err(error) => {
+                crate::no_gpu(&format!("no {} device: {error}", native::BACKEND.name()));
+                return;
+            }
         };
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: None,
@@ -841,8 +1017,8 @@ mod handoff_tests {
 
     use super::*;
     use crate::{
-        canvas::SkSurface,
-        objects::SkImage,
+        canvas::{SkPictureRecorder, SkSurface},
+        objects::{SkImage, SkImageFilter},
         scene::{Nodes, SkNode},
         value::Value,
         view,
@@ -855,6 +1031,297 @@ mod handoff_tests {
         fn drop(&mut self) {
             vulkan::clear_shared_if(&self.0);
         }
+    }
+
+    fn owner() -> Arc<vulkan::SharedVk> {
+        ACTIVE.with_borrow(|a| Arc::clone(&a.as_ref().expect("a context")._owner))
+    }
+
+    fn on_js_thread(test: impl FnOnce() + Send + 'static) {
+        let _shared = vulkan::shared_test();
+        let Some(vk) = Vk::new(&[], &[]) else {
+            crate::no_gpu("no Vulkan device");
+            return;
+        };
+        drop(vk);
+        std::thread::spawn(test).join().expect("the test thread");
+    }
+
+    fn red_surface() -> Instance<SkSurface> {
+        let surface = Instance::new(SkSurface::make_offscreen(4, 4).unwrap());
+        surface
+            .with(|s| s.get_canvas())
+            .draw(|c| {
+                c.clear(Color::RED);
+            })
+            .unwrap();
+        surface
+    }
+
+    fn red_gpu_image() -> Instance<SkImage> {
+        let image = red_surface().with_mut(|s| s.make_image_snapshot(None, None)).unwrap();
+        assert!(image.with(|i| i.0.is_texture_backed()));
+        image
+    }
+
+    const RED: [u8; 4] = [255, 0, 0, 255];
+
+    fn first_pixel(surface: &SkSurface) -> [u8; 4] {
+        surface.pixels().unwrap()[..4].try_into().unwrap()
+    }
+
+    #[test]
+    fn a_gpu_image_drawn_off_the_gpu_is_read_back_first() {
+        on_js_thread(|| {
+            activate().unwrap();
+            let red = red_gpu_image();
+            let direct = SkSurface::make(4, 4).unwrap();
+            red.with(|i| direct.get_canvas().draw_image(i, 0., 0., None)).unwrap();
+            assert_eq!(first_pixel(&direct), RED, "drawImage onto a raster surface");
+
+            let mut recorder = SkPictureRecorder::new();
+            let recording = recorder.begin_recording(None);
+            red.with(|i| recording.draw_image(i, 0., 0., None)).unwrap();
+            let picture = recorder.finish_recording_as_picture().unwrap();
+            let replayed = SkSurface::make(4, 4).unwrap();
+            replayed
+                .get_canvas()
+                .draw(|c| {
+                    c.draw_picture(&picture.0, None, None);
+                })
+                .unwrap();
+            assert_eq!(first_pixel(&replayed), RED, "drawImage into a picture");
+
+            let shader = red.with(|i| i.make_shader_options(0, 0, None, None, None)).unwrap();
+            let filled = SkSurface::make(4, 4).unwrap();
+            filled
+                .get_canvas()
+                .draw(|c| {
+                    let mut paint = skia_safe::Paint::default();
+                    paint.set_shader(shader.0.clone());
+                    c.draw_paint(&paint);
+                })
+                .unwrap();
+            assert_eq!(first_pixel(&filled), RED, "an image shader");
+
+            let filter = red.with(|i| SkImageFilter::make_image(i, None, None, None, None)).unwrap();
+            let filtered = SkSurface::make(4, 4).unwrap();
+            filtered
+                .get_canvas()
+                .draw(|c| {
+                    let mut paint = skia_safe::Paint::default();
+                    paint.set_image_filter(filter.0.clone());
+                    c.draw_paint(&paint);
+                })
+                .unwrap();
+            assert_eq!(first_pixel(&filtered), RED, "an image filter");
+            release();
+        });
+    }
+
+    #[test]
+    fn a_lost_device_gets_a_new_context() {
+        on_js_thread(|| {
+            activate().unwrap();
+            let first = owner();
+            first.mark_lost();
+            let surface = red_surface();
+            assert!(!Arc::ptr_eq(&first, &owner()), "the lost device is still in use");
+            assert!(surface.with_mut(|s| s.make_image_snapshot(None, None)).unwrap().with(|i| i.0.is_texture_backed()));
+            assert_eq!(surface.with(|s| s.pixels()).unwrap()[..4], RED);
+            release();
+        });
+    }
+
+    #[test]
+    fn a_lost_device_stays_alive_for_what_was_made_on_it() {
+        on_js_thread(|| {
+            activate().unwrap();
+            let kept = red_surface();
+            let lost = Arc::downgrade(&owner());
+            owner().mark_lost();
+            let fresh = red_surface();
+            assert!(lost.upgrade().is_some(), "the lost device was destroyed under a surface");
+            drop(kept);
+            assert_eq!(fresh.with(|s| s.pixels()).unwrap()[..4], RED);
+            release();
+        });
+    }
+
+    #[test]
+    fn a_new_device_that_is_not_ready_is_asked_for_again() {
+        on_js_thread(|| {
+            activate().unwrap();
+            activate().unwrap();
+            activate().unwrap();
+            owner().mark_lost();
+            REFUSED_OPENS.set(1);
+            assert!(with_context(|_| ()).is_none());
+            release();
+            std::thread::sleep(REOPEN_PAUSE);
+            assert!(with_context(|_| ()).is_some(), "the users of the lost device were forgotten");
+            release();
+            assert!(with_context(|_| ()).is_some());
+            release();
+            assert!(with_context(|_| ()).is_none());
+        });
+    }
+
+    #[test]
+    fn an_image_of_another_device_is_not_borrowed() {
+        on_js_thread(|| {
+            activate().unwrap();
+            let red = red_gpu_image();
+            let handoff = red.with(|i| handoff_image(&i.0)).expect("a hand-off");
+            let other = Vk::new(&[], &[]).expect("a second device");
+            let (mut other_context, _other_cache) = other.shared().context_cached().expect("its context");
+            assert!(BorrowedCache::on(other.shared()).borrow(&mut other_context, &handoff).is_none());
+            let own = owner();
+            let (mut own_context, _own_cache) = own.context_cached().expect("a context");
+            assert!(BorrowedCache::on(Arc::clone(&own)).borrow(&mut own_context, &handoff).is_some());
+            drop(handoff);
+            release();
+        });
+    }
+
+    fn while_another_thread_holds_the_queue(shared: Arc<vulkan::SharedVk>, act: impl FnOnce()) {
+        let (locked_tx, locked_rx) = mpsc::channel();
+        let released = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = released.clone();
+        let render = std::thread::spawn(move || {
+            let guard = shared.lock_queue();
+            locked_tx.send(()).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            flag.store(true, std::sync::atomic::Ordering::SeqCst);
+            drop(guard);
+        });
+        locked_rx.recv().unwrap();
+        act();
+        assert!(released.load(std::sync::atomic::Ordering::SeqCst), "the queue was used while another thread held it");
+        render.join().unwrap();
+    }
+
+    #[test]
+    fn surface_pixels_waits_for_the_queue_lock() {
+        on_js_thread(|| {
+            activate().unwrap();
+            let surface = red_surface();
+            while_another_thread_holds_the_queue(owner(), || {
+                assert_eq!(surface.with(|s| s.pixels()).unwrap()[..4], RED);
+            });
+            release();
+        });
+    }
+
+    #[test]
+    fn a_thread_that_ends_destroys_its_context_under_the_queue_lock() {
+        on_js_thread(|| {
+            let (shared_tx, shared_rx) = mpsc::channel();
+            let (end_tx, end_rx) = mpsc::channel();
+            let js = std::thread::spawn(move || {
+                activate().unwrap();
+                drop(red_surface());
+                shared_tx.send(owner()).unwrap();
+                end_rx.recv().unwrap();
+            });
+            while_another_thread_holds_the_queue(shared_rx.recv().unwrap(), move || {
+                end_tx.send(()).unwrap();
+                js.join().expect("the thread ends");
+            });
+        });
+    }
+
+    #[test]
+    fn an_image_that_outlives_its_thread_is_dropped_under_the_queue_lock() {
+        on_js_thread(|| {
+            let (tx, rx) = mpsc::channel();
+            std::thread::spawn(move || {
+                activate().unwrap();
+                let handoff = red_gpu_image().with(|i| handoff_image(&i.0)).expect("a hand-off");
+                tx.send((owner(), handoff)).unwrap();
+            })
+            .join()
+            .expect("the thread ends");
+            let (shared, handoff) = rx.recv().unwrap();
+            while_another_thread_holds_the_queue(shared, move || drop(handoff));
+        });
+    }
+
+    #[test]
+    fn a_thread_that_read_a_frame_back_destroys_that_context_under_the_queue_lock() {
+        on_js_thread(|| {
+            activate().unwrap();
+            let node = SkNode::new("Image".into()).unwrap();
+            node.set("image".into(), Value::Image(red_gpu_image())).unwrap();
+            for (key, value) in [("x", 0.), ("y", 0.), ("width", 4.), ("height", 4.)] {
+                node.set(key.into(), Value::Number(value)).unwrap();
+            }
+            let root = SkNode::new("Group".into()).unwrap();
+            root.set_children(Nodes(vec![node.rc()]));
+            let id = u32::MAX - 31;
+            root.present(id, 4., 4.).unwrap();
+            let frame = view::frame(id).expect("a frame");
+            assert!(frame.gpu.is_some(), "the frame hands the image off");
+            let (read_tx, read_rx) = mpsc::channel();
+            let (end_tx, end_rx) = mpsc::channel();
+            let reader = std::thread::spawn(move || {
+                view::gl_picture(&frame, (4, 4), 1.0);
+                read_tx.send(()).unwrap();
+                end_rx.recv().unwrap();
+            });
+            read_rx.recv().unwrap();
+            while_another_thread_holds_the_queue(owner(), move || {
+                end_tx.send(()).unwrap();
+                reader.join().expect("the reader ends");
+            });
+            view::SkiaHost::release(id);
+            release();
+        });
+    }
+
+    #[test]
+    fn the_context_device_is_the_one_views_use() {
+        on_js_thread(|| {
+            activate().unwrap();
+            let shared = vulkan::shared().expect("the context's device is registered for views");
+            assert!(Arc::ptr_eq(&shared, &owner()));
+            assert!(has_gpu_handoff());
+            release();
+        });
+    }
+
+    #[test]
+    fn a_frame_with_gpu_images_is_still_drawn_on_the_gl_fallback() {
+        on_js_thread(|| {
+            let vk = Vk::new(&[], &[]).unwrap();
+            vulkan::register_shared(&vk);
+            activate().unwrap();
+            let red = red_gpu_image();
+            let node = SkNode::new("Image".into()).unwrap();
+            node.set("image".into(), Value::Image(red)).unwrap();
+            for (key, value) in [("x", 0.), ("y", 0.), ("width", 4.), ("height", 4.)] {
+                node.set(key.into(), Value::Number(value)).unwrap();
+            }
+            let root = SkNode::new("Group".into()).unwrap();
+            root.set_children(Nodes(vec![node.rc()]));
+            let id = u32::MAX - 30;
+            root.present(id, 4., 4.).unwrap();
+            let frame = view::frame(id).expect("a frame");
+            assert!(frame.gpu.is_some(), "the frame hands the image off");
+            let picture = view::gl_picture(&frame, (4, 4), 1.0);
+            let drawn = SkSurface::make(4, 4).unwrap();
+            drawn
+                .get_canvas()
+                .draw(|c| {
+                    c.draw_picture(&picture, None, None);
+                })
+                .unwrap();
+            assert_eq!(first_pixel(&drawn), RED);
+            let (_, _, bytes) = view::pixels(&Default::default(), id, 4., 4., 1.).expect("the in-memory view");
+            assert_eq!(bytes[..4], RED, "the in-memory view");
+            view::SkiaHost::release(id);
+            release();
+        });
     }
 
     fn read_target(context: &mut DirectContext, surface: &mut skia_safe::Surface) -> Vec<u8> {
@@ -895,8 +1362,9 @@ mod handoff_tests {
 
     #[test]
     fn vulkan_shared_context_hands_off_gpu_images_without_raster_and_keeps_guards_until_fence() {
+        let _shared = vulkan::shared_test();
         let Some(vk) = Vk::new(&[], &[]) else {
-            eprintln!("no Vulkan device: skipped");
+            crate::no_gpu("no Vulkan device");
             return;
         };
         vulkan::register_shared(&vk);
@@ -1054,7 +1522,7 @@ mod handoff_tests {
         let shader_frame = frames.pop().unwrap();
         let image_frame = frames.pop().unwrap();
         let (mut view_ctx, _view_cache) = shared.context_cached().expect("view context");
-        let mut borrowed = BorrowedCache::default();
+        let mut borrowed = BorrowedCache::on(Arc::clone(&shared));
         let info = ImageInfo::new((4, 4), ColorType::RGBA8888, AlphaType::Premul, None);
         let mut target = gpu::surfaces::render_target(
             &mut view_ctx,
@@ -1123,7 +1591,31 @@ mod handoff_tests {
         // SAFETY: all GPU work referencing `fence` completed before destruction.
         unsafe { shared.device.destroy_fence(fence, None) };
         drop(target);
-        drop(view_ctx);
+        {
+            let _queue_lock = shared.lock_queue();
+            drop(view_ctx);
+        }
         js_thread.join().unwrap();
+    }
+}
+
+#[cfg(all(test, any(target_os = "android", windows)))]
+mod view_device_tests {
+    use ash::khr;
+
+    use super::*;
+
+    #[test]
+    fn the_device_made_for_js_has_what_views_need() {
+        #[cfg(target_os = "android")]
+        let (for_views, surface) = (crate::view::android::device(), khr::android_surface::NAME);
+        #[cfg(windows)]
+        let (for_views, surface) = (crate::view::windows::device(), khr::win32_surface::NAME);
+        if for_views.is_none() {
+            crate::no_gpu("no Vulkan device that can present");
+            return;
+        }
+        let shared = native::registered().expect("a device");
+        assert!(shared.has_extensions(&[khr::surface::NAME, surface], &[khr::swapchain::NAME]));
     }
 }

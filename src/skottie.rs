@@ -4,25 +4,25 @@ use nsh_core::{element::JsError, prelude::*};
 
 use crate::{args::RectArg, canvas::SkCanvas, errors, objects::Assets};
 
-#[cfg(all(feature = "skottie", target_os = "linux"))]
+#[cfg(target_os = "linux")]
 use skia_safe::skottie::Animation;
 
-#[cfg(not(all(feature = "skottie", target_os = "linux")))]
+#[cfg(not(target_os = "linux"))]
 pub enum Animation {}
 
-#[cfg(all(feature = "skottie", target_os = "linux"))]
+#[cfg(target_os = "linux")]
 fn animation(json: &str, assets: Option<Assets>) -> Option<Animation> {
     let fonts = crate::objects::font_mgr();
     let resources = crate::objects::Resources { assets: assets.unwrap_or_default(), fonts: fonts.clone() };
     skia_safe::skottie::Builder::new().set_font_manager(fonts).set_resource_provider(resources).make(json)
 }
 
-#[cfg(not(all(feature = "skottie", target_os = "linux")))]
+#[cfg(not(target_os = "linux"))]
 fn animation(_: &str, _: Option<Assets>) -> Option<Animation> {
     None
 }
 
-#[cfg(not(all(feature = "skottie", target_os = "linux")))]
+#[cfg(not(target_os = "linux"))]
 impl Animation {
     fn duration(&self) -> f32 {
         match *self {}
@@ -44,7 +44,7 @@ impl Animation {
     }
 }
 
-const SUPPORTED: bool = cfg!(all(feature = "skottie", target_os = "linux"));
+const SUPPORTED: bool = cfg!(target_os = "linux");
 
 #[class]
 pub struct SkSkottie {
@@ -83,7 +83,7 @@ impl SkSkottie {
     pub fn make(json: String, assets: Option<Assets>) -> Result<SkSkottie, JsError> {
         if !SUPPORTED {
             return Err(errors::internal(
-                "Skottie.Make: this build has no Skottie (rust-skia publishes it for Linux, with the `skottie` feature)",
+                "Skottie.Make: this build has no Skottie (rust-skia publishes its binaries for Linux only)",
             ));
         }
         animation(&json, assets)

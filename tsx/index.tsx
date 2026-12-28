@@ -30,6 +30,7 @@ export {
   SkRuntimeEffect,
   SkRuntimeShaderBuilder,
   SkShader,
+  SkShapeBlob,
   SkSkottie,
   SkSurface,
   SkSvg,

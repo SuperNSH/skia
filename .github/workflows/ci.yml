@@ -26,7 +26,9 @@ env:
   # why: kache stores test programs unless this is 0, and its action ignores `cache-executables: false`.
   KACHE_CACHE_EXECUTABLES: "0"
   NSH_VERSION: v0.11.1
-  LINUX_PACKAGES: dbus dbus-user-session libgtk-4-dev libwebkitgtk-6.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev clang llvm pkg-config libclang-dev libzstd-dev libssl-dev libasound2-dev libgl-dev libegl-dev libgles-dev libwayland-dev libx11-dev libfontconfig1-dev libfreetype-dev fonts-dejavu
+  LINUX_PACKAGES: dbus dbus-user-session libgtk-4-dev libwebkitgtk-6.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev clang llvm pkg-config libclang-dev libzstd-dev libssl-dev libasound2-dev libgl-dev libegl-dev libgles-dev libwayland-dev libx11-dev libfontconfig1-dev libfreetype-dev fonts-dejavu mesa-vulkan-drivers libvulkan1 libgl1-mesa-dri xvfb xauth
+  # why: a test that finds no GPU fails instead of passing without running.
+  NSH_SKIA_REQUIRE_GPU: "1"
 
 jobs:
   format:
@@ -75,13 +77,38 @@ jobs:
           max-size: 4GiB
           save-cache: ${{ github.ref == 'refs/heads/master' }}
           pr-comment: false
+      - name: Install a software Vulkan driver
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/windows-vulkan
       - run: cargo clippy -p nsh-skia --all-targets --all-features -- -D warnings
       - name: Test
+        id: test
         run: cargo test -p nsh-skia --all-features --no-fail-fast
+      - name: Print the stacks of a crash in the Linux tests
+        if: failure() && runner.os == 'Linux' && steps.test.outcome == 'failure'
+        timeout-minutes: 30
+        run: |
+          command -v gdb || sudo apt-get install -y gdb
+          test="$(cargo test -p nsh-skia --all-features --lib --no-run --message-format=json | jq -r 'select(.reason == "compiler-artifact" and .profile.test) | .executable // empty')"
+          for attempt in $(seq 20); do
+            timeout 300 gdb -batch -ex run -ex 'thread apply all bt' "$test" > gdb.log 2>&1 || true
+            if grep -q 'received signal' gdb.log; then break; fi
+          done
+          echo "attempt $attempt of 20"
+          cat gdb.log
       # why: free Macs are scarce, so iOS shares this job instead of waiting for two more.
       - name: Check for iOS
         if: runner.os == 'macOS'
-        run: cargo clippy -p nsh-skia --target aarch64-apple-ios --target aarch64-apple-ios-sim --all-features -- -D warnings
+        run: cargo clippy -p nsh-skia --target aarch64-apple-ios --target aarch64-apple-ios-sim --all-features --all-targets -- -D warnings
+      - name: Test on the iOS simulator
+        if: runner.os == 'macOS'
+        env:
+          CARGO_TARGET_AARCH64_APPLE_IOS_SIM_RUNNER: xcrun simctl spawn booted
+          SIMCTL_CHILD_NSH_SKIA_REQUIRE_GPU: "1"
+        run: |
+          device="$(xcrun simctl list devices available | grep -m1 -E '^ +iPhone' | grep -oE '[0-9A-F-]{36}')"
+          xcrun simctl bootstatus "$device" -b
+          cargo test -p nsh-skia --target aarch64-apple-ios-sim --all-features --no-fail-fast
 
   package:
     runs-on: ubuntu-latest
@@ -142,6 +169,9 @@ jobs:
           echo "AR_aarch64_linux_android=$bin/llvm-ar" >> "$GITHUB_ENV"
           echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$bin/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
       - run: cargo clippy -p nsh-skia --target ${{ matrix.target }} --all-features -- -D warnings
+        if: matrix.target == 'wasm32-unknown-unknown'
+      - run: cargo clippy -p nsh-skia --target ${{ matrix.target }} --all-features --all-targets -- -D warnings
+        if: matrix.target == 'aarch64-linux-android'
 
   typescript:
     runs-on: ubuntu-latest
@@ -174,6 +204,17 @@ jobs:
           nsh build 2>&1 | tee build.log
           ! grep -i warn build.log | grep -v 'without a doc comment'
           nsh test
+      - name: Draw a canvas in a real window
+        working-directory: examples/tsx-app
+        run: |
+          xvfb-run -a dbus-run-session -- nsh run Window.tsx > window.log 2>&1 &
+          for _ in $(seq 180); do
+            grep -q 'skia frames: [1-9]' window.log && break
+            kill -0 $! 2> /dev/null || break
+            sleep 5
+          done
+          cat window.log
+          grep -q 'skia frames: [1-9]' window.log
       - name: Check the demo
         working-directory: examples/demo
         run: nsh check

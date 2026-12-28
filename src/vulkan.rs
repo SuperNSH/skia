@@ -1,7 +1,11 @@
 use std::{
+    cell::RefCell,
     ffi::{CStr, c_char},
     ops::Deref,
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{
+        Arc, Mutex, MutexGuard,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use ash::vk::{self, Handle};
@@ -21,6 +25,7 @@ pub(crate) struct SharedVk {
     pub(crate) queue: vk::Queue,
     pub(crate) family: u32,
     queue_lock: Mutex<()>,
+    lost: AtomicBool,
     instance_extensions: Vec<&'static CStr>,
     device_extensions: Vec<&'static CStr>,
 }
@@ -39,10 +44,71 @@ impl Deref for Vk {
 
 static SHARED: Mutex<Option<Arc<SharedVk>>> = Mutex::new(None);
 
-pub(crate) fn register_shared(vk: &Vk) {
+#[cfg(target_os = "android")]
+static REFUSED: AtomicBool = AtomicBool::new(false);
+
+#[cfg(target_os = "android")]
+pub(crate) fn refused(properties: &vk::PhysicalDeviceProperties) -> bool {
+    let refused =
+        crate::adreno::compiles_no_shader(properties.vendor_id, properties.device_id, properties.driver_version);
+    if refused && !REFUSED.swap(true, Ordering::Relaxed) {
+        log::warn!("nsh-skia: this Adreno Vulkan driver cannot be trusted to compile shaders: drawing on the CPU");
+    }
+    refused
+}
+
+#[cfg(not(target_os = "android"))]
+pub(crate) const fn refused(_: &vk::PhysicalDeviceProperties) -> bool {
+    false
+}
+
+#[cfg(all(test, target_os = "android"))]
+pub(crate) fn any_refused() -> bool {
+    REFUSED.load(Ordering::Relaxed)
+}
+
+#[cfg(all(test, target_os = "linux"))]
+pub(crate) struct SharedTest(#[allow(dead_code)] MutexGuard<'static, ()>);
+
+#[cfg(all(test, target_os = "linux"))]
+impl Drop for SharedTest {
+    fn drop(&mut self) {
+        clear_shared();
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+pub(crate) fn shared_test() -> SharedTest {
+    static LOCK: Mutex<()> = Mutex::new(());
+    let guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    clear_shared();
+    SharedTest(guard)
+}
+
+static KEPT: Mutex<Vec<Arc<SharedVk>>> = Mutex::new(Vec::new());
+
+pub(crate) fn register_shared(vk: &Vk) -> Arc<SharedVk> {
     let mut slot = SHARED.lock().unwrap_or_else(|e| e.into_inner());
-    if slot.is_none() {
-        *slot = Some(vk.shared());
+    if let Some(held) = slot.as_ref().filter(|held| !held.is_lost()) {
+        return Arc::clone(held);
+    }
+    *slot = Some(vk.shared());
+    vk.shared()
+}
+
+pub(crate) fn register_view(vk: Vk, suits: impl Fn(&SharedVk) -> bool) -> Vk {
+    let mut slot = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(held) = slot.as_ref().filter(|held| !held.is_lost() && suits(held)) {
+        return Vk::from_shared(Arc::clone(held));
+    }
+    *slot = Some(vk.shared());
+    vk
+}
+
+pub(crate) fn keep(device: &Arc<SharedVk>) {
+    let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    if !kept.iter().any(|held| Arc::ptr_eq(held, device)) {
+        kept.push(Arc::clone(device));
     }
 }
 
@@ -60,7 +126,30 @@ pub(crate) fn clear_shared() {
 }
 
 pub(crate) fn shared() -> Option<Arc<SharedVk>> {
-    SHARED.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    SHARED.lock().unwrap_or_else(|e| e.into_inner()).clone().filter(|held| !held.is_lost())
+}
+
+thread_local! {
+    #[cfg_attr(
+        target_os = "android",
+        allow(
+            clippy::missing_const_for_thread_local,
+            reason = "fires on const blocks: rust-clippy issue 13422"
+        )
+    )]
+    static HELD: RefCell<Vec<*const SharedVk>> = const { RefCell::new(Vec::new()) };
+}
+
+pub(crate) struct QueueGuard<'a> {
+    held: Option<(*const SharedVk, MutexGuard<'a, ()>)>,
+}
+
+impl Drop for QueueGuard<'_> {
+    fn drop(&mut self) {
+        if let Some((key, _)) = &self.held {
+            let _ = HELD.try_with(|held| held.borrow_mut().retain(|k| k != key));
+        }
+    }
 }
 
 fn names(list: &[&'static CStr]) -> Vec<*const c_char> {
@@ -99,6 +188,11 @@ fn pick(
     let devices = unsafe { instance.enumerate_physical_devices() }.ok()?;
     let candidates = devices.into_iter().flat_map(|physical| {
         // SAFETY: a device of this instance.
+        let properties = unsafe { instance.get_physical_device_properties(physical) };
+        if refused(&properties) {
+            return Vec::new();
+        }
+        // SAFETY: a device of this instance.
         let Ok(offered) = (unsafe { instance.enumerate_device_extension_properties(physical) }) else {
             return Vec::new();
         };
@@ -117,18 +211,18 @@ fn pick(
         if graphics.is_empty() {
             return Vec::new();
         }
-        // SAFETY: a device of this instance.
-        let kind = unsafe { instance.get_physical_device_properties(physical) }.device_type;
-        graphics.into_iter().map(|family| (kind, (physical, family))).collect()
+        graphics.into_iter().map(|family| (properties.device_type, (physical, family))).collect()
     });
     pick_best(candidates, |(physical, family)| can_present(entry, instance, physical, family))
 }
 
 impl Vk {
+    #[cfg(any(target_os = "android", windows, test))]
     pub(crate) fn new(instance_extensions: &[&'static CStr], device_extensions: &[&'static CStr]) -> Option<Self> {
         Self::new_with(instance_extensions, device_extensions, |_, _, _, _| true)
     }
 
+    #[cfg(any(target_os = "android", windows, test))]
     pub(crate) fn new_with(
         instance_extensions: &[&'static CStr],
         device_extensions: &[&'static CStr],
@@ -149,6 +243,10 @@ impl Vk {
 
     pub(crate) fn shared(&self) -> Arc<SharedVk> {
         Arc::clone(&self.inner)
+    }
+
+    pub(crate) fn from_shared(inner: Arc<SharedVk>) -> Self {
+        Self { inner }
     }
 
     fn create(
@@ -201,6 +299,7 @@ impl Vk {
                 queue,
                 family,
                 queue_lock: Mutex::new(()),
+                lost: Default::default(),
                 instance_extensions: instance_extensions.to_vec(),
                 device_extensions: enabled_device_extensions,
             }),
@@ -214,8 +313,33 @@ impl SharedVk {
         self.device_extensions.contains(&name)
     }
 
-    pub(crate) fn lock_queue(&self) -> MutexGuard<'_, ()> {
-        self.queue_lock.lock().unwrap_or_else(|e| e.into_inner())
+    pub(crate) fn mark_lost(&self) {
+        self.lost.store(true, Ordering::Release);
+    }
+
+    pub(crate) fn is_lost(&self) -> bool {
+        self.lost.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn has_extensions(&self, instance: &[&CStr], device: &[&CStr]) -> bool {
+        instance.iter().all(|n| self.instance_extensions.contains(n))
+            && device.iter().all(|n| self.device_extensions.contains(n))
+    }
+
+    pub(crate) fn lock_queue(&self) -> QueueGuard<'_> {
+        let key: *const SharedVk = self;
+        // why: contexts are destroyed while a thread ends, when this list may already be gone.
+        if HELD.try_with(|held| held.borrow().contains(&key)).unwrap_or(false) {
+            return QueueGuard { held: None };
+        }
+        let guard = self.queue_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = HELD.try_with(|held| held.borrow_mut().push(key));
+        QueueGuard { held: Some((key, guard)) }
+    }
+
+    pub(crate) fn abandon(&self, context: &mut DirectContext) {
+        let _queue_lock = self.lock_queue();
+        context.release_resources_and_abandon();
     }
 
     pub(crate) fn context_cached(&self) -> Option<(DirectContext, Option<PersistentCacheHandle>)> {
@@ -247,6 +371,10 @@ impl Parts<'_> {
         instance_extensions: &[&str],
         device_extensions: &[&str],
     ) -> Option<(DirectContext, Option<PersistentCacheHandle>)> {
+        // SAFETY: a device of this instance.
+        if refused(&unsafe { self.instance.get_physical_device_properties(self.physical) }) {
+            return None;
+        }
         let mut options = ContextOptions::default();
         let namespace = shader_cache::CacheNamespace::vulkan(self.instance, self.physical);
         let persistent_cache = shader_cache::attach(&mut options, &namespace);
@@ -291,7 +419,8 @@ impl Parts<'_> {
 
 impl Drop for SharedVk {
     fn drop(&mut self) {
-        // SAFETY: the last owner of both; nothing made of them is left.
+        // SAFETY: the last owner of both. A device whose objects the app can hold is in `KEPT` and never gets here; every
+        // other owner drops its Skia context before its reference to the device.
         unsafe {
             let _ = self.device.device_wait_idle();
             self.device.destroy_device(None);

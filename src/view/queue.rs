@@ -45,6 +45,15 @@ impl<T: Clone> Queue<T> {
         }
     }
 
+    #[cfg_attr(not(any(target_os = "android", windows, test)), allow(dead_code))]
+    pub(crate) fn redraw_all(&self) {
+        let mut state = self.lock();
+        let State { targets, dirty, dirty_set, .. } = &mut *state;
+        dirty.extend(targets.keys().filter(|id| dirty_set.insert(**id)));
+        drop(state);
+        self.ready.notify_one();
+    }
+
     pub(crate) fn show(&self, id: u32, target: T) {
         let mut state = self.lock();
         state.targets.insert(id, target);
@@ -136,6 +145,19 @@ mod tests {
         let state = queue.lock();
         assert!(state.dirty.is_empty());
         assert!(state.dirty_set.is_empty());
+    }
+
+    #[test]
+    fn redraw_all_marks_every_target_once() {
+        let queue = Queue::default();
+        queue.show(1, "a");
+        queue.show(2, "b");
+        queue.next();
+        queue.redraw_all();
+        assert_eq!(queue.lock().dirty.len(), 2);
+        let mut drawn = [queue.next().1, queue.next().1].map(|job| job.map(|(id, _)| id));
+        drawn.sort_unstable();
+        assert_eq!(drawn, [Some(1), Some(2)]);
     }
 
     #[test]

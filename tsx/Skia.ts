@@ -1,5 +1,6 @@
 import {
   SkAnimatedImage,
+  SkCanvas,
   SkColorFilter,
   SkContourMeasureIter,
   SkData,
@@ -20,6 +21,7 @@ import {
   SkRuntimeEffect,
   SkRuntimeShaderBuilder,
   SkShader,
+  SkShapeBlob,
   SkSkottie,
   SkSurface,
   SkSvg,
@@ -43,10 +45,22 @@ import type {
   SkRect,
   SkRRect,
   SkRSXform,
+  ShapeBlobOptions,
   StrokeOpts,
   VertexMode,
 } from "./types";
 import { ColorType } from "./types";
+
+type Pixels = { readPixels: (...args: unknown[]) => Promise<Uint8Array> };
+// why: Rust can give JavaScript bytes only, and react-native-skia gives float pixels as a Float32Array.
+for (const { prototype } of [SkImage, SkCanvas] as unknown as { prototype: Pixels }[]) {
+  const read = prototype.readPixels;
+  prototype.readPixels = function (this: Pixels, ...args: unknown[]) {
+    const pixels = read.apply(this, args);
+    if ((args[2] as ImageInfo | undefined)?.colorType !== ColorType.RGBA_F32) return pixels;
+    return pixels.then((b) => new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4) as unknown as Uint8Array);
+  };
+}
 
 const colorPaint = () => (paint ??= new SkPaint());
 let paint: SkPaint | undefined;
@@ -100,6 +114,7 @@ export const Skia = {
     indices?: readonly number[] | null,
   ) => SkVertices.make(mode, positions, textures, colors, indices),
   Font: (typeface?: SkTypeface | null, size?: number) => new SkFont(typeface, size),
+  ShapeBlob: (_options?: ShapeBlobOptions) => new SkShapeBlob(),
   Path: {
     Make: () => SkPath.make(),
     MakeFromSVGString: (svg: string) => SkPath.fromSvg(svg),
@@ -243,6 +258,7 @@ export const Skia = {
     MakeEmpty: () => SkPicture.makeEmpty(),
   },
   Surface: {
+    Make: (width: number, height: number) => SkSurface.make(width, height),
     MakeRaster: (width: number, height: number) => SkSurface.make(width, height),
     MakeOffscreen: (width: number, height: number) => SkSurface.makeOffscreen(width, height),
   },
