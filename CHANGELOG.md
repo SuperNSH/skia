@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.5.0] - 2026-12-28
+
+### Added
+
+- `Skia.ShapeBlob()` and `canvas.drawShapes(blob, paint)`.
+- `useRectBuffer`, `useRSXformBuffer`, `usePointBuffer`, `useColorBuffer`, `useTexture`, `usePictureAsTexture` and `useImageAsTexture`.
+- `ColorType.RGBA_F32` in `readPixels`, which gives a `Float32Array`.
+- `<Canvas composited>`: on Windows the canvas is drawn in memory, so NSH content can be drawn over it.
+
+### Changed
+
+- Skottie works on Linux without the `skottie` cargo feature. The feature still exists and does nothing.
+
+### Fixed
+
+- Canvases no longer stay empty on Android phones whose ROM pairs an Adreno 5xx Vulkan driver with a shader compiler library of another version. They draw on the CPU, `getNativeDevice()` reports no device there and `GpuContext::new` returns `None`. If either version cannot be read, drivers 512.331 and older are treated this way.
+- Canvases and the JavaScript thread's GPU context recover from a lost Vulkan device on Android and Windows.
+- GPU images drawn onto a raster surface or into a picture, or used in an image shader or image filter, are read back first instead of drawing nothing.
+- `canvas.readPixels()` works on GPU surfaces.
+- `SkSurface.pixels()`, GPU canvas draws and the end of a Vulkan context take the shared Vulkan queue's lock.
+- An out-of-date swapchain redraws the frame instead of dropping it.
+- On Linux, `getNativeDevice()` before the first canvas no longer turns GPU hand-off off.
+- The Linux GLArea fallback and the in-memory view draw frames that hold GPU images.
+- `ParagraphStyle.heightMultiplier` sets the line height.
+- The shader cache persists on iOS and Android.
+
 ## [0.4.0] - 2026-12-27
 
 - Require NSH 0.11.1.
