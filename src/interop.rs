@@ -920,6 +920,8 @@ mod wgpu_tests {
     fn wgpu_device() -> Result<(wgpu::Device, wgpu::Queue), String> {
         let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
         desc.backends = if native::BACKEND == Backend::Metal { wgpu::Backends::METAL } else { wgpu::Backends::VULKAN };
+        // why: the Vulkan loader names objects without its lock, and crashes when another thread destroys an instance then.
+        desc.flags = wgpu::InstanceFlags::empty();
         let instance = wgpu::Instance::new(desc);
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
             .map_err(|error| error.to_string())?;
