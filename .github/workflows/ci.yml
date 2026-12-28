@@ -82,7 +82,20 @@ jobs:
         uses: ./.github/actions/windows-vulkan
       - run: cargo clippy -p nsh-skia --all-targets --all-features -- -D warnings
       - name: Test
+        id: test
         run: cargo test -p nsh-skia --all-features --no-fail-fast
+      - name: Print the stacks of a crash in the Linux tests
+        if: failure() && runner.os == 'Linux' && steps.test.outcome == 'failure'
+        timeout-minutes: 30
+        run: |
+          command -v gdb || sudo apt-get install -y gdb
+          test="$(cargo test -p nsh-skia --all-features --lib --no-run --message-format=json | jq -r 'select(.reason == "compiler-artifact" and .profile.test) | .executable // empty')"
+          for attempt in $(seq 20); do
+            timeout 300 gdb -batch -ex run -ex 'thread apply all bt' "$test" > gdb.log 2>&1 || true
+            if grep -q 'received signal' gdb.log; then break; fi
+          done
+          echo "attempt $attempt of 20"
+          cat gdb.log
       # why: free Macs are scarce, so iOS shares this job instead of waiting for two more.
       - name: Check for iOS
         if: runner.os == 'macOS'
