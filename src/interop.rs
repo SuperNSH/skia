@@ -971,6 +971,19 @@ mod wgpu_tests {
 
     #[test]
     fn a_wgpu_texture_becomes_a_skia_image_and_a_skia_image_a_wgpu_texture() {
+        #[cfg(all(target_os = "android", target_arch = "x86_64"))]
+        {
+            let sdk = std::process::Command::new("getprop").arg("ro.build.version.sdk").output().expect("getprop");
+            let sdk: u32 = String::from_utf8_lossy(&sdk.stdout).trim().parse().expect("an API level");
+            if sdk <= 30 {
+                // why: libtest swallows eprintln! of a passing test, and a skip has to show in the CI log.
+                let _ = std::io::Write::write_fmt(
+                    &mut std::io::stderr(),
+                    format_args!("wgpu test skipped: the emulator's SwiftShader of API {sdk} dies under wgpu\n"),
+                );
+                return;
+            }
+        }
         let (device, queue) = match wgpu_device() {
             Ok(wgpu) => wgpu,
             Err(error) => {
