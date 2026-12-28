@@ -1,3 +1,5 @@
+#[cfg(any(target_os = "android", all(test, not(target_arch = "wasm32"))))]
+mod adreno;
 #[cfg(not(target_arch = "wasm32"))]
 mod animated;
 #[cfg(not(target_arch = "wasm32"))]
@@ -39,7 +41,7 @@ mod vulkan;
 
 #[cfg(test)]
 pub(crate) fn no_gpu(what: &str) {
-    #[cfg(any(target_os = "linux", target_os = "android", windows))]
+    #[cfg(target_os = "android")]
     if vulkan::any_refused() {
         eprintln!("{what}: skipped, the Vulkan driver of this device is refused because it compiles no shader");
         return;

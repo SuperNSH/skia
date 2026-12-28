@@ -44,26 +44,25 @@ impl Deref for Vk {
 
 static SHARED: Mutex<Option<Arc<SharedVk>>> = Mutex::new(None);
 
+#[cfg(target_os = "android")]
 static REFUSED: AtomicBool = AtomicBool::new(false);
 
-const QUALCOMM: u32 = 0x5143;
-const ADRENO_5XX: u32 = 5;
-const LAST_UNTRUSTED_ADRENO_5XX_DRIVER: u32 = 0x8014_b000;
-
-// why: the Adreno 5xx Vulkan driver 512.331 loads a ROM's newer shader compiler and then never returns from creating any pipeline (seen on an Adreno 540 with LineageOS 22.2).
-fn compiles_no_shader(vendor: u32, device: u32, driver: u32) -> bool {
-    vendor == QUALCOMM && device >> 24 == ADRENO_5XX && driver <= LAST_UNTRUSTED_ADRENO_5XX_DRIVER
-}
-
+#[cfg(target_os = "android")]
 pub(crate) fn refused(properties: &vk::PhysicalDeviceProperties) -> bool {
-    let refused = compiles_no_shader(properties.vendor_id, properties.device_id, properties.driver_version);
+    let refused =
+        crate::adreno::compiles_no_shader(properties.vendor_id, properties.device_id, properties.driver_version);
     if refused && !REFUSED.swap(true, Ordering::Relaxed) {
         log::warn!("nsh-skia: this Adreno Vulkan driver cannot be trusted to compile shaders: drawing on the CPU");
     }
     refused
 }
 
-#[cfg(test)]
+#[cfg(not(target_os = "android"))]
+pub(crate) const fn refused(_: &vk::PhysicalDeviceProperties) -> bool {
+    false
+}
+
+#[cfg(all(test, target_os = "android"))]
 pub(crate) fn any_refused() -> bool {
     REFUSED.load(Ordering::Relaxed)
 }
@@ -440,18 +439,6 @@ mod tests {
         ];
         let ranks: Vec<u8> = ordered.into_iter().map(device_rank).collect();
         assert_eq!(ranks, vec![0, 1, 2, 3, 4, 5]);
-    }
-
-    #[test]
-    fn only_adreno_5xx_drivers_up_to_512_331_are_refused() {
-        assert!(compiles_no_shader(0x5143, 0x0504_0001, 0x8014_b000));
-        assert!(compiles_no_shader(0x5143, 0x0500_0000, 0x8008_0000));
-        assert!(compiles_no_shader(0x5143, 0x05ff_ffff, 0x0040_1000));
-        assert!(!compiles_no_shader(0x5143, 0x0504_0001, 0x8014_b001));
-        assert!(!compiles_no_shader(0x5143, 0x0504_0001, 0x801f_6000));
-        assert!(!compiles_no_shader(0x5143, 0x0403_0002, 0x8014_b000));
-        assert!(!compiles_no_shader(0x5143, 0x0601_0001, 0x8014_b000));
-        assert!(!compiles_no_shader(0x13b5, 0x0504_0001, 0x8014_b000));
     }
 
     #[test]
