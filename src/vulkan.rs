@@ -44,6 +44,30 @@ impl Deref for Vk {
 
 static SHARED: Mutex<Option<Arc<SharedVk>>> = Mutex::new(None);
 
+static REFUSED: AtomicBool = AtomicBool::new(false);
+
+const QUALCOMM: u32 = 0x5143;
+const ADRENO_5XX: u32 = 5;
+const LAST_UNTRUSTED_ADRENO_5XX_DRIVER: u32 = 0x8014_b000;
+
+// why: the Adreno 5xx Vulkan driver 512.331 loads a ROM's newer shader compiler and then never returns from creating any pipeline (seen on an Adreno 540 with LineageOS 22.2).
+fn compiles_no_shader(vendor: u32, device: u32, driver: u32) -> bool {
+    vendor == QUALCOMM && device >> 24 == ADRENO_5XX && driver <= LAST_UNTRUSTED_ADRENO_5XX_DRIVER
+}
+
+pub(crate) fn refused(properties: &vk::PhysicalDeviceProperties) -> bool {
+    let refused = compiles_no_shader(properties.vendor_id, properties.device_id, properties.driver_version);
+    if refused && !REFUSED.swap(true, Ordering::Relaxed) {
+        log::warn!("nsh-skia: this Adreno Vulkan driver cannot be trusted to compile shaders: drawing on the CPU");
+    }
+    refused
+}
+
+#[cfg(test)]
+pub(crate) fn any_refused() -> bool {
+    REFUSED.load(Ordering::Relaxed)
+}
+
 #[cfg(all(test, target_os = "linux"))]
 pub(crate) struct SharedTest(#[allow(dead_code)] MutexGuard<'static, ()>);
 
@@ -165,6 +189,11 @@ fn pick(
     let devices = unsafe { instance.enumerate_physical_devices() }.ok()?;
     let candidates = devices.into_iter().flat_map(|physical| {
         // SAFETY: a device of this instance.
+        let properties = unsafe { instance.get_physical_device_properties(physical) };
+        if refused(&properties) {
+            return Vec::new();
+        }
+        // SAFETY: a device of this instance.
         let Ok(offered) = (unsafe { instance.enumerate_device_extension_properties(physical) }) else {
             return Vec::new();
         };
@@ -183,9 +212,7 @@ fn pick(
         if graphics.is_empty() {
             return Vec::new();
         }
-        // SAFETY: a device of this instance.
-        let kind = unsafe { instance.get_physical_device_properties(physical) }.device_type;
-        graphics.into_iter().map(|family| (kind, (physical, family))).collect()
+        graphics.into_iter().map(|family| (properties.device_type, (physical, family))).collect()
     });
     pick_best(candidates, |(physical, family)| can_present(entry, instance, physical, family))
 }
@@ -339,6 +366,10 @@ impl Parts<'_> {
         instance_extensions: &[&str],
         device_extensions: &[&str],
     ) -> Option<(DirectContext, Option<PersistentCacheHandle>)> {
+        // SAFETY: a device of this instance.
+        if refused(&unsafe { self.instance.get_physical_device_properties(self.physical) }) {
+            return None;
+        }
         let mut options = ContextOptions::default();
         let namespace = shader_cache::CacheNamespace::vulkan(self.instance, self.physical);
         let persistent_cache = shader_cache::attach(&mut options, &namespace);
@@ -409,6 +440,18 @@ mod tests {
         ];
         let ranks: Vec<u8> = ordered.into_iter().map(device_rank).collect();
         assert_eq!(ranks, vec![0, 1, 2, 3, 4, 5]);
+    }
+
+    #[test]
+    fn only_adreno_5xx_drivers_up_to_512_331_are_refused() {
+        assert!(compiles_no_shader(0x5143, 0x0504_0001, 0x8014_b000));
+        assert!(compiles_no_shader(0x5143, 0x0500_0000, 0x8008_0000));
+        assert!(compiles_no_shader(0x5143, 0x05ff_ffff, 0x0040_1000));
+        assert!(!compiles_no_shader(0x5143, 0x0504_0001, 0x8014_b001));
+        assert!(!compiles_no_shader(0x5143, 0x0504_0001, 0x801f_6000));
+        assert!(!compiles_no_shader(0x5143, 0x0403_0002, 0x8014_b000));
+        assert!(!compiles_no_shader(0x5143, 0x0601_0001, 0x8014_b000));
+        assert!(!compiles_no_shader(0x13b5, 0x0504_0001, 0x8014_b000));
     }
 
     #[test]

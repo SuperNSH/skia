@@ -905,6 +905,16 @@ mod wgpu_tests {
         let instance = wgpu::Instance::new(desc);
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
             .map_err(|error| error.to_string())?;
+        #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+        {
+            // SAFETY: wgpu's own adapter, only read.
+            let hal = unsafe { adapter.as_hal::<wgpu::hal::api::Vulkan>() }.ok_or("not a Vulkan adapter")?;
+            let instance = hal.shared_instance().raw_instance();
+            // SAFETY: a device of this instance.
+            if crate::vulkan::refused(&unsafe { instance.get_physical_device_properties(hal.raw_physical_device()) }) {
+                return Err("its driver compiles no shader".into());
+            }
+        }
         let descriptor = wgpu::DeviceDescriptor { required_limits: adapter.limits(), ..Default::default() };
         pollster::block_on(adapter.request_device(&descriptor)).map_err(|error| error.to_string())
     }

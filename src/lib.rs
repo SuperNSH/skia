@@ -39,6 +39,11 @@ mod vulkan;
 
 #[cfg(test)]
 pub(crate) fn no_gpu(what: &str) {
+    #[cfg(any(target_os = "linux", target_os = "android", windows))]
+    if vulkan::any_refused() {
+        eprintln!("{what}: skipped, the Vulkan driver of this device is refused because it compiles no shader");
+        return;
+    }
     assert!(std::env::var_os("NSH_SKIA_REQUIRE_GPU").is_none(), "{what}, and NSH_SKIA_REQUIRE_GPU is set");
     eprintln!("{what}: skipped");
 }
