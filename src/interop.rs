@@ -917,36 +917,9 @@ mod wgpu_tests {
     use super::*;
     use crate::objects::read_pixels;
 
-    #[cfg(target_os = "android")]
-    struct HalLog;
-
-    #[cfg(target_os = "android")]
-    impl log::Log for HalLog {
-        fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
-            metadata.target().starts_with("wgpu_hal")
-        }
-
-        fn log(&self, record: &log::Record<'_>) {
-            if self.enabled(record.metadata()) {
-                eprintln!("{}", record.args());
-            }
-        }
-
-        fn flush(&self) {}
-    }
-
     fn wgpu_device() -> Result<(wgpu::Device, wgpu::Queue), String> {
-        // why: wgpu says only in its debug log why it hides an adapter.
-        #[cfg(target_os = "android")]
-        if log::set_logger(&HalLog).is_ok() {
-            log::set_max_level(log::LevelFilter::Debug);
-        }
         let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
         desc.backends = if native::BACKEND == Backend::Metal { wgpu::Backends::METAL } else { wgpu::Backends::VULKAN };
-        // why: wgpu hides drivers that report no conformance version, and x86_64 Android is the emulator's software Vulkan.
-        if cfg!(all(target_os = "android", target_arch = "x86_64")) {
-            desc.flags |= wgpu::InstanceFlags::ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER;
-        }
         let instance = wgpu::Instance::new(desc);
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
             .map_err(|error| error.to_string())?;
@@ -989,19 +962,6 @@ mod wgpu_tests {
 
     #[test]
     fn a_wgpu_texture_becomes_a_skia_image_and_a_skia_image_a_wgpu_texture() {
-        #[cfg(all(target_os = "android", target_arch = "x86_64"))]
-        {
-            let sdk = std::process::Command::new("getprop").arg("ro.build.version.sdk").output().expect("getprop");
-            let sdk: u32 = String::from_utf8_lossy(&sdk.stdout).trim().parse().expect("an API level");
-            if sdk <= 30 {
-                // why: libtest swallows eprintln! of a passing test, and a skip has to show in the CI log.
-                let _ = std::io::Write::write_fmt(
-                    &mut std::io::stderr(),
-                    format_args!("wgpu test skipped: the emulator's SwiftShader of API {sdk} dies under wgpu\n"),
-                );
-                return;
-            }
-        }
         let (device, queue) = match wgpu_device() {
             Ok(wgpu) => wgpu,
             Err(error) => {
