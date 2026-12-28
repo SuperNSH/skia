@@ -899,9 +899,36 @@ mod wgpu_tests {
     use super::*;
     use crate::objects::read_pixels;
 
+    #[cfg(target_os = "android")]
+    struct HalLog;
+
+    #[cfg(target_os = "android")]
+    impl log::Log for HalLog {
+        fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+            metadata.target().starts_with("wgpu_hal")
+        }
+
+        fn log(&self, record: &log::Record<'_>) {
+            if self.enabled(record.metadata()) {
+                eprintln!("{}", record.args());
+            }
+        }
+
+        fn flush(&self) {}
+    }
+
     fn wgpu_device() -> Result<(wgpu::Device, wgpu::Queue), String> {
+        // why: wgpu says only in its debug log why it hides an adapter.
+        #[cfg(target_os = "android")]
+        if log::set_logger(&HalLog).is_ok() {
+            log::set_max_level(log::LevelFilter::Debug);
+        }
         let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
         desc.backends = if native::BACKEND == Backend::Metal { wgpu::Backends::METAL } else { wgpu::Backends::VULKAN };
+        // why: wgpu hides drivers that report no conformance version, and x86_64 Android is the emulator's software Vulkan.
+        if cfg!(all(target_os = "android", target_arch = "x86_64")) {
+            desc.flags |= wgpu::InstanceFlags::ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER;
+        }
         let instance = wgpu::Instance::new(desc);
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
             .map_err(|error| error.to_string())?;
