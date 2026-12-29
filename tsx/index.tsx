@@ -38,4 +38,5 @@ export {
   SkTypeface,
   SkTypefaceFontProvider,
   SkVertices,
+  SkVideo,
 } from "nsh-skia/native";

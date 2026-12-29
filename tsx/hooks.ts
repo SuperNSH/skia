@@ -1,4 +1,4 @@
-import { type Accessor, cleanup, computed, effect, resource, signal, untracked } from "nsh";
+import { type Accessor, type Signal, cleanup, computed, effect, resource, signal, untracked } from "nsh";
 import {
   type SkAnimatedImage,
   SkData,
@@ -10,10 +10,11 @@ import {
   type SkSvg,
   type SkTypeface,
   SkTypefaceFontProvider,
+  type SkVideo,
 } from "nsh-skia/native";
 import { type ExtrapolationType, interpolatePaths, interpolateVector } from "./animation";
 import { Skia } from "./Skia";
-import type { SkColor, SkPoint, SkRect, SkRSXform, Vector } from "./types";
+import type { SkColor, SkPoint, SkRect, SkRSXform, SkSize, Vector, VideoRotation } from "./types";
 
 type ClockListener = (time: number) => void;
 
@@ -118,6 +119,186 @@ export const loadImage = async (source: DataSource): Promise<SkImage | null> =>
 
 export const loadAnimatedImage = async (source: DataSource): Promise<SkAnimatedImage | null> =>
   source === null || source === undefined ? null : Skia.AnimatedImage.MakeFromEncodedAsync(await loadData(source));
+
+export const loadVideo = async (source: DataSource): Promise<SkVideo | null> =>
+  source === null || source === undefined ? null : Skia.Video(source);
+
+export type MaybeAccessor<T> = T | Accessor<T>;
+
+export interface VideoOptions {
+  paused?: MaybeAccessor<boolean>;
+  looping?: MaybeAccessor<boolean>;
+  volume?: MaybeAccessor<number>;
+  seek?: Signal<number | null> | MaybeAccessor<number | null>;
+  onError?: OnError;
+}
+
+export interface VideoResult {
+  currentFrame: Accessor<SkImage | null>;
+  currentTime: Accessor<number>;
+  duration: Accessor<number>;
+  framerate: Accessor<number>;
+  size: Accessor<SkSize>;
+  rotation: Accessor<VideoRotation>;
+  isPlaying: Accessor<boolean>;
+}
+
+const readMaybe = <T>(value: MaybeAccessor<T> | undefined, fallback: T): T => {
+  if (value === undefined) return fallback;
+  return typeof value === "function" ? (value as Accessor<T>)() : value;
+};
+
+const isWritableSignal = <T>(value: unknown): value is Signal<T> =>
+  typeof value === "function" && typeof (value as { set?: unknown }).set === "function";
+
+const toRotation = (value: number): VideoRotation => (value === 90 || value === 180 || value === 270 ? value : 0);
+
+export function useVideo(source: Source, options: VideoOptions = {}): VideoResult {
+  const currentFrame = signal<SkImage | null>(null);
+  const currentTime = signal(0);
+  const duration = signal(0);
+  const framerate = signal(0);
+  const size = signal<SkSize>({ width: 0, height: 0 });
+  const rotation = signal<VideoRotation>(0);
+  const isPlaying = signal(false);
+  const active = signal<SkVideo | null>(null);
+
+  let disposed = false;
+  let generation = 0;
+  let currentVideo: SkVideo | null = null;
+
+  const reset = () => {
+    currentFrame.set(null);
+    currentTime.set(0);
+    duration.set(0);
+    framerate.set(0);
+    size.set({ width: 0, height: 0 });
+    rotation.set(0);
+    isPlaying.set(false);
+  };
+
+  const release = (video: SkVideo | null) => {
+    if (!video) return;
+    if (currentVideo === video) currentVideo = null;
+    video.pause();
+    video.dispose();
+  };
+
+  effect(() => {
+    const src = typeof source === "function" ? source() : source;
+    const myGen = ++generation;
+    untracked(() => {
+      const prev = currentVideo;
+      active.set(null);
+      reset();
+      release(prev);
+    });
+    if (src === null || src === undefined) return;
+    let cancelled = false;
+    void Skia.Video(src).then(
+      (video) => {
+        if (disposed || cancelled || myGen !== generation) {
+          video.dispose();
+          return;
+        }
+        currentVideo = video;
+        duration.set(video.duration());
+        framerate.set(video.framerate());
+        size.set(video.size());
+        rotation.set(toRotation(video.rotation()));
+        currentTime.set(video.currentTime());
+        currentFrame.set(video.nextImage());
+        isPlaying.set(video.isPlaying());
+        active.set(video);
+      },
+      (e) => {
+        if (disposed || cancelled || myGen !== generation) return;
+        report(e, options.onError);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  effect(() => {
+    const video = active();
+    const looping = readMaybe(options.looping, false);
+    if (!video) return;
+    untracked(() => video.setLooping(looping));
+  });
+
+  effect(() => {
+    const video = active();
+    const volume = readMaybe(options.volume, 1);
+    if (!video) return;
+    untracked(() => video.setVolume(volume));
+  });
+
+  effect(() => {
+    const video = active();
+    const target = readMaybe(options.seek, null);
+    if (!video || target === null) return;
+    untracked(() => {
+      video.seek(target);
+      const frame = video.nextImage();
+      if (frame) currentFrame.set(frame);
+      currentTime.set(video.currentTime());
+      const seekOption = options.seek;
+      if (isWritableSignal<number | null>(seekOption)) seekOption.set(null);
+    });
+  });
+
+  effect(() => {
+    const video = active();
+    const paused = readMaybe(options.paused, false);
+    if (!video) return;
+    if (paused) {
+      untracked(() => {
+        video.pause();
+        isPlaying.set(false);
+      });
+      return;
+    }
+    const playing = untracked(() => {
+      video.play();
+      const nowPlaying = video.isPlaying();
+      isPlaying.set(nowPlaying);
+      return nowPlaying;
+    });
+    if (!playing) return;
+    let unsubscribe: (() => void) | undefined;
+    unsubscribe = subscribeClock(() => {
+      if (disposed || currentVideo !== video) {
+        unsubscribe?.();
+        return;
+      }
+      const frame = video.nextImage();
+      if (frame) currentFrame.set(frame);
+      currentTime.set(video.currentTime());
+      const nowPlaying = video.isPlaying();
+      isPlaying.set(nowPlaying);
+      if (!nowPlaying) unsubscribe?.();
+    });
+    return () => {
+      unsubscribe?.();
+      if (currentVideo === video) {
+        video.pause();
+        isPlaying.set(false);
+      }
+    };
+  });
+
+  cleanup(() => {
+    disposed = true;
+    generation++;
+    const prev = currentVideo;
+    active.set(null);
+    release(prev);
+  });
+
+  return { currentFrame, currentTime, duration, framerate, size, rotation, isPlaying };
+}
 
 export const useImageAsTexture = (source: Source, onError?: OnError): Accessor<SkImage | null> => {
   const image = useImage(source, onError);

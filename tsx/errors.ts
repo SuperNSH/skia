@@ -30,7 +30,7 @@ export class SkiaError extends Error {
   }
 }
 
-export type SkiaDecodeFormat = "image" | "animated-image" | "svg" | "typeface" | "picture" | "path";
+export type SkiaDecodeFormat = "image" | "animated-image" | "svg" | "typeface" | "picture" | "path" | "video";
 
 export class SkiaDecodeError extends SkiaError {
   static override readonly errorName = "SkiaDecodeError";
