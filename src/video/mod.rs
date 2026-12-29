@@ -73,7 +73,8 @@ impl TempFile {
         let ext = convert::extension(bytes);
         let path = std::env::temp_dir().join(format!("nsh-skia-video-{}-{id}.{ext}", std::process::id()));
         let file = Self(path);
-        std::fs::write(&file.0, bytes).map_err(|e| errors::internal(format!("could not write temporary video: {e}")))?;
+        std::fs::write(&file.0, bytes)
+            .map_err(|e| errors::internal(format!("could not write temporary video: {e}")))?;
         Ok(file)
     }
 
@@ -98,8 +99,8 @@ fn percent_decode(input: &str) -> Result<String, JsError> {
                 return Err(errors::validation("video URI has an incomplete percent-encoding"));
             };
             let hex = [hi, lo];
-            let text =
-                std::str::from_utf8(&hex).map_err(|_| errors::validation("video URI has an invalid percent-encoding"))?;
+            let text = std::str::from_utf8(&hex)
+                .map_err(|_| errors::validation("video URI has an invalid percent-encoding"))?;
             let byte = u8::from_str_radix(text, 16)
                 .map_err(|_| errors::validation("video URI has an invalid percent-encoding"))?;
             out.push(byte);
@@ -305,8 +306,7 @@ impl Player {
                 self.anchor_ms = self.current_time_ms;
             }
         } else {
-            self.current_time_ms =
-                if self.meta.duration_ms > 0.0 { target.min(self.meta.duration_ms) } else { target };
+            self.current_time_ms = if self.meta.duration_ms > 0.0 { target.min(self.meta.duration_ms) } else { target };
         }
         self.current.as_ref().map(|f| f.image.clone())
     }

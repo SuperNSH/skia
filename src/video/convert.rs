@@ -84,7 +84,7 @@ pub(crate) fn yuv_to_rgba(
     Some(out)
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios", test))]
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "linux", test))]
 pub(crate) fn rotation(a: f64, b: f64, c: f64, d: f64) -> i32 {
     let near = |value: f64, to: f64| (value - to).abs() < 0.001;
     let is = |m: [f64; 4]| near(a, m[0]) && near(b, m[1]) && near(c, m[2]) && near(d, m[3]);
@@ -97,6 +97,59 @@ pub(crate) fn rotation(a: f64, b: f64, c: f64, d: f64) -> i32 {
     } else {
         0
     }
+}
+
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn mp4_rotation(bytes: &[u8]) -> Option<i32> {
+    fn boxes(mut data: &[u8]) -> impl Iterator<Item = ([u8; 4], &[u8])> {
+        std::iter::from_fn(move || {
+            let size32 = u32::from_be_bytes(data.get(..4)?.try_into().ok()?) as usize;
+            let kind: [u8; 4] = data.get(4..8)?.try_into().ok()?;
+            let (total, header) = match size32 {
+                0 => (data.len(), 8),
+                1 => (usize::try_from(u64::from_be_bytes(data.get(8..16)?.try_into().ok()?)).ok()?, 16),
+                n => (n, 8),
+            };
+            if total < header || total > data.len() {
+                return None;
+            }
+            let body = &data[header..total];
+            data = &data[total..];
+            Some((kind, body))
+        })
+    }
+
+    for (top_kind, top_body) in boxes(bytes) {
+        if top_kind != *b"moov" {
+            continue;
+        }
+        for (moov_kind, moov_body) in boxes(top_body) {
+            if moov_kind != *b"trak" {
+                continue;
+            }
+            let mut is_video = false;
+            let mut angle = None;
+            for (trak_kind, trak_body) in boxes(moov_body) {
+                if trak_kind == *b"tkhd" {
+                    let version = *trak_body.first()?;
+                    let offset = if version == 0 { 40 } else { 52 };
+                    let m = trak_body.get(offset..offset + 24)?;
+                    let fixed = |i: usize| f64::from(i32::from_be_bytes(m[i..i + 4].try_into().unwrap())) / 65536.0;
+                    angle = Some(rotation(fixed(0), fixed(4), fixed(12), fixed(16)));
+                } else if trak_kind == *b"mdia" {
+                    for (mdia_kind, mdia_body) in boxes(trak_body) {
+                        if mdia_kind == *b"hdlr" && mdia_body.get(8..12) == Some(b"vide") {
+                            is_video = true;
+                        }
+                    }
+                }
+            }
+            if is_video {
+                return angle;
+            }
+        }
+    }
+    None
 }
 
 pub(crate) fn extension(bytes: &[u8]) -> &'static str {
@@ -182,5 +235,12 @@ mod tests {
         assert_eq!(extension(&[0x1a, 0x45, 0xdf, 0xa3, 0]), "webm");
         assert_eq!(extension(b"RIFF\0\0\0\0AVI LIST"), "avi");
         assert_eq!(extension(b""), "mp4");
+    }
+
+    #[test]
+    fn mp4_tkhd_matrix_gives_the_rotation() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/tsx-app/assets/rotated.mp4");
+        let bytes = std::fs::read(path).unwrap();
+        assert_eq!(mp4_rotation(&bytes), Some(90));
     }
 }

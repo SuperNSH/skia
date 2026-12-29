@@ -16,6 +16,7 @@ const GST_SEEK_FLAG_FLUSH: i32 = 1;
 const GST_SEEK_FLAG_KEY_UNIT: i32 = 4;
 const GST_MESSAGE_ERROR: u32 = 1 << 1;
 const GST_MESSAGE_TAG: u32 = 1 << 4;
+const GST_EVENT_TAG: u32 = (80 << 8) | 2 | 4 | 8 | 16;
 const GST_MAP_READ: u32 = 1;
 const GST_SECOND: u64 = 1_000_000_000;
 const GST_CLOCK_TIME_NONE: u64 = u64::MAX;
@@ -98,6 +99,8 @@ unsafe extern "C" {
     fn gst_tag_list_get_string(list: *const c_void, tag: *const c_char, value: *mut *mut c_char) -> i32;
     fn gst_pad_is_linked(pad: *mut c_void) -> i32;
     fn gst_pad_get_current_caps(pad: *mut c_void) -> *mut c_void;
+    fn gst_pad_get_sticky_event(pad: *mut c_void, event_type: u32, idx: u32) -> *mut c_void;
+    fn gst_event_parse_tag(event: *mut c_void, taglist: *mut *mut c_void);
     fn gst_pad_query_caps(pad: *mut c_void, filter: *mut c_void) -> *mut c_void;
     fn gst_pad_link(srcpad: *mut c_void, sinkpad: *mut c_void) -> i32;
     fn gst_caps_from_string(string: *const c_char) -> *mut c_void;
@@ -256,7 +259,23 @@ fn take_bus_error(bus: *mut c_void) -> Option<String> {
     Some(err.message())
 }
 
-fn drain_rotation(bus: *mut c_void, metadata: &mut Metadata) {
+fn apply_rotation_tag(tag_list: *const c_void, metadata: &mut Metadata) {
+    let mut value = ptr::null_mut();
+    if unsafe { gst_tag_list_get_string(tag_list, c"image-orientation".as_ptr(), &mut value) } != 0
+        && !value.is_null()
+    {
+        let _value = GlibStr(value);
+        let orientation = unsafe { CStr::from_ptr(value) }.to_string_lossy();
+        metadata.rotation = match orientation.as_ref() {
+            "rotate-90" => 90,
+            "rotate-180" => 180,
+            "rotate-270" => 270,
+            _ => 0,
+        };
+    }
+}
+
+fn drain_rotation(bus: *mut c_void, sink: *mut c_void, metadata: &mut Metadata) {
     loop {
         let msg = unsafe { gst_bus_pop_filtered(bus, GST_MESSAGE_TAG) };
         if msg.is_null() {
@@ -265,23 +284,28 @@ fn drain_rotation(bus: *mut c_void, metadata: &mut Metadata) {
         let _msg = MiniObjectGuard(msg);
         let mut tag_list = ptr::null_mut();
         unsafe { gst_message_parse_tag(msg, &mut tag_list) };
-        if tag_list.is_null() {
-            continue;
+        if !tag_list.is_null() {
+            let _tag_list = MiniObjectGuard(tag_list);
+            apply_rotation_tag(tag_list, metadata);
         }
-        let _tag_list = MiniObjectGuard(tag_list);
-        let mut value = ptr::null_mut();
-        if unsafe { gst_tag_list_get_string(tag_list, c"image-orientation".as_ptr(), &mut value) } != 0
-            && !value.is_null()
-        {
-            let _value = GlibStr(value);
-            let orientation = unsafe { CStr::from_ptr(value) }.to_string_lossy();
-            metadata.rotation = match orientation.as_ref() {
-                "rotate-90" => 90,
-                "rotate-180" => 180,
-                "rotate-270" => 270,
-                _ => 0,
-            };
+    }
+    let pad = ObjectGuard(unsafe { gst_element_get_static_pad(sink, c"sink".as_ptr()) });
+    if pad.0.is_null() {
+        return;
+    }
+    let mut idx = 0u32;
+    loop {
+        let event = unsafe { gst_pad_get_sticky_event(pad.0, GST_EVENT_TAG, idx) };
+        if event.is_null() {
+            break;
         }
+        let _event = MiniObjectGuard(event);
+        let mut tag_list = ptr::null_mut();
+        unsafe { gst_event_parse_tag(event, &mut tag_list) };
+        if !tag_list.is_null() {
+            apply_rotation_tag(tag_list, metadata);
+        }
+        idx += 1;
     }
 }
 
@@ -327,10 +351,8 @@ fn read_sample(sample: *mut c_void, metadata: &mut Metadata) -> Result<Frame, St
     let mapped = BufferMap { buf, info: &mut map };
     let w = usize::try_from(metadata.width).map_err(|_| "invalid video width".to_string())?;
     let h = usize::try_from(metadata.height).map_err(|_| "invalid video height".to_string())?;
-    let min_size = w
-        .checked_mul(h)
-        .and_then(|px| px.checked_mul(4))
-        .ok_or_else(|| "video frame size overflow".to_string())?;
+    let min_size =
+        w.checked_mul(h).and_then(|px| px.checked_mul(4)).ok_or_else(|| "video frame size overflow".to_string())?;
     if w == 0 || h == 0 || mapped.info.data.is_null() || mapped.info.size < min_size {
         return Err("video buffer smaller than frame".to_string());
     }
@@ -478,7 +500,7 @@ impl LinuxDecoder {
         }
 
         let mut metadata = Metadata { width: 0, height: 0, duration_ms: 0.0, framerate: 0.0, rotation: 0 };
-        drain_rotation(bus.0, &mut metadata);
+        drain_rotation(bus.0, sink_raw, &mut metadata);
         if let Some(dur) = query_duration_ms(pipeline.0) {
             metadata.duration_ms = dur;
         }
@@ -490,7 +512,14 @@ impl LinuxDecoder {
         let sample = MiniObjectGuard(sample);
         let first = read_sample(sample.0, &mut metadata)?;
 
-        drain_rotation(bus.0, &mut metadata);
+        drain_rotation(bus.0, sink_raw, &mut metadata);
+        if metadata.rotation == 0
+            && std::fs::metadata(path).is_ok_and(|m| m.len() <= 64 * 1024 * 1024)
+            && let Ok(bytes) = std::fs::read(path)
+            && let Some(angle) = convert::mp4_rotation(&bytes)
+        {
+            metadata.rotation = angle;
+        }
         if metadata.duration_ms <= 0.0
             && let Some(dur) = query_duration_ms(pipeline.0)
         {

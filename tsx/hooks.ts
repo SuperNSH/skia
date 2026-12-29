@@ -13,8 +13,9 @@ import {
   type SkVideo,
 } from "nsh-skia/native";
 import { type ExtrapolationType, interpolatePaths, interpolateVector } from "./animation";
+import type { SkSize } from "./Canvas";
 import { Skia } from "./Skia";
-import type { SkColor, SkPoint, SkRect, SkRSXform, SkSize, Vector, VideoRotation } from "./types";
+import type { SkColor, SkPoint, SkRect, SkRSXform, Vector, VideoRotation } from "./types";
 
 type ClockListener = (time: number) => void;
 
@@ -237,14 +238,14 @@ export function useVideo(source: Source, options: VideoOptions = {}): VideoResul
 
   effect(() => {
     const video = active();
-    const target = readMaybe(options.seek, null);
+    const seekOption = options.seek;
+    const target = seekOption === undefined ? null : typeof seekOption === "function" ? seekOption() : seekOption;
     if (!video || target === null) return;
     untracked(() => {
       video.seek(target);
       const frame = video.nextImage();
       if (frame) currentFrame.set(frame);
       currentTime.set(video.currentTime());
-      const seekOption = options.seek;
       if (isWritableSignal<number | null>(seekOption)) seekOption.set(null);
     });
   });

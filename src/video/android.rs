@@ -67,11 +67,7 @@ unsafe extern "C" {
         time: u64,
         flags: u32,
     ) -> i32;
-    fn AMediaCodec_dequeueOutputBuffer(
-        codec: *mut c_void,
-        info: *mut AMediaCodecBufferInfo,
-        timeout_us: i64,
-    ) -> isize;
+    fn AMediaCodec_dequeueOutputBuffer(codec: *mut c_void, info: *mut AMediaCodecBufferInfo, timeout_us: i64) -> isize;
     fn AMediaCodec_getOutputBuffer(codec: *mut c_void, idx: usize, out_size: *mut usize) -> *mut u8;
     fn AMediaCodec_releaseOutputBuffer(codec: *mut c_void, idx: usize, render: bool) -> i32;
     fn AMediaCodec_getOutputFormat(codec: *mut c_void) -> *mut c_void;
@@ -246,22 +242,14 @@ fn convert_output(raw: &[u8], info: &AMediaCodecBufferInfo, fmt: &OutputFormat) 
         let uv_h = slice_h.div_ceil(2);
         let plane_size = uv_row.checked_mul(uv_h)?;
         let split = plane_size.min(chroma.len());
-        [
-            Plane { data: &chroma[..split], row: uv_row, step: 1 },
-            Plane { data: &chroma[split..], row: uv_row, step: 1 },
-        ]
+        [Plane { data: &chroma[..split], row: uv_row, step: 1 }, Plane { data: &chroma[split..], row: uv_row, step: 1 }]
     } else {
         let v_data = chroma.get(1..).unwrap_or(&[]);
-        [
-            Plane { data: chroma, row: row_stride, step: 2 },
-            Plane { data: v_data, row: row_stride, step: 2 },
-        ]
+        [Plane { data: chroma, row: row_stride, step: 2 }, Plane { data: v_data, row: row_stride, step: 2 }]
     };
     let y = Plane { data: &frame[..y_size], row: row_stride, step: 1 };
-    let matrix = Matrix {
-        bt709: fmt.color_standard == COLOR_STANDARD_BT709,
-        full: fmt.color_range == COLOR_RANGE_FULL,
-    };
+    let matrix =
+        Matrix { bt709: fmt.color_standard == COLOR_STANDARD_BT709, full: fmt.color_range == COLOR_RANGE_FULL };
     let rgba = convert::yuv_to_rgba([y, u, v], (left, top), (crop_w, crop_h), matrix)?;
     convert::raster(&rgba, crop_w, crop_h, crop_w.checked_mul(4)?, ColorType::RGBA8888)
 }

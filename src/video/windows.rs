@@ -200,8 +200,7 @@ unsafe fn reader_read_sample(
     timestamp: *mut i64,
     sample: *mut *mut c_void,
 ) -> i32 {
-    type Fn =
-        unsafe extern "system" fn(*mut c_void, u32, u32, *mut u32, *mut u32, *mut i64, *mut *mut c_void) -> i32;
+    type Fn = unsafe extern "system" fn(*mut c_void, u32, u32, *mut u32, *mut u32, *mut i64, *mut *mut c_void) -> i32;
     let f: Fn = unsafe { std::mem::transmute(vtable_entry(reader, 9)) };
     unsafe { f(reader, stream_index, control_flags, actual_index, stream_flags, timestamp, sample) }
 }
@@ -219,7 +218,7 @@ unsafe fn reader_get_presentation_attribute(
     value: *mut PropVariant,
 ) -> i32 {
     type Fn = unsafe extern "system" fn(*mut c_void, u32, *const Guid, *mut PropVariant) -> i32;
-    let f: Fn = unsafe { std::mem::transmute(vtable_entry(reader, 11)) };
+    let f: Fn = unsafe { std::mem::transmute(vtable_entry(reader, 12)) };
     unsafe { f(reader, stream_index, guid, value) }
 }
 
@@ -284,9 +283,9 @@ fn read_rotation(reader: *mut c_void) -> i32 {
         return 0;
     }
     match mf_rot {
-        90 => 270,
+        90 => 90,
         180 => 180,
-        270 => 90,
+        270 => 270,
         _ => 0,
     }
 }
