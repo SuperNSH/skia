@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.1] - 2026-12-29
+
+### Added
+
+- `SkVideo`, `Skia.Video()`, `loadVideo()`, and `useVideo()` for decoding video frames into raster `SkImage`s using AVFoundation on macOS/iOS, GStreamer on Linux, Media Foundation on Windows, and MediaNDK on Android. Audio tracks are not played (`volume` / `setVolume` are accepted and clamped).
+- `"video"` format in `SkiaDecodeError` (`SkiaDecodeFormat`), plus `VideoRotation`, `MaybeAccessor`, `VideoOptions`, and `VideoResult` exports.
+- Linux CI installs `gstreamer1.0-plugins-good` and `gstreamer1.0-libav` for MP4/H.264 decoding.
+
 ## [0.5.0] - 2026-12-28
 
 ### Added
