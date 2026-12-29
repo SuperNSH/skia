@@ -261,8 +261,7 @@ fn take_bus_error(bus: *mut c_void) -> Option<String> {
 
 fn apply_rotation_tag(tag_list: *const c_void, metadata: &mut Metadata) {
     let mut value = ptr::null_mut();
-    if unsafe { gst_tag_list_get_string(tag_list, c"image-orientation".as_ptr(), &mut value) } != 0
-        && !value.is_null()
+    if unsafe { gst_tag_list_get_string(tag_list, c"image-orientation".as_ptr(), &mut value) } != 0 && !value.is_null()
     {
         let _value = GlibStr(value);
         let orientation = unsafe { CStr::from_ptr(value) }.to_string_lossy();
