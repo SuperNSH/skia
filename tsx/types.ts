@@ -11,6 +11,8 @@ export interface SkRect {
   readonly height: number;
 }
 
+export type VideoRotation = 0 | 90 | 180 | 270;
+
 export interface SkRRect {
   readonly rect: SkRect;
   readonly rx: number;

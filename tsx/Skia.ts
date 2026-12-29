@@ -29,6 +29,7 @@ import {
   SkTypeface,
   SkTypefaceFontProvider,
   SkVertices,
+  SkVideo,
 } from "nsh-skia/native";
 import { parseColor } from "./color";
 import { SkiaError, SkiaValidationError } from "./errors";
@@ -75,6 +76,9 @@ const decoded = (base64: string): string => {
 
 type Fonts = SkFontMgr | SkTypefaceFontProvider;
 type Assets = Readonly<Record<string, SkData | null>>;
+
+const isFileSource = (source: string): boolean =>
+  source.startsWith("file://") || source.startsWith("/") || /^[A-Za-z]:[\\/]/.test(source);
 
 const bytesOf = (base64: string): Uint8Array => {
   const text = decoded(base64);
@@ -264,6 +268,12 @@ export const Skia = {
   },
   Skottie: {
     Make: (json: string, assets?: Assets) => SkSkottie.make(json, assets),
+  },
+  Video: async (source: string | SkData | Uint8Array | ArrayBuffer): Promise<SkVideo> => {
+    if (typeof source === "string") {
+      return isFileSource(source) ? SkVideo.fromUri(source) : SkVideo.fromData(await Skia.Data.fromURI(source));
+    }
+    return SkVideo.fromData(source instanceof SkData ? source : SkData.fromBytes(source));
   },
   getNativeDevice: () => SkNativeDevice.get(),
 };

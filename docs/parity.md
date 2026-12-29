@@ -17,7 +17,7 @@ All of them. `<Skottie>` draws only where `Skia.Skottie.Make` works (below). Dif
 
 ## `Skia`
 
-Here: `Point`, `XYWHRect`, `RRectXY`, `RSXform`, `RSXformFromRadians`, `Color`, `Paint`, `Matrix`, `PictureRecorder`, `Picture`, `Path`, `PathBuilder`, `PathEffect`, `ContourMeasureIter`, `Shader`, `ColorFilter`, `MaskFilter`, `ImageFilter` (below), `RuntimeEffect`, `RuntimeShaderBuilder`, `MakeVertices`, `Data`, `Image`, `AnimatedImage`, `SVG`, `Font`, `FontMgr`, `Typeface`, `TypefaceFontProvider`, `ParagraphBuilder`, `TextBlob`, `Surface`, `Skottie` (below), `getNativeDevice` (below).
+Here: `Point`, `XYWHRect`, `RRectXY`, `RSXform`, `RSXformFromRadians`, `Color`, `Paint`, `Matrix`, `PictureRecorder`, `Picture`, `Path`, `PathBuilder`, `PathEffect`, `ContourMeasureIter`, `Shader`, `ColorFilter`, `MaskFilter`, `ImageFilter` (below), `RuntimeEffect`, `RuntimeShaderBuilder`, `MakeVertices`, `Data`, `Image`, `AnimatedImage`, `SVG`, `Font`, `FontMgr`, `Typeface`, `TypefaceFontProvider`, `ParagraphBuilder`, `TextBlob`, `Surface`, `Skottie` (below), `Video` (below), `getNativeDevice` (below).
 
 Not here:
 
@@ -37,10 +37,11 @@ Other differences:
 - Rust throws an `Error` with the name and fields of one of react-native-skia's; `instanceof SkiaError` and its subclasses, and `isSkiaError()`, go by those. The errors of its GPU are not here.
 - `getNativeDevice()` gives `{ backend }`, `"metal"` or `"vulkan"`, not a WebGPU device. While one is alive on the JS thread, `Surface.MakeOffscreen` and `makeTextureImage` make Ganesh objects on the GPU; with none, or no GPU, they are in memory. A `<Canvas>` draws a GPU image read back to memory.
 - `SkSVG` is `SkSvg`.
+- `Skia.Video` / `useVideo` decode video frames into raster `SkImage`s (AVFoundation on macOS/iOS, GStreamer on Linux, Media Foundation on Windows, MediaCodec on Android); audio tracks are not played (`setVolume` / `volume` are accepted and clamped), and `useVideo` returns NSH accessors (`currentFrame`, `currentTime`, `duration`, `framerate`, `size`, `rotation`, `isPlaying`).
 - Every object has `dispose()`, and goes when it is collected.
 
 ## Hooks
 
-Here: `useClock`, `useFrameCallback`, `useData`, `useImage`, `useAnimatedImage`, `useAnimatedImageValue`, `useSVG`, `useFont`, `useFonts`, `useTypeface`, `usePathValue`, `usePathInterpolation`, `useVectorInterpolation`. They give accessors, and take them where react-native-skia takes a shared value. `interpolate`, `interpolateColors`, `interpolateVector`, `interpolatePaths` and `mixColors` are functions to call in a `computed`; `Extrapolate` is Reanimated's `Extrapolation`.
+Here: `useClock`, `useFrameCallback`, `useData`, `useImage`, `useAnimatedImage`, `useAnimatedImageValue`, `useSVG`, `useFont`, `useFonts`, `useTypeface`, `loadVideo`, `useVideo`, `usePathValue`, `usePathInterpolation`, `useVectorInterpolation`. They give accessors, and take them where react-native-skia takes a shared value. `interpolate`, `interpolateColors`, `interpolateVector`, `interpolatePaths` and `mixColors` are functions to call in a `computed`; `Extrapolate` is Reanimated's `Extrapolation`.
 
-Not here: `useSharedValue` and the rest of Reanimated (NSH's signals are in their place; there are no worklets, so a blocked JS thread stops the animation), `useRectBuffer` and the other buffers, `useTexture`, `useVideo`, `useCanvasRef` (a `ref` is a function that takes the canvas), `useCanvasSize` (use `onSize`).
+Not here: `useSharedValue` and the rest of Reanimated (NSH's signals are in their place; there are no worklets, so a blocked JS thread stops the animation), `useRectBuffer` and the other buffers, `useTexture`, `useCanvasRef` (a `ref` is a function that takes the canvas), `useCanvasSize` (use `onSize`).

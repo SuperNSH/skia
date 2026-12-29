@@ -48,7 +48,7 @@ nsh add github:SuperNSH/skia
 nsh add --path ../skia
 ```
 
-Skia comes prebuilt from rust-skia's releases (18 MB on macOS, 26 MB on Linux) when the crate is built (`vendor/` holds its two crates, for one change: see docs/architecture.md; they are published as `nsh-skia-bindings` and `nsh-skia-safe`); it adds about 17 to 20 MB to an app. On Linux the build needs `libgl-dev libegl-dev libgles-dev libwayland-dev libx11-dev libfontconfig1-dev libfreetype-dev` beside NSH's own packages, and glibc 2.35 or newer.
+Skia comes prebuilt from rust-skia's releases (18 MB on macOS, 26 MB on Linux) when the crate is built (`vendor/` holds its two crates, for one change: see docs/architecture.md; they are published as `nsh-skia-bindings` and `nsh-skia-safe`); it adds about 17 to 20 MB to an app. On Linux the build needs `libgl-dev libegl-dev libgles-dev libwayland-dev libx11-dev libfontconfig1-dev libfreetype-dev` beside NSH's own packages, `gstreamer1.0-plugins-good gstreamer1.0-libav` for video decoding, and glibc 2.35 or newer.
 
 ## Use
 
