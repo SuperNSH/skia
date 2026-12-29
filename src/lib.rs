@@ -35,6 +35,8 @@ mod skottie;
 #[cfg(not(target_arch = "wasm32"))]
 mod value;
 #[cfg(not(target_arch = "wasm32"))]
+mod video;
+#[cfg(not(target_arch = "wasm32"))]
 mod view;
 #[cfg(any(target_os = "linux", target_os = "android", windows))]
 mod vulkan;
@@ -101,6 +103,7 @@ fn native(registry: &mut Registry) {
         .class::<scene::SkNode>()
         .class::<shapes::SkShapeBlob>()
         .class::<skottie::SkSkottie>()
+        .class::<video::SkVideo>()
         .module::<view::SkiaHost>()
         .register::<view::SkiaImage>();
 }
