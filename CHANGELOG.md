@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.2] - 2026-12-30
+
+### Changed
+
+- Updated NSH dependencies to 0.12.0.
+
 ## [0.5.1] - 2026-12-29
 
 ### Added
