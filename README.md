@@ -15,7 +15,7 @@ The same names: `<Canvas>` and its components (`<Circle>`, `<Path>`, `<LinearGra
 | iOS | Ganesh on Metal, in a `UIView` backed by a `CAMetalLayer`, on a thread of its own | Checked for the device and the simulator in CI; packaged for the simulator; not run |
 | Android | Ganesh on Vulkan, in a `TextureView`, on a thread of its own; in memory when there is no Vulkan | Checked and packaged in CI; not run |
 | Windows | Ganesh on Vulkan, in a child window, on a thread of its own; in memory when there is no Vulkan | Clippy and tests in CI; packaged; not run |
-| Web | None: Skia has no build for NSH's web target | |
+| Web | react-native-skia's own renderer on CanvasKit 0.41.1: WebGL, or in memory without it | A CI job is written (`scripts/check-web.sh`); not run yet |
 
 The same 48 scenes are drawn by nsh-skia and by react-native-skia itself (on CanvasKit, in Node) and compared: the 46 its web build can draw differ by at most 2 of 255 in any channel of any pixel (`docs/evidence/parity`).
 
@@ -36,7 +36,7 @@ Not covered: text in that comparison (system fonts differ), a real Linux GPU, x8
 | iOS simulator | [skia-demo-ios-simulator.zip](https://github.com/SuperNSH/skia/releases/latest/download/skia-demo-ios-simulator.zip) |
 | Android, arm64 | [skia-demo-android.apk](https://github.com/SuperNSH/skia/releases/latest/download/skia-demo-android.apk) |
 
-There is no web build: Skia has no NSH web target. The builds are unsigned; macOS and Windows warn before opening them, and the iOS build runs only in the simulator.
+The demo is not packaged for the web. The builds are unsigned; macOS and Windows warn before opening them, and the iOS build runs only in the simulator.
 
 ## Install
 
@@ -88,10 +88,24 @@ surface.getCanvas().drawRRect({ rect: rect(16, 16, 224, 224), rx: 32, ry: 32 }, 
 const png = surface.makeImageSnapshot().encode();
 ```
 
+### On the web
+
+`<Canvas>` and the hooks load CanvasKit by themselves. Code that calls `Skia.*` directly waits for it first; elsewhere `LoadSkiaWeb()` resolves at once:
+
+```tsx
+import { LoadSkiaWeb, Skia } from "nsh-skia";
+
+await LoadSkiaWeb();
+const paint = Skia.Paint();
+```
+
+The first build downloads CanvasKit from npm, checks its checksum and keeps it in `~/.nsh/npm-cache`. Its 8.1 MB of WebAssembly goes into web builds only. A browser gives Skia no system fonts, so load the app's own with `useFont` or `useFonts`. What differs there is in [docs/parity.md](docs/parity.md#web).
+
 ## Layout
 
 - `src/`: the engine. `objects.rs`, `paint.rs`, `path.rs`, `canvas.rs`, `paragraph.rs`: Skia's objects as NSH classes. `scene.rs`: the declarative scene. `view/`: the canvas view of each platform.
-- `tsx/`: the API apps import.
+- `tsx/`: the API apps import. `tsx/web/`: the web's renderer, with react-native-skia's in `tsx/web/vendor`.
+- `tests/web`: the app and test that `scripts/check-web.sh` runs in Chrome.
 - `examples/demo`: eight canvases in a window. `examples/tsx-app`: the tests. `examples/parity` with `tools/parity`: the comparison with react-native-skia.
 - [docs/architecture.md](docs/architecture.md), [docs/parity.md](docs/parity.md), `docs/evidence/`.
 

@@ -8,6 +8,7 @@ https://github.com/wcandillon/react-native-skia at `f2d621a1` (v3.14.0). The sce
 recorder and player (`packages/skia/src/sksg/Recorder`); the API's names, component props and defaults, and several
 small helpers (`tsx/types.ts`, `tsx/components.tsx`, `tsx/Skia.ts`, `tsx/errors.ts`, `tsx/animation.ts`, the `plusDarker` blender
 in `src/paint.rs`) are copied or adapted from `packages/skia/src`.
+`tsx/web/vendor/react-native-skia` holds 185 files of the npm package's compiled web renderer (`lib/module`), unmodified, with its `LICENSE.md`.
 `examples/demo`'s Breathe demo follows its example of that name. Its licence:
 
 > Copyright 2026-present, William Candillon
@@ -33,5 +34,6 @@ examples, with `build_support/private_symbols.rs` added, `src/persistent_cache.{
 
 ## Linked, not copied
 
+- [CanvasKit](https://www.npmjs.com/package/canvaskit-wasm) 0.41.1, Skia's WebAssembly build, BSD-3-Clause. The build script downloads it from npm, and web builds of an app contain it.
 - The [Skia](https://skia.org) library rust-skia builds or downloads, BSD-3-Clause, with the third-party libraries Skia carries
   (ICU, HarfBuzz, FreeType, libpng, libjpeg-turbo, libwebp, zlib, expat).

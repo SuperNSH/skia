@@ -37,7 +37,17 @@ nsh-webgpu's views are not used. Its Linux canvas reads every frame back through
 - **Android and Windows without Vulkan**: `SkiaHost.hasGpuView()` tries a Vulkan device with the swapchain extensions once, without a Skia context. When that fails, the canvas is drawn in memory as below.
 - **Linux**: Skia's GL objects are released when the area is unrealized. `requestAnimationFrame` asked for before the window shows may never come (NSH nightly `2964346`), so `useClock` asks again until it does.
 - **In memory**: `SkiaImage` draws the last picture at the screen's scale.
-- **Web**: the crate builds empty on wasm. skia-bindings supports `wasm32-unknown-emscripten` only.
+- **Web**: see below. The Rust half is empty on wasm: the vendored skia-bindings 0.158 supports `wasm32-unknown-emscripten` only. rust-skia 0.159 adds an experimental `wasm32-unknown-unknown` target without prebuilt binaries, not used here.
+
+## Web
+
+The web draws with CanvasKit, through react-native-skia 3.14.0's compiled web renderer, copied unmodified into `tsx/web/vendor/react-native-skia`. `scripts/check-web-vendor.sh` compares it with the npm package.
+
+- **CanvasKit**: `build.rs` has nsh-native-deps download the npm package `canvaskit-wasm` (`[[package.metadata.nsh-npm-assets]]` in `Cargo.toml`), and `src/lib.rs` registers its two files as assets of the web only. `tsx/web/canvaskit.ts` runs the script from a `blob:` URL, since a browser cannot load an `asset:` URL.
+- **Choosing a half**: `nsh-skia/native` has no exports on wasm, so `isWeb` (`tsx/web/load.ts`) is whether `SkNode` is missing. It is not `platform.os`, because a headless test can name any platform. `tsx/native.ts` is the only file that takes values from `nsh-skia/native`.
+- **What is loaded when**: `Skia.ts`, `scene.ts` and `Canvas.tsx` hold the small static part (`tsx/web/{load,node,host}.ts`, `CanvasHost.tsx`). `import("nsh-skia/web")` brings the renderer. Native apps carry that chunk without running it.
+- **The API**: `tsx/web/adapt.ts` makes the vendored `Skia` take what nsh-skia's takes (CSS colors, matrices as arrays, points as a `Float32Array`) and adds `encode()`, `pixels()` and `matchFamilyStyleNumbers`.
+- **A frame**: a `WebNode` keeps the props a `SkNode` would. `tsx/web/draw.ts` records the tree with the vendored `Recorder` and replays it. `tsx/web/surface.ts` draws on the one WebGL context all canvases share and copies the frame to the canvas's own element. While that context is lost the last frame stays, and the canvas draws again when it is back. Without WebGL it draws in memory.
 
 ## Pins
 

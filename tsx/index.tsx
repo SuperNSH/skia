@@ -39,4 +39,5 @@ export {
   SkTypefaceFontProvider,
   SkVertices,
   SkVideo,
-} from "nsh-skia/native";
+} from "./native";
+export { LoadSkiaWeb } from "./web/load";
