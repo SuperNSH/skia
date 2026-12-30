@@ -5,7 +5,9 @@ export type SkiaErrorName =
   | "SkiaValidationError"
   | "SkiaOutOfMemoryError"
   | "SkiaInternalError"
-  | "NotFoundError";
+  | "NotFoundError"
+  | "NotSupportedError"
+  | "SkiaSurfaceUnavailableError";
 
 export const SkiaErrorBrand = "__rnskiaError";
 
@@ -18,7 +20,7 @@ export const isSkiaError = (error: unknown, name?: SkiaErrorName): error is Skia
 export class SkiaError extends Error {
   static readonly errorName: SkiaErrorName | undefined = undefined;
 
-  // What Rust throws is an `Error` with the name and the brand, so `instanceof` goes by those.
+  // why: Rust can throw only a plain Error, which carries the name and the brand but is not of this class.
   static [Symbol.hasInstance](value: unknown): boolean {
     return isSkiaError(value, this.errorName);
   }
@@ -30,7 +32,7 @@ export class SkiaError extends Error {
   }
 }
 
-export type SkiaDecodeFormat = "image" | "animated-image" | "svg" | "typeface" | "picture" | "path" | "video";
+export type SkiaDecodeFormat = "image" | "animated-image" | "svg" | "typeface" | "picture" | "path" | "video" | "skottie";
 
 export class SkiaDecodeError extends SkiaError {
   static override readonly errorName = "SkiaDecodeError";
@@ -42,13 +44,14 @@ export class SkiaDecodeError extends SkiaError {
   }
 }
 
+type CountedFromOne = number;
+type Unknown = 0;
+
 export interface SkSLCompilationMessage {
   readonly type: "error" | "warning" | "info";
   readonly message: string;
-  /** From 1; 0 when it is not known. */
-  readonly lineNum: number;
-  /** From 1; 0 when it is not known. */
-  readonly linePos: number;
+  readonly lineNum: CountedFromOne | Unknown;
+  readonly linePos: CountedFromOne | Unknown;
 }
 
 export class SkSLCompilationError extends SkiaError {

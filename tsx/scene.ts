@@ -1,7 +1,11 @@
 import { computed, effect, type JSX, untracked } from "nsh";
-import { SkNode } from "nsh-skia/native";
+import { SkNode } from "./native";
+import { isWeb } from "./web/load";
+import { WebNode } from "./web/node";
 
-const PROP_IDS: ReadonlyMap<string, number> = new Map(SkNode.propNames().map((name, id) => [name, id]));
+const PROP_IDS: ReadonlyMap<string, number> = new Map(
+  (isWeb ? [] : SkNode.propNames()).map((name, id) => [name, id]),
+);
 
 export class SceneNode {
   readonly native: SkNode;
@@ -9,7 +13,7 @@ export class SceneNode {
   onChange: (() => void) | null = null;
 
   constructor(readonly kind: string) {
-    this.native = new SkNode(kind);
+    this.native = isWeb ? (new WebNode(kind) as unknown as SkNode) : new SkNode(kind);
   }
 
   setById(id: number | undefined, name: string, value: unknown): void {

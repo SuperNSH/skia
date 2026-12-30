@@ -1,21 +1,22 @@
 import { type Accessor, type Signal, cleanup, computed, effect, resource, signal, untracked } from "nsh";
 import {
   type SkAnimatedImage,
-  SkData,
-  SkFont,
+  type SkData,
+  type SkFont,
   type SkImage,
   type SkPath,
   type SkPathBuilder,
   type SkPicture,
   type SkSvg,
   type SkTypeface,
-  SkTypefaceFontProvider,
+  type SkTypefaceFontProvider,
   type SkVideo,
-} from "nsh-skia/native";
+} from "./native";
 import { type ExtrapolationType, interpolatePaths, interpolateVector } from "./animation";
 import type { SkSize } from "./Canvas";
-import { Skia } from "./Skia";
+import { isData, Skia } from "./Skia";
 import type { SkColor, SkPoint, SkRect, SkRSXform, Vector, VideoRotation } from "./types";
+import { isWeb, LoadSkiaWeb } from "./web/load";
 
 type ClockListener = (time: number) => void;
 
@@ -88,9 +89,10 @@ export function useFrameCallback(callback: (info: { timeSinceFirstFrame: number 
 export type DataSource = Uint8Array | ArrayBuffer | SkData | string | null | undefined;
 
 export async function loadData(source: Exclude<DataSource, null | undefined>): Promise<SkData> {
-  if (source instanceof SkData) return source;
+  if (isWeb) await LoadSkiaWeb();
+  if (isData(source)) return source;
   if (typeof source === "string") return Skia.Data.fromURI(source);
-  return SkData.fromBytes(source);
+  return Skia.Data.fromBytes(source);
 }
 
 type Source = DataSource | (() => DataSource);
@@ -121,8 +123,11 @@ export const loadImage = async (source: DataSource): Promise<SkImage | null> =>
 export const loadAnimatedImage = async (source: DataSource): Promise<SkAnimatedImage | null> =>
   source === null || source === undefined ? null : Skia.AnimatedImage.MakeFromEncodedAsync(await loadData(source));
 
-export const loadVideo = async (source: DataSource): Promise<SkVideo | null> =>
-  source === null || source === undefined ? null : Skia.Video(source);
+export const loadVideo = async (source: DataSource): Promise<SkVideo | null> => {
+  if (source === null || source === undefined) return null;
+  if (isWeb) await LoadSkiaWeb();
+  return Skia.Video(source);
+};
 
 export type MaybeAccessor<T> = T | Accessor<T>;
 
@@ -318,6 +323,7 @@ export const usePictureAsTexture = (
     return surface.makeImageSnapshot();
   });
 
+type WebSvg = { readonly ref: { decode(): Promise<void> } };
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
 const useBuffer = <T>(size: number, make: () => T, modifier: (value: T, index: number) => void): Accessor<readonly T[]> => {
@@ -343,19 +349,25 @@ export const useColorBuffer = (size: number, modifier: (color: SkColor, index: n
 export const useData = (source: Source, onError?: OnError) => load<SkData>(source, (data) => data, onError);
 
 export const useImage = (source: Source, onError?: OnError) =>
-  load<SkImage>(source, Skia.Image.MakeFromEncodedAsync, onError);
+  load<SkImage>(source, (data) => Skia.Image.MakeFromEncodedAsync(data), onError);
 
 export const useAnimatedImage = (source: Source, onError?: OnError) =>
-  load<SkAnimatedImage>(source, Skia.AnimatedImage.MakeFromEncodedAsync, onError);
+  load<SkAnimatedImage>(source, (data) => Skia.AnimatedImage.MakeFromEncodedAsync(data), onError);
+
+const makeSvg = async (data: SkData): Promise<SkSvg> => {
+  const svg = Skia.SVG.MakeFromData(data);
+  if (isWeb) await (svg as unknown as WebSvg).ref.decode();
+  return svg;
+};
 
 export const useSVG = (source: Source, onError?: OnError) =>
-  load<SkSvg>(source, (data) => Skia.SVG.MakeFromData(data), onError);
+  load<SkSvg>(source, (data) => makeSvg(data), onError);
 
 export const useTypeface = (source: Source, onError?: OnError) =>
-  load<SkTypeface>(source, Skia.Typeface.MakeFromData, onError);
+  load<SkTypeface>(source, (data) => Skia.Typeface.MakeFromData(data), onError);
 
 export const useFont = (source: Source, size = 14, onError?: OnError) =>
-  load<SkFont>(source, (data) => new SkFont(Skia.Typeface.MakeFromData(data), size), onError);
+  load<SkFont>(source, (data) => Skia.Font(Skia.Typeface.MakeFromData(data), size), onError);
 
 export function useFonts(
   sources: Readonly<Record<string, readonly Exclude<DataSource, null | undefined>[]>>,
@@ -364,7 +376,8 @@ export function useFonts(
   const loaded = resource(
     () => sources,
     async (families) => {
-      const provider = SkTypefaceFontProvider.make();
+      if (isWeb) await LoadSkiaWeb();
+      const provider = Skia.TypefaceFontProvider.Make();
       const register = async (familyName: string, source: Exclude<DataSource, null | undefined>) => {
         try {
           const typeface = Skia.Typeface.MakeFromData(await loadData(source));

@@ -52,8 +52,7 @@ pub(crate) fn no_gpu(what: &str) {
     eprintln!("{what}: skipped");
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-use nsh_core::prelude::*;
+use nsh_core::{platform::Os, prelude::*};
 
 #[cfg(target_os = "android")]
 pub use view::android::*;
@@ -66,9 +65,17 @@ pub use view::macos::*;
 #[cfg(windows)]
 pub use view::windows::*;
 
-#[cfg(not(target_arch = "wasm32"))]
 #[native_module("nsh-skia/native")]
 fn native(registry: &mut Registry) {
+    register(registry);
+    registry.assets_for(&[Os::Web], include!(concat!(env!("OUT_DIR"), "/nsh_npm_assets.rs")));
+}
+
+#[cfg(target_arch = "wasm32")]
+fn register(_registry: &mut Registry) {}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn register(registry: &mut Registry) {
     registry
         .class::<animated::SkAnimatedImage>()
         .class::<canvas::SkCanvas>()

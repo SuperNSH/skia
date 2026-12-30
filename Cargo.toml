@@ -12,6 +12,7 @@ keywords = ["nshm", "nsh", "skia", "graphics", "canvas"]
 categories = ["graphics", "gui"]
 include = [
   "/Cargo.toml",
+  "/build.rs",
   "/LICENSE",
   "/README.md",
   "/NOTICE.md",
@@ -34,6 +35,15 @@ path = "src/lib.rs"
 
 [features]
 skottie = []
+
+[[package.metadata.nsh-npm-assets]]
+name = "canvaskit-wasm"
+version = "0.41.1"
+integrity = "sha512-gO2rNMIE0lOQ8MaarM4qNeq2zZAEknAObKP2XAKidMSAY8P5sURGdFkrx1TSdHuBFqTf5w35JqjuUzjibqkD5g=="
+files = { "bin/full/canvaskit.js" = "canvaskit.js", "bin/full/canvaskit.wasm" = "canvaskit.wasm" }
+
+[build-dependencies]
+nsh-native-deps = { version = "0.4", default-features = false, features = ["npm"] }
 
 [dependencies]
 nsh-core = "0.11.1"

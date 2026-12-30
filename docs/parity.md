@@ -40,6 +40,26 @@ Other differences:
 - `Skia.Video` / `useVideo` decode video frames into raster `SkImage`s (AVFoundation on macOS/iOS, GStreamer on Linux, Media Foundation on Windows, MediaCodec on Android); audio tracks are not played (`setVolume` / `volume` are accepted and clamped), and `useVideo` returns NSH accessors (`currentFrame`, `currentTime`, `duration`, `framerate`, `size`, `rotation`, `isPlaying`).
 - Every object has `dispose()`, and goes when it is collected.
 
+## Web
+
+The web runs react-native-skia's own renderer on CanvasKit. Not run in CI yet. Differences from the other platforms:
+
+| | |
+|---|---|
+| Loading | `Skia.*`, `usePathValue`, `drawAsImage` and `drawAsPicture` throw until `LoadSkiaWeb()` resolves. `Point`, `XYWHRect`, `RRectXY`, `RSXform`, `RSXformFromRadians` and `Color` do not need it. `<Canvas>`, `useTexture` and the hooks that load data wait by themselves |
+| The `Sk*` classes | `undefined` as values, so no `new SkPaint()` or `instanceof SkImage`: use the `Skia` factories. As types they work |
+| Not in CanvasKit | `RuntimeShaderBuilder`, `getNativeDevice`, `PathEffect.MakeCompose` and `MakeSum`, `Path.MakeFromText`, `Paragraph.getPath` and `extendedVisit`, and `ImageFilter`'s `MakeArithmetic`, `MakeCrop`, `MakeEmpty`, `MakeImage`, `MakeMagnifier`, `MakeMatrixConvolution`, `MakeMatrixTransform`, `MakeMerge`, `MakePicture`, `MakeRuntimeShader`, `MakeTile` and lighting filters. They throw an error named `NotSupportedError`. So do nested path effects and `<RuntimeShader>` |
+| `Skia.Video`, `useVideo` | Not supported: the same error |
+| Fonts | No system fonts. `matchFont` without a loaded family gives a font that draws nothing |
+| SVG | The browser draws it. `width`, `height`, a font manager and assets are ignored |
+| `cropRect` of an image filter | Ignored |
+| A node that cannot be drawn | Ends its frame, where the other platforms leave out that node. `<Canvas>` warns with the first error |
+| Offscreen surfaces | In memory |
+| `deviceIndependentFonts` | Ignored |
+| Memory | Not every CanvasKit object goes when it is collected: call `dispose()` on what the app makes often |
+| Content-Security-Policy | A site with its own `script-src` must allow `blob:` and `'wasm-unsafe-eval'` |
+| Rust apps | None: only TSX draws on the web |
+
 ## Hooks
 
 Here: `useClock`, `useFrameCallback`, `useData`, `useImage`, `useAnimatedImage`, `useAnimatedImageValue`, `useSVG`, `useFont`, `useFonts`, `useTypeface`, `loadVideo`, `useVideo`, `usePathValue`, `usePathInterpolation`, `useVectorInterpolation`. They give accessors, and take them where react-native-skia takes a shared value. `interpolate`, `interpolateColors`, `interpolateVector`, `interpolatePaths` and `mixColors` are functions to call in a `computed`; `Extrapolate` is Reanimated's `Extrapolation`.

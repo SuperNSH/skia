@@ -12,10 +12,14 @@ import {
   View,
   type ViewProps,
 } from "nsh";
-import { SkiaHost, SkiaImage, type SkImage, type SkPicture } from "nsh-skia/native";
+import { SkiaHost, SkiaImage, type SkImage, type SkPicture } from "./native";
 import { adopt, childrenOf, SceneNode } from "./scene";
 import type { SkRect } from "./types";
+import { CanvasHost } from "./web/CanvasHost";
+import { webHost } from "./web/host";
+import { isWeb, whenLoaded } from "./web/load";
 
+const host = isWeb ? webHost : SkiaHost;
 const SkiaView = nativeComponent<{ canvas: number }>("skia.canvas", { props: ["canvas"] });
 
 export interface SkSize {
@@ -45,14 +49,14 @@ const setRef = (ref: CanvasProps["ref"], canvas: CanvasRef | null) => {
 
 export function Canvas(props: CanvasProps): JSX.Element {
   const [own, rest] = split(props, ["children", "ref", "onSize", "deviceIndependentFonts", "composited"]);
-  const id = SkiaHost.allocate();
+  const id = host.allocate();
   const root = new SceneNode("Group");
   const size = signal<SkSize>({ width: 0, height: 0 });
   const frame = signal(0);
   const warned = new Set<string>();
   // why: the Windows GPU view is a child window, which covers everything NSH draws in its box.
   const covers = platform.os === "windows" && untracked(() => own.composited);
-  const hasGpuView = SkiaHost.hasGpuView() && !covers;
+  const hasGpuView = host.hasGpuView() && !covers;
   let queued = false;
   let gone = false;
 
@@ -96,14 +100,14 @@ export function Canvas(props: CanvasProps): JSX.Element {
   setRef(untracked(() => own.ref), canvas);
   effect(() => {
     if (gone) return;
-    SkiaHost.setDeviceIndependentFonts(id, Boolean(own.deviceIndependentFonts));
+    host.setDeviceIndependentFonts(id, Boolean(own.deviceIndependentFonts));
     request();
   });
   cleanup(() => {
     gone = true;
     root.onChange = null;
     setRef(untracked(() => own.ref), null);
-    SkiaHost.release(id);
+    host.release(id);
   });
 
   return (
@@ -119,7 +123,9 @@ export function Canvas(props: CanvasProps): JSX.Element {
           request();
         }}
       >
-        {hasGpuView ? (
+        {isWeb ? (
+          <CanvasHost id={id} redraw={request} />
+        ) : hasGpuView ? (
           <SkiaView canvas={id} style={{ flex: 1 }} />
         ) : (
           <SkiaImage canvas={id} frame={frame()} width={size().width} height={size().height} scale={pixelRatio()} />
@@ -155,7 +161,7 @@ export function useTexture(element: JSX.Element, size: SkSize): Accessor<SkImage
     queued = true;
     queueMicrotask(draw);
   };
-  draw();
+  whenLoaded(draw);
   cleanup(() => {
     gone = true;
     root.onChange = null;

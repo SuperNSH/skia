@@ -30,7 +30,7 @@ import {
   SkTypefaceFontProvider,
   SkVertices,
   SkVideo,
-} from "nsh-skia/native";
+} from "./native";
 import { parseColor } from "./color";
 import { SkiaError, SkiaValidationError } from "./errors";
 import type {
@@ -51,10 +51,11 @@ import type {
   VertexMode,
 } from "./types";
 import { ColorType } from "./types";
+import { isWeb, web } from "./web/load";
 
 type Pixels = { readPixels: (...args: unknown[]) => Promise<Uint8Array> };
 // why: Rust can give JavaScript bytes only, and react-native-skia gives float pixels as a Float32Array.
-for (const { prototype } of [SkImage, SkCanvas] as unknown as { prototype: Pixels }[]) {
+for (const { prototype } of (isWeb ? [] : [SkImage, SkCanvas]) as unknown as { prototype: Pixels }[]) {
   const read = prototype.readPixels;
   prototype.readPixels = function (this: Pixels, ...args: unknown[]) {
     const pixels = read.apply(this, args);
@@ -80,14 +81,34 @@ type Assets = Readonly<Record<string, SkData | null>>;
 const isFileSource = (source: string): boolean =>
   source.startsWith("file://") || source.startsWith("/") || /^[A-Za-z]:[\\/]/.test(source);
 
-const bytesOf = (base64: string): Uint8Array => {
+export const bytesFromBase64 = (base64: string): Uint8Array => {
   const text = decoded(base64);
   const out = new Uint8Array(text.length);
   for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i);
   return out;
 };
 
-export const Skia = {
+export const fetchBytes = async (uri: string): Promise<Uint8Array> => {
+  const response = await fetch(uri).catch((e: unknown) => {
+    throw new TypeError(`fromURI: could not load ${uri}: ${e instanceof Error ? e.message : String(e)}`);
+  });
+  if (response.status === 404 || response.status === 410) {
+    throw new SkiaError(`fromURI: no resource at ${uri}`, "NotFoundError");
+  }
+  if (!response.ok) throw new TypeError(`fromURI: could not load ${uri}: ${response.status}`);
+  return new Uint8Array(await response.arrayBuffer());
+};
+
+export const toColor = (color: Color): SkColor => {
+  const parsed = parseColor(color);
+  if (parsed) return parsed;
+  if (isWeb) throw new SkiaValidationError(`not a color: ${String(color)}`);
+  const p = colorPaint();
+  p.setColor(color);
+  return new Float32Array(p.getColor());
+};
+
+const plain = {
   Point: (x: number, y: number): SkPoint => ({ x, y }),
   XYWHRect: (x: number, y: number, width: number, height: number): SkRect => ({ x, y, width, height }),
   RRectXY: (rect: SkRect, rx: number, ry: number): SkRRect => ({ rect, rx, ry }),
@@ -97,13 +118,11 @@ export const Skia = {
     const scos = Math.cos(radians) * scale;
     return { scos, ssin, tx: tx - scos * px + ssin * py, ty: ty - ssin * px - scos * py };
   },
-  Color: (color: Color): SkColor => {
-    const parsed = parseColor(color);
-    if (parsed) return parsed;
-    const p = colorPaint();
-    p.setColor(color);
-    return new Float32Array(p.getColor());
-  },
+  Color: toColor,
+};
+
+const nativeSkia = () => ({
+  ...plain,
   Paint: () => new SkPaint(),
   Matrix: (matrix?: readonly number[]) => new SkMatrix(matrix),
   PictureRecorder: () => new SkPictureRecorder(),
@@ -208,18 +227,9 @@ export const Skia = {
     Make: (sksl: string) => SkRuntimeEffect.make(sksl),
   },
   Data: {
-    fromBytes: (bytes: Uint8Array) => SkData.fromBytes(bytes),
-    fromBase64: (base64: string) => SkData.fromBytes(bytesOf(base64)),
-    fromURI: async (uri: string) => {
-      const response = await fetch(uri).catch((e: unknown) => {
-        throw new TypeError(`fromURI: could not load ${uri}: ${e instanceof Error ? e.message : String(e)}`);
-      });
-      if (response.status === 404 || response.status === 410) {
-        throw new SkiaError(`fromURI: no resource at ${uri}`, "NotFoundError");
-      }
-      if (!response.ok) throw new TypeError(`fromURI: could not load ${uri}: ${response.status}`);
-      return SkData.fromBytes(new Uint8Array(await response.arrayBuffer()));
-    },
+    fromBytes: (bytes: Uint8Array | ArrayBuffer) => SkData.fromBytes(bytes),
+    fromBase64: (base64: string) => SkData.fromBytes(bytesFromBase64(base64)),
+    fromURI: async (uri: string) => SkData.fromBytes(await fetchBytes(uri)),
   },
   Image: {
     MakeFromEncoded: (data: SkData) => SkImage.fromEncoded(data),
@@ -271,14 +281,31 @@ export const Skia = {
   },
   Video: async (source: string | SkData | Uint8Array | ArrayBuffer): Promise<SkVideo> => {
     if (typeof source === "string") {
-      return isFileSource(source) ? SkVideo.fromUri(source) : SkVideo.fromData(await Skia.Data.fromURI(source));
+      return isFileSource(source)
+        ? SkVideo.fromUri(source)
+        : SkVideo.fromData(SkData.fromBytes(await fetchBytes(source)));
     }
     return SkVideo.fromData(source instanceof SkData ? source : SkData.fromBytes(source));
   },
   getNativeDevice: () => SkNativeDevice.get(),
-};
+});
+
+export type SkiaApi = ReturnType<typeof nativeSkia>;
+
+const webSkia = (): SkiaApi =>
+  new Proxy(plain as SkiaApi, {
+    get: (target, name) => Reflect.get(name in target ? target : web().skia, name),
+  });
+
+export const Skia: SkiaApi = isWeb ? webSkia() : nativeSkia();
+
+export const isData = (value: unknown): value is SkData =>
+  isWeb ? (value as { __typename__?: unknown } | null | undefined)?.__typename__ === "Data" : value instanceof SkData;
 
 const slants = { normal: 0, italic: 1, oblique: 2 };
+
+const systemTypeface = (weight: number, width: number, slant: number): SkTypeface | null =>
+  isWeb ? null : SkTypeface.system(weight, width, slant);
 
 export const matchFont = (
   style: {
@@ -287,29 +314,29 @@ export const matchFont = (
     fontStyle?: "normal" | "italic" | "oblique" | FontSlant;
     fontWeight?: string | number;
   } = {},
-  fontMgr: Fonts = SkFontMgr.system(),
+  fontMgr: Fonts = Skia.FontMgr.System(),
 ): SkFont => {
   const { fontStyle = "normal", fontWeight = "normal" } = style;
   const slant = typeof fontStyle === "number" ? fontStyle : slants[fontStyle];
   const weight = fontWeight === "bold" ? 700 : Number(fontWeight) || 400;
   const face = style.fontFamily
     ? fontMgr.matchFamilyStyle(style.fontFamily, { weight, width: 5, slant })
-    : SkTypeface.system(weight, 5, slant);
-  return new SkFont(face, style.fontSize ?? 14);
+    : systemTypeface(weight, 5, slant);
+  return Skia.Font(face, style.fontSize ?? 14);
 };
 
-export const listFontFamilies = (fontMgr: Fonts = SkFontMgr.system()): string[] => [
+export const listFontFamilies = (fontMgr: Fonts = Skia.FontMgr.System()): string[] => [
   ...new Set(Array.from({ length: fontMgr.countFamilies() }, (_, i) => fontMgr.getFamilyName(i))),
 ];
 
 export const matchTypeface = (family: string, style: FontStyle = {}): SkTypeface | null =>
-  SkFontMgr.system().matchFamilyStyleNumbers(family, style.weight, style.width, style.slant);
+  Skia.FontMgr.System().matchFamilyStyleNumbers(family, style.weight, style.width, style.slant);
 
 export const createPicture = (draw: (canvas: ReturnType<SkPictureRecorder["beginRecording"]>) => void, bounds?: SkRect) => {
-  const recorder = new SkPictureRecorder();
+  const recorder = Skia.PictureRecorder();
   draw(recorder.beginRecording(bounds));
   return recorder.finishRecordingAsPicture();
 };
 
 export const Sksl = (strings: TemplateStringsArray, ...values: (string | number)[]): SkRuntimeEffect =>
-  SkRuntimeEffect.make(strings.reduce((out, s, i) => out + s + (i < values.length ? String(values[i]) : ""), ""));
+  Skia.RuntimeEffect.Make(strings.reduce((out, s, i) => out + s + (i < values.length ? String(values[i]) : ""), ""));
